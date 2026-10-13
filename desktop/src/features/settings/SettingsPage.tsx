@@ -1,5 +1,5 @@
-import { Link2, Save, Unlink } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Link2, Unlink } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "../../shared/api/client";
 import { EmptyState, SkeletonRows } from "../../shared/components/Common";
 import type { AppSettings } from "../../shared/types";
@@ -50,12 +50,28 @@ export default function SettingsPage({
     void loadTelegramStatus();
   }, []);
 
+  // Changes are saved automatically shortly after the last edit; there is no Save button.
+  const [edits, setEdits] = useState(0);
+
   function update(next: Partial<AppSettings>) {
+    setEdits((count) => count + 1);
     setSettings((current) => ({ ...(current || {}), ...next }));
     setSaved(false);
   }
 
-  async function save() {
+  function changeTheme(value: "system" | "light" | "dark") {
+    setEdits((count) => count + 1);
+    setSaved(false);
+    onTheme(value);
+  }
+
+  function changeLanguage(value: Language) {
+    setEdits((count) => count + 1);
+    setSaved(false);
+    onLanguage(value);
+  }
+
+  const save = useCallback(async () => {
     if (!settings) return;
     setSaving(true);
     try {
@@ -72,7 +88,19 @@ export default function SettingsPage({
     } finally {
       setSaving(false);
     }
-  }
+  }, [settings, theme, language]);
+
+  // Always run the newest save(), so a theme/language change made by the parent is included.
+  const latestSave = useRef(save);
+  useEffect(() => {
+    latestSave.current = save;
+  }, [save]);
+
+  useEffect(() => {
+    if (edits === 0) return;
+    const timer = window.setTimeout(() => void latestSave.current(), 500);
+    return () => window.clearTimeout(timer);
+  }, [edits]);
 
   function updateNotificationPreference(type: TelegramNotificationType, enabled: boolean) {
     update({ TELEGRAM_NOTIFICATION_TYPES: { ...settings?.TELEGRAM_NOTIFICATION_TYPES, [type]: enabled } });
@@ -122,13 +150,13 @@ export default function SettingsPage({
             <span>{l("Màu sắc giao diện ứng dụng", "Application color theme", "应用界面配色")}</span>
           </div>
           <div className="segmented">
-            <button className={theme === "system" ? "selected" : ""} onClick={() => onTheme("system")}>
+            <button className={theme === "system" ? "selected" : ""} onClick={() => changeTheme("system")}>
               {l("Hệ thống", "System", "系统")}
             </button>
-            <button className={theme === "light" ? "selected" : ""} onClick={() => onTheme("light")}>
+            <button className={theme === "light" ? "selected" : ""} onClick={() => changeTheme("light")}>
               {l("Sáng", "Light", "浅色")}
             </button>
-            <button className={theme === "dark" ? "selected" : ""} onClick={() => onTheme("dark")}>
+            <button className={theme === "dark" ? "selected" : ""} onClick={() => changeTheme("dark")}>
               {l("Tối", "Dark", "深色")}
             </button>
           </div>
@@ -139,16 +167,16 @@ export default function SettingsPage({
             <span>{l("Ngôn ngữ hiển thị mặc định", "Default display language", "默认显示语言")}</span>
           </div>
           <div className="segmented">
-            <button className={language === "vi" ? "selected" : ""} onClick={() => onLanguage("vi")}>
+            <button className={language === "vi" ? "selected" : ""} onClick={() => changeLanguage("vi")}>
               Tiếng Việt
             </button>
-            <button className={language === "en" ? "selected" : ""} onClick={() => onLanguage("en")}>
+            <button className={language === "en" ? "selected" : ""} onClick={() => changeLanguage("en")}>
               English
             </button>
-            <button className={language === "zh" ? "selected" : ""} onClick={() => onLanguage("zh")}>
+            <button className={language === "zh" ? "selected" : ""} onClick={() => changeLanguage("zh")}>
               中文简体
             </button>
-            <button className={language === "zh-TW" ? "selected" : ""} onClick={() => onLanguage("zh-TW")}>
+            <button className={language === "zh-TW" ? "selected" : ""} onClick={() => changeLanguage("zh-TW")}>
               中文繁體
             </button>
           </div>
@@ -250,11 +278,10 @@ export default function SettingsPage({
       <TranslationApiSection />
       <div className="settings-actions">
         {error && <span className="danger-text">{error}</span>}
-        {saved && <span className="success-text">{l("Đã lưu cài đặt", "Settings saved", "设置已保存")}</span>}
-        <button className="primary-button" onClick={() => void save()} disabled={saving}>
-          <Save size={16} />
-          {saving ? l("Đang lưu", "Saving", "正在保存") : l("Lưu thay đổi", "Save changes", "保存更改")}
-        </button>
+        {saving && <span>{l("Đang lưu...", "Saving...", "正在保存...")}</span>}
+        {!saving && saved && (
+          <span className="success-text">{l("Đã lưu cài đặt", "Settings saved", "设置已保存")}</span>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from profile_automation.uploaders import tiktok_cooldown
@@ -9,10 +11,17 @@ from services.runtime.workload_coordinator import WorkloadCancelled
 
 class TikTokCooldownTests(unittest.TestCase):
     def setUp(self):
-        tiktok_cooldown.clear_tiktok_cooldown()
-
-    def tearDown(self):
-        tiktok_cooldown.clear_tiktok_cooldown()
+        # Never touch the real cooldown file: clearing it would erase the last real
+        # upload time of every profile.
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        patcher = patch.object(
+            tiktok_cooldown,
+            "_cooldown_file_path",
+            return_value=Path(self._tmp.name) / "tiktok_upload_cooldown.json",
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_no_previous_upload_has_zero_cooldown(self):
         rem = tiktok_cooldown.get_tiktok_remaining_cooldown("test_prof_1", 600)
