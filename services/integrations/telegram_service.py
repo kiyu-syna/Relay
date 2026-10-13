@@ -226,6 +226,56 @@ def send_video_upload_summary_notification(profile_id: str, profile_name: str, s
     )
 
 
+def send_queue_video_notification(
+    profile_id: str,
+    profile_name: str,
+    batch_name: str,
+    video: Any,
+    platforms,
+    results: dict,
+    progress: dict,
+    platform_states: dict | None = None,
+    caption: str = "",
+) -> None:
+    """Result of one Publish Center queue task, with how far its batch has got."""
+    states = platform_states or {}
+    labels = {"tiktok": "TikTok", "facebook": "Facebook Reels", "youtube": "YouTube Shorts"}
+    lines = []
+    success_count = 0
+    for platform in platforms or ():
+        state = states.get(platform) or {}
+        ok = results.get(platform) is True or str(state.get("status")) == "success"
+        if ok:
+            success_count += 1
+            outcome = "Thành công"
+        else:
+            error = str(state.get("last_error") or "") or str(results.get(platform) or "")
+            outcome = f"Không thành công{f' - {error}' if error else ''}"
+        lines.append(f"- {labels.get(str(platform).lower(), str(platform).title())}: {outcome}")
+    total_platforms = len(platforms or ())
+    total = int(progress.get("total") or 0)
+    done = int(progress.get("completed") or 0)
+    extras = []
+    if progress.get("failed"):
+        extras.append(f"lỗi {progress['failed']}")
+    if progress.get("cancelled"):
+        extras.append(f"đã hủy {progress['cancelled']}")
+    if progress.get("remaining"):
+        extras.append(f"còn {progress['remaining']}")
+    progress_line = f"Tiến độ lô: đã đăng xong {done}/{total} tác vụ" + (f" ({', '.join(extras)})" if extras else "")
+    if total and not progress.get("remaining"):
+        progress_line += "\nLô đã xử lý xong toàn bộ."
+    snippet = " ".join(str(caption or "").split())[:120]
+    _notify(
+        f"HÀNG ĐỢI TRUNG TÂM ĐĂNG - ĐĂNG THÀNH CÔNG {success_count}/{total_platforms} NỀN TẢNG\n\n"
+        f"Lô: {batch_name or '-'}\n{progress_line}\n\n"
+        f"Hồ sơ: {_profile(profile_id, profile_name)}\n"
+        + (f"Mô tả: {snippet}\n" if snippet else "")
+        + "\n".join(lines)
+        + f"\n\nThời gian: {_timestamp()}"
+    )
+
+
 def send_error_notification(error_message: str, profile_id: str | None = None, video_id: str | None = None) -> None:
     category = classify_automation_error(error_message)
     key = (str(profile_id or ""), str(video_id or ""), category)

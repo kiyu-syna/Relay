@@ -10,7 +10,6 @@ def register_routes(
     *,
     hooks,
     SETTINGS_KEYS,
-    TELEGRAM_NOTIFICATION_TYPES,
     CONCURRENCY_SETTING_KEYS,
 ) -> None:
     @app.get("/api/settings", dependencies=protected)
@@ -54,17 +53,6 @@ def register_routes(
                         status_code=400,
                         detail="UI_THEME phải là system, light hoặc dark.",
                     )
-                if key == "TELEGRAM_NOTIFICATION_TYPES":
-                    if not isinstance(value, dict):
-                        raise HTTPException(
-                            status_code=400,
-                            detail="TELEGRAM_NOTIFICATION_TYPES phải là một đối tượng.",
-                        )
-                    current_preferences = current.get("TELEGRAM_NOTIFICATION_TYPES") or {}
-                    value = {
-                        notification_type: bool(value.get(notification_type, current_preferences.get(notification_type, True)))
-                        for notification_type in TELEGRAM_NOTIFICATION_TYPES
-                    }
                 if key in CONCURRENCY_SETTING_KEYS:
                     try:
                         value = int(value)

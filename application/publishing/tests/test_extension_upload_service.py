@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -42,6 +43,65 @@ class ExtensionUploadServiceTests(unittest.TestCase):
         }
         values.update(changes)
         return ExtensionUploadRequest(**values)
+
+    def _seed_job(self, video_id, status, batch_id="b1"):
+        from application.workflows.video_job_store import _STORE_LOCK
+
+        with _STORE_LOCK:
+            data = self.jobs._load_unlocked()
+            data["jobs"][self.jobs.job_key("2", video_id)] = {
+                "profile_id": "2",
+                "video_id": video_id,
+                "status": status,
+                "batch_id": batch_id,
+                "batch_name": "Lô thử",
+                "caption": "Mô tả",
+            }
+            self.jobs._save_unlocked(data)
+
+    def test_queue_notification_counts_the_task_being_reported(self):
+        self._seed_job("1", "completed")
+        self._seed_job("2", "uploading")
+        self._seed_job("3", "downloaded")
+        video = SimpleNamespace(aweme_id="2")
+        profile = self.profiles.load("2")
+
+        with patch(
+            "application.publishing.extension_upload_service.send_queue_video_notification"
+        ) as send:
+            handled = self.service._notify_queue_result(
+                profile,
+                video=video,
+                platforms=["tiktok"],
+                results={"tiktok": True},
+                platform_states={},
+                succeeded=True,
+            )
+
+        self.assertTrue(handled)
+        progress = send.call_args.args[6]
+        self.assertEqual(progress["total"], 3)
+        self.assertEqual(progress["completed"], 2)
+        self.assertEqual(progress["remaining"], 1)
+
+    def test_queue_notification_is_skipped_without_a_batch(self):
+        self._seed_job("9", "uploading", batch_id="")
+        profile = self.profiles.load("2")
+
+        with patch(
+            "application.publishing.extension_upload_service.send_queue_video_notification"
+        ) as send:
+            handled = self.service._notify_queue_result(
+                profile,
+                video=SimpleNamespace(aweme_id="9"),
+                platforms=["tiktok"],
+                results={},
+                platform_states={},
+                succeeded=False,
+            )
+
+        self.assertFalse(handled)
+        send.assert_not_called()
 
     def test_profile_list_reports_enabled_platforms(self):
         profiles = self.service.list_profiles()

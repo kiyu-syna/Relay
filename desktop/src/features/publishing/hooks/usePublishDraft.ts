@@ -26,6 +26,8 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
   const [batchName, setBatchName] = useState(defaultBatchName);
   const [scheduleStartDate, setScheduleStartDate] = useState(defaultScheduleDate);
   const [videosPerDay, setVideosPerDay] = useState(2);
+  // 1 = publish every day, 3 = publish on one day, then skip two days.
+  const [dayInterval, setDayInterval] = useState(1);
   const [scheduleTimes, setScheduleTimes] = useState("09:00, 19:00");
   const [scheduleMode, setScheduleMode] = useState<"fixed" | "random">("fixed");
   const [randomStartTime, setRandomStartTime] = useState("09:00");
@@ -146,6 +148,7 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
         videosPerDay,
         randomStartTime,
         randomEndTime,
+        { dayInterval },
       );
       if (randomValues.length !== items.length) {
         setError(
@@ -189,7 +192,7 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
           if (generated.length === items.length) break;
         }
       }
-      dayOffset += 1;
+      dayOffset += dayInterval;
     }
     if (generated.length < items.length) {
       setError(
@@ -238,6 +241,8 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
     setScheduleStartDate,
     videosPerDay,
     setVideosPerDay,
+    dayInterval,
+    setDayInterval,
     scheduleTimes,
     setScheduleTimes,
     scheduleMode,

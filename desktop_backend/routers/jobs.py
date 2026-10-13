@@ -8,12 +8,16 @@ def register_routes(app, context, protected, *, _apply_job_source_display_names)
     def jobs(
         profile_id: str | None = None,
         include_terminal: bool = True,
+        exclude_batches: bool = False,
         limit: int = Query(default=150, ge=1, le=500),
     ) -> dict:
         rows = context.jobs.list_jobs(
             profile_id=str(profile_id) if profile_id else None,
             include_terminal=include_terminal,
         )
+        if exclude_batches:
+            # Publish Center tasks are followed in the Publish Center queue.
+            rows = [job for job in rows if not job.get("batch_id")]
         _apply_job_source_display_names(rows)
         rows.sort(key=lambda job: str(job.get("updated_at") or ""), reverse=True)
         return {"jobs": rows[:limit], "total": len(rows)}

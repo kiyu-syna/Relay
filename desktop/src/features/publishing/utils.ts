@@ -103,13 +103,14 @@ export function buildRandomSchedule(
   videosPerDay: number,
   fromTime: string,
   toTime: string,
-  options: { now?: number; random?: () => number } = {},
+  options: { now?: number; random?: () => number; dayInterval?: number } = {},
 ) {
   if (itemCount <= 0) return [];
   const fromMinute = minuteOfDay(fromTime);
   const toMinute = minuteOfDay(toTime);
   if (fromMinute < 0 || toMinute < 0 || toMinute <= fromMinute) return [];
   const perDay = Math.max(1, Math.min(10, Math.trunc(videosPerDay || 1)));
+  const dayStep = Math.max(1, Math.min(30, Math.trunc(options.dayInterval || 1)));
   if (toMinute - fromMinute + 1 < perDay) return [];
   const start = new Date(`${startDate}T00:00:00`);
   if (!Number.isFinite(start.getTime())) return [];
@@ -134,7 +135,7 @@ export function buildRandomSchedule(
     }
     const daily = candidates.slice(0, Math.min(perDay, itemCount - values.length)).sort((left, right) => left - right);
     values.push(...daily.map((timestamp) => localDateTimeValue(new Date(timestamp))));
-    dayOffset += 1;
+    dayOffset += dayStep;
   }
   return values.length === itemCount ? values : [];
 }

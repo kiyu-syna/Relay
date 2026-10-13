@@ -53,6 +53,41 @@ describe("usePublishDraft", () => {
     expect(result.current.error).toBe("");
   });
 
+  it("publishes only every N days when a day interval is set", async () => {
+    Object.defineProperty(window, "dyna", {
+      configurable: true,
+      value: {
+        selectMedia: vi
+          .fn()
+          .mockResolvedValue(["C:/videos/a.mp4", "C:/videos/b.mp4", "C:/videos/c.mp4", "C:/videos/d.mp4"]),
+      },
+    });
+    const { result } = renderHook(() => {
+      const [message, setMessage] = useState("");
+      const [error, setError] = useState("");
+      const draft = usePublishDraft({ l, setMessage, setError });
+      return { ...draft, message, error };
+    });
+    await act(async () => result.current.chooseFiles());
+
+    act(() => {
+      const start = new Date();
+      start.setDate(start.getDate() + 2);
+      result.current.setScheduleStartDate(localDateValue(start));
+      result.current.setScheduleTimes("09:00, 19:00");
+      result.current.setVideosPerDay(1);
+      result.current.setDayInterval(3);
+    });
+    act(() => result.current.applyAutoSchedule());
+
+    const days = result.current.items.map((item) => item.scheduled_at.slice(0, 10));
+    const gaps = days.slice(1).map((day, index) => (new Date(day).getTime() - new Date(days[index]).getTime()) / 86_400_000);
+    expect(result.current.error).toBe("");
+    expect(days).toHaveLength(4);
+    expect(new Set(days).size).toBe(4); // one video per posting day
+    expect(gaps).toEqual([3, 3, 3]); // a video every 3 days
+  });
+
   it("applies one shared caption to every selected video and keeps an editable batch name", async () => {
     Object.defineProperty(window, "dyna", {
       configurable: true,

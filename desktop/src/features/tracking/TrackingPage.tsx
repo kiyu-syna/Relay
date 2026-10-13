@@ -431,7 +431,7 @@ export default function TrackingPage() {
         )}
       </Section>
 
-      <VideoQueueSection onChanged={profiles.refresh} showFilters />
+      <VideoQueueSection onChanged={profiles.refresh} showFilters hidePublishCenter />
       {seenProfile && (
         <SeenStateModal
           profile={seenProfile}

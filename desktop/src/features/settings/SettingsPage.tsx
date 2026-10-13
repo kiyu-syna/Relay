@@ -7,8 +7,6 @@ import { useI18n, type Language } from "../../shared/i18n";
 import TranslationApiSection from "./TranslationApiSection";
 import "./settings.css";
 
-type TelegramNotificationType = "new_video" | "upload_success" | "upload_failure" | "high_ram" | "job_confirmation";
-
 export default function SettingsPage({
   theme,
   language,
@@ -53,12 +51,6 @@ export default function SettingsPage({
   // Changes are saved automatically shortly after the last edit; there is no Save button.
   const [edits, setEdits] = useState(0);
 
-  function update(next: Partial<AppSettings>) {
-    setEdits((count) => count + 1);
-    setSettings((current) => ({ ...(current || {}), ...next }));
-    setSaved(false);
-  }
-
   function changeTheme(value: "system" | "light" | "dark") {
     setEdits((count) => count + 1);
     setSaved(false);
@@ -101,10 +93,6 @@ export default function SettingsPage({
     const timer = window.setTimeout(() => void latestSave.current(), 500);
     return () => window.clearTimeout(timer);
   }, [edits]);
-
-  function updateNotificationPreference(type: TelegramNotificationType, enabled: boolean) {
-    update({ TELEGRAM_NOTIFICATION_TYPES: { ...settings?.TELEGRAM_NOTIFICATION_TYPES, [type]: enabled } });
-  }
 
   async function createLinkCode() {
     setLinking(true);
@@ -244,36 +232,6 @@ export default function SettingsPage({
             </button>
           </div>
         )}
-        <div className="notification-preferences">
-          <strong>{l("Loại thông báo muốn nhận", "Notification types", "通知类型")}</strong>
-          <span>
-            {l(
-              "Chọn những thông báo Relay gửi qua Telegram.",
-              "Choose which Relay notifications are sent to Telegram.",
-              "选择 Relay 发送到 Telegram 的通知。",
-            )}
-          </span>
-          <div>
-            {(
-              [
-                ["new_video", l("Video mới", "New video", "新视频")],
-                ["upload_success", l("Đăng thành công", "Upload successful", "发布成功")],
-                ["upload_failure", l("Đăng thất bại", "Upload failed", "发布失败")],
-                ["high_ram", l("RAM quá cao", "High RAM usage", "内存占用过高")],
-                ["job_confirmation", l("Job cần xác nhận", "Job needs confirmation", "任务需要确认")],
-              ] as const
-            ).map(([type, label]) => (
-              <label key={type}>
-                <input
-                  type="checkbox"
-                  checked={settings.TELEGRAM_NOTIFICATION_TYPES?.[type] !== false}
-                  onChange={(event) => updateNotificationPreference(type, event.target.checked)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </div>
       </section>
       <TranslationApiSection />
       <div className="settings-actions">

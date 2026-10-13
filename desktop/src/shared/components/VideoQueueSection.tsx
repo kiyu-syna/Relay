@@ -19,6 +19,7 @@ type VideoQueueSectionProps = {
   filter?: QueueFilter;
   onFilterChange?: (filter: QueueFilter) => void;
   onViewAll?: () => void;
+  hidePublishCenter?: boolean;
 };
 
 function failedPlatforms(job: Job): PlatformKey[] {
@@ -84,9 +85,13 @@ export default function VideoQueueSection({
   filter: controlledFilter,
   onFilterChange,
   onViewAll,
+  hidePublishCenter = false,
 }: VideoQueueSectionProps) {
   const { l } = useI18n();
-  const jobs = usePolling<{ jobs: Job[]; total: number }>("/api/jobs?limit=500", 3000);
+  const jobs = usePolling<{ jobs: Job[]; total: number }>(
+    hidePublishCenter ? "/api/jobs?limit=500&exclude_batches=true" : "/api/jobs?limit=500",
+    3000,
+  );
   const [busyAction, setBusyAction] = useState("");
   const [error, setError] = useState("");
   const [localFilter, setLocalFilter] = useState<QueueFilter>("all");

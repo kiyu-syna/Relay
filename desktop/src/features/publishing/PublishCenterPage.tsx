@@ -73,6 +73,8 @@ export default function PublishCenterPage() {
     setScheduleStartDate,
     videosPerDay,
     setVideosPerDay,
+    dayInterval,
+    setDayInterval,
     scheduleTimes,
     setScheduleTimes,
     scheduleMode,
@@ -380,14 +382,31 @@ export default function PublishCenterPage() {
                 />
               </label>
               <label>
-                <span>{l("Video/ngày", "Videos/day", "视频/天")}</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={videosPerDay}
-                  onChange={(event) => setVideosPerDay(Math.min(10, Math.max(1, Number(event.target.value) || 1)))}
-                />
+                <span>{l("Tần suất đăng", "Posting frequency", "发布频率")}</span>
+                <select
+                  value={dayInterval > 1 ? `every:${dayInterval}` : `daily:${videosPerDay}`}
+                  onChange={(event) => {
+                    const [kind, amount] = event.target.value.split(":");
+                    const value = Number(amount) || 1;
+                    setVideosPerDay(kind === "daily" ? value : 1);
+                    setDayInterval(kind === "every" ? value : 1);
+                  }}
+                >
+                  <optgroup label={l("Mỗi ngày", "Every day", "每天")}>
+                    {[1, 2, 3, 4, 5, 6, 8, 10].map((count) => (
+                      <option key={`daily-${count}`} value={`daily:${count}`}>
+                        {l(`${count} video/ngày`, `${count} video${count > 1 ? "s" : ""}/day`, `${count} 个视频/天`)}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={l("Cách nhiều ngày", "Every few days", "隔几天")}>
+                    {[2, 3, 4, 5, 6, 7, 10, 14, 30].map((days) => (
+                      <option key={`every-${days}`} value={`every:${days}`}>
+                        {l(`Cứ ${days} ngày 1 video`, `1 video every ${days} days`, `每 ${days} 天 1 个视频`)}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
               </label>
               <label>
                 <span>{l("Kiểu chia lịch", "Schedule mode", "排期方式")}</span>

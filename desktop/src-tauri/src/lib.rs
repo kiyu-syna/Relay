@@ -155,10 +155,47 @@ fn resolve_data_dir(app: &tauri::AppHandle, root: &Path) -> Result<PathBuf, Stri
     Ok(data_dir)
 }
 
+// The browser extension always talks to 127.0.0.1:8765, so dev builds use it too.
+fn extension_port() -> String {
+    std::env::var("DYNA_EXTENSION_PORT").unwrap_or_else(|_| "8765".into())
+}
+
+/// A backend left behind by an earlier run (closed with Ctrl+C, a crash...) keeps the fixed
+/// port and makes the next start time out. Stop it, but only when its parent app is gone, so a
+/// Relay that is still running is never touched.
+fn release_stale_backend_port() {
+    let Ok(port) = extension_port().parse::<u16>() else {
+        return;
+    };
+    if port == 0 {
+        return;
+    }
+    let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    if std::net::TcpStream::connect_timeout(&address, Duration::from_millis(300)).is_err() {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let script = format!(
+            "Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue | ForEach-Object {{ \
+$p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $_.OwningProcess); \
+if (-not $p -or $p.CommandLine -notmatch 'desktop_backend\\.api|DynaBackend') {{ return }}; \
+$top = $p; $owner = $null; \
+while ($true) {{ $owner = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $top.ParentProcessId); \
+if ($owner -and $owner.CommandLine -match 'desktop_backend\\.api|DynaBackend') {{ $top = $owner }} else {{ break }} }}; \
+if (-not $owner) {{ taskkill /PID $top.ProcessId /T /F | Out-Null }} }}"
+        );
+        let _ = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .creation_flags(0x0800_0000)
+            .output();
+        std::thread::sleep(Duration::from_millis(600));
+    }
+}
+
 fn backend_command(app: &tauri::AppHandle, token: &str) -> Result<Command, String> {
-    // The browser extension always talks to 127.0.0.1:8765, so dev builds use it too.
-    let default_port = "8765";
-    let port = std::env::var("DYNA_EXTENSION_PORT").unwrap_or_else(|_| default_port.into());
+    let port = extension_port();
     if cfg!(debug_assertions) {
         let root = project_root();
         let python = std::env::var_os("DYNA_PYTHON")
@@ -296,6 +333,7 @@ fn start_backend(app: tauri::AppHandle, state: BackendState) -> Result<(), Strin
     if state.child_is_running() {
         return Ok(());
     }
+    release_stale_backend_port();
     let mut command = backend_command(&app, &state.token)?;
     command
         .env("PYTHONUTF8", "1")

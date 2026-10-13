@@ -13,7 +13,6 @@ const requestMock = vi.mocked(request);
 const storedSettings = {
   UI_THEME: "dark",
   UI_LANGUAGE: "vi",
-  TELEGRAM_NOTIFICATION_TYPES: { new_video: true, upload_success: true },
 };
 
 function renderPage(props: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
@@ -53,20 +52,20 @@ describe("SettingsPage autosave", () => {
     expect(screen.queryByText("Save changes")).toBeNull();
   });
 
-  it("saves a notification change automatically after a short pause", async () => {
-    renderPage();
+  it("saves a language change automatically after a short pause", async () => {
+    const onLanguage = vi.fn();
+    renderPage({ onLanguage });
     await flush();
     expect(requestMock).not.toHaveBeenCalledWith("/api/settings", expect.objectContaining({ method: "PUT" }));
 
-    fireEvent.click(screen.getByLabelText("New video"));
+    fireEvent.click(screen.getByText("English"));
+    expect(onLanguage).toHaveBeenCalledWith("en");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600);
     });
 
     const put = requestMock.mock.calls.find(([path, options]) => path === "/api/settings" && options?.method === "PUT");
     expect(put).toBeDefined();
-    const body = put?.[1]?.body as { settings: { TELEGRAM_NOTIFICATION_TYPES: Record<string, boolean> } };
-    expect(body.settings.TELEGRAM_NOTIFICATION_TYPES.new_video).toBe(false);
   });
 
   it("saves the chosen theme without a button", async () => {
@@ -87,11 +86,11 @@ describe("SettingsPage autosave", () => {
     renderPage();
     await flush();
 
-    fireEvent.click(screen.getByLabelText("New video"));
+    fireEvent.click(screen.getByText("Light"));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
-    fireEvent.click(screen.getByLabelText("Upload successful"));
+    fireEvent.click(screen.getByText("System"));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600);
     });

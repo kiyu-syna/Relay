@@ -26,13 +26,6 @@ def load_settings():
         "MAX_CONCURRENT_DOWNLOADS": 5,
         "MAX_CONCURRENT_FFMPEG": 1,
         "MAX_CONCURRENT_UPLOADS": 3,
-        "TELEGRAM_NOTIFICATION_TYPES": {
-            "new_video": True,
-            "upload_success": True,
-            "upload_failure": True,
-            "high_ram": True,
-            "job_confirmation": True,
-        },
         "UI_THEME": "system",
         "UI_LANGUAGE": "vi",
     }

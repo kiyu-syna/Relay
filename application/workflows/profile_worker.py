@@ -66,6 +66,8 @@ class ProfileWorker:
 
         self.pipeline = UploadPipeline()
         self.job_store = VideoJobStore()
+        # Publish Center jobs report to Telegram themselves (with batch progress).
+        self.queue_notifier = None
         self.save_dir = profile_config.get("save_dir") or os.path.join(
             config.BASE_DIR,
             "Downloads",
@@ -448,20 +450,34 @@ class ProfileWorker:
             monitor.mark_ignored(video)
             return {"status": "cancelled", "results": results}
 
-        send_video_upload_summary_notification(
-            self.profile_id,
-            self.name,
-            self._source_label(source),
-            video,
-            enabled_platform_names(profile_for_upload, source_platform),
-            results,
-            platform_states=finished_job.get("platforms", {}),
-        )
-        if all_enabled_uploads_succeeded(
+        succeeded = all_enabled_uploads_succeeded(
             results,
             profile_for_upload,
             source_platform,
-        ):
+        )
+        platforms = enabled_platform_names(profile_for_upload, source_platform)
+        handled = False
+        if self.queue_notifier is not None:
+            handled = bool(
+                self.queue_notifier(
+                    video=video,
+                    platforms=platforms,
+                    results=results,
+                    platform_states=finished_job.get("platforms", {}),
+                    succeeded=succeeded,
+                )
+            )
+        if not handled:
+            send_video_upload_summary_notification(
+                self.profile_id,
+                self.name,
+                self._source_label(source),
+                video,
+                platforms,
+                results,
+                platform_states=finished_job.get("platforms", {}),
+            )
+        if succeeded:
             self.job_store.set_status(self.profile_id, video.aweme_id, "completed")
             monitor.mark_processed(video)
             if cleanup_completed_download(video_path):

@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from core.utils import logger
+from services.integrations.telegram_service import send_queue_video_notification
 from application.workflows.profile_worker import ProfileWorker, get_tracking_download_path
 from application.publishing.upload_pipeline import enabled_platform_names
 from application.workflows.video_job_store import VideoJobStore
@@ -308,6 +309,39 @@ class ExtensionUploadService:
             thread.start()
         return True
 
+    def _notify_queue_result(
+        self,
+        profile: dict[str, Any],
+        *,
+        video: DouyinVideo,
+        platforms,
+        results: dict,
+        platform_states: dict,
+        succeeded: bool,
+    ) -> bool:
+        """Telegram message for a Publish Center task; False when the job is not part of a batch."""
+        profile_id = str(profile.get("id") or "")
+        job = self.jobs.get_job(profile_id, str(video.aweme_id)) or {}
+        batch_id = str(job.get("batch_id") or "")
+        if not batch_id:
+            return False
+        progress = self.jobs.batch_progress(batch_id)
+        # The job being reported is still "uploading" in the store: count its outcome now.
+        progress["completed" if succeeded else "failed"] += 1
+        progress["remaining"] = max(0, progress["remaining"] - 1)
+        send_queue_video_notification(
+            profile_id,
+            str(profile.get("name") or ""),
+            str(job.get("batch_name") or ""),
+            video,
+            platforms,
+            results,
+            progress,
+            platform_states=platform_states,
+            caption=str(job.get("caption") or ""),
+        )
+        return True
+
     def _process_managed_upload(
         self,
         profile_id: str,
@@ -330,6 +364,7 @@ class ExtensionUploadService:
             )
             worker = ProfileWorker(profile)
             worker.job_store = self.jobs
+            worker.queue_notifier = lambda **result: self._notify_queue_result(profile, **result)
             worker.process_video(video, source, _ExtensionMonitor())
         except Exception as exc:
             logger.exception(

@@ -302,6 +302,26 @@ class VideoJobStore:
         jobs.sort(key=lambda job: (job.get("updated_at", ""), job.get("created_at", "")), reverse=True)
         return copy.deepcopy(jobs)
 
+    def batch_progress(self, batch_id: str) -> dict[str, int]:
+        """Counts of the jobs in a Publish Center batch (dismissed jobs are not counted)."""
+        counts = {"total": 0, "completed": 0, "failed": 0, "cancelled": 0, "remaining": 0}
+        wanted = str(batch_id or "")
+        if not wanted:
+            return counts
+        for job in self.list_jobs():
+            if str(job.get("batch_id") or "") != wanted:
+                continue
+            counts["total"] += 1
+            status = str(job.get("status") or "")
+            if status == "completed":
+                counts["completed"] += 1
+            elif status.startswith("failed"):
+                counts["failed"] += 1
+            elif status == "cancelled":
+                counts["cancelled"] += 1
+        counts["remaining"] = counts["total"] - counts["completed"] - counts["failed"] - counts["cancelled"]
+        return counts
+
     def list_pending_videos(
         self,
         profile_id: str,

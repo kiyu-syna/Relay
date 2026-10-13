@@ -76,6 +76,38 @@ class TelegramRelayTests(unittest.TestCase):
         self.assertIn("YouTube Shorts: Không thành công - Phát hiện bản quyền", text)
 
     @patch.object(telegram_service, "_request")
+    def test_queue_notification_names_the_queue_and_batch_progress(self, request):
+        video = SimpleNamespace(share_url="https://www.douyin.com/video/1")
+        telegram_service.send_queue_video_notification(
+            "2",
+            "Valorant edit",
+            "Lô sáng",
+            video,
+            ["tiktok", "facebook"],
+            {"tiktok": True, "facebook": True},
+            {"total": 5, "completed": 3, "failed": 1, "cancelled": 0, "remaining": 1},
+            caption="Mô tả thử",
+        )
+
+        text = request.call_args.kwargs["body"]["text"]
+        self.assertTrue(text.startswith("HÀNG ĐỢI TRUNG TÂM ĐĂNG"))
+        self.assertIn("Lô: Lô sáng", text)
+        self.assertIn("đã đăng xong 3/5 tác vụ (lỗi 1, còn 1)", text)
+        self.assertNotIn("Lô đã xử lý xong toàn bộ", text)
+        self.assertIn("Mô tả: Mô tả thử", text)
+
+    @patch.object(telegram_service, "_request")
+    def test_queue_notification_reports_finished_batch(self, request):
+        telegram_service.send_queue_video_notification(
+            "2", "P", "Lô", SimpleNamespace(), ["tiktok"], {"tiktok": True},
+            {"total": 2, "completed": 2, "failed": 0, "cancelled": 0, "remaining": 0},
+        )
+
+        text = request.call_args.kwargs["body"]["text"]
+        self.assertIn("đã đăng xong 2/2 tác vụ", text)
+        self.assertIn("Lô đã xử lý xong toàn bộ.", text)
+
+    @patch.object(telegram_service, "_request")
     def test_diagnostic_is_relayed_without_local_file_upload(self, request):
         telegram_service.send_diagnostic_notification(
             {

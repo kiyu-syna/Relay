@@ -27,6 +27,16 @@ describe("publishing utilities", () => {
     expect(Math.max(...Object.values(counts))).toBeLessThanOrEqual(2);
   });
 
+  it("skips days between random publishing days when a day interval is set", () => {
+    const values = buildRandomSchedule(4, "2030-01-02", 1, "09:00", "10:00", {
+      now: new Date("2030-01-01T00:00:00").getTime(),
+      random: () => 0.3,
+      dayInterval: 2,
+    });
+
+    expect(values.map((value) => value.slice(0, 10))).toEqual(["2030-01-02", "2030-01-04", "2030-01-06", "2030-01-08"]);
+  });
+
   it("separates Windows file paths", () => {
     expect(fileName("C:\\videos\\clip.mp4")).toBe("clip.mp4");
     expect(directoryName("C:\\videos\\clip.mp4")).toBe("C:\\videos");

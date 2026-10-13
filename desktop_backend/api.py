@@ -72,7 +72,6 @@ SETTINGS_KEYS = {
     "MAX_CONCURRENT_DOWNLOADS",
     "MAX_CONCURRENT_FFMPEG",
     "MAX_CONCURRENT_UPLOADS",
-    "TELEGRAM_NOTIFICATION_TYPES",
     "UI_THEME",
     "UI_LANGUAGE",
 }
@@ -81,14 +80,6 @@ CONCURRENCY_SETTING_KEYS = {
     "MAX_CONCURRENT_FFMPEG",
     "MAX_CONCURRENT_UPLOADS",
 }
-TELEGRAM_NOTIFICATION_TYPES = {
-    "new_video",
-    "upload_success",
-    "upload_failure",
-    "high_ram",
-    "job_confirmation",
-}
-
 
 class ApiContext:
     def __init__(
@@ -326,7 +317,6 @@ def create_app(
         protected,
         hooks=hooks,
         SETTINGS_KEYS=SETTINGS_KEYS,
-        TELEGRAM_NOTIFICATION_TYPES=TELEGRAM_NOTIFICATION_TYPES,
         CONCURRENCY_SETTING_KEYS=CONCURRENCY_SETTING_KEYS,
     )
     translation.register_routes(app, protected)
