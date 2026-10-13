@@ -308,7 +308,7 @@ export default function PublishCenterPage() {
               {captionTool === "ai" && (
                 <div className="publish-caption-tool-panel ai">
                   <label>
-                    <span>{l("Prompt cho DynaAI", "Instructions for DynaAI", "给 DynaAI 的提示词")}</span>
+                    <span>{l("Prompt cho AI", "Instructions for AI", "给 AI 的提示词")}</span>
                     <textarea
                       autoFocus
                       rows={3}
@@ -323,9 +323,9 @@ export default function PublishCenterPage() {
                     />
                     <small>
                       {l(
-                        "DynaAI xử lý riêng từng video, tối đa 3 video cùng lúc. Video lỗi vẫn giữ mô tả hiện tại.",
-                        "DynaAI processes each video separately, up to 3 at once. Failed videos keep their current captions.",
-                        "DynaAI 会逐个处理视频，每次最多并行 3 个；失败视频保留当前文案。",
+                        "AI xử lý riêng từng video, tối đa 3 video cùng lúc. Video lỗi vẫn giữ mô tả hiện tại.",
+                        "AI processes each video separately, up to 3 at once. Failed videos keep their current captions.",
+                        "AI 会逐个处理视频，每次最多并行 3 个；失败视频保留当前文案。",
                       )}
                     </small>
                   </label>
@@ -349,7 +349,7 @@ export default function PublishCenterPage() {
                     >
                       {aiGenerating ? <RefreshCw size={13} className="spin" /> : <WandSparkles size={13} />}
                       {aiGenerating
-                        ? l("DynaAI đang viết...", "DynaAI is writing...", "DynaAI 正在编写...")
+                        ? l("AI đang viết...", "AI is writing...", "AI 正在编写...")
                         : l("Xác nhận và bắt đầu", "Confirm and start", "确认并开始")}
                     </button>
                   </div>

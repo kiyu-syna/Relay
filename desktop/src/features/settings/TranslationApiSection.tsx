@@ -86,12 +86,12 @@ export default function TranslationApiSection() {
 
   return (
     <section className="form-section">
-      <h3>{l("API AI dịch mô tả", "AI caption translation API", "AI 文案翻译 API")}</h3>
+      <h3>{l("API AI", "AI API", "AI API")}</h3>
       <p className="settings-help">
         {l(
-          "Dùng cho tùy chọn \"Tự dịch từ mô tả gốc\" của từng hồ sơ.",
-          "Used by the \"Auto-translate original caption\" option of each Profile.",
-          "用于各配置文件的“自动翻译原始文案”选项。",
+          "Dùng để tự dịch mô tả của hồ sơ và để tạo mô tả AI trong Trung tâm đăng.",
+          "Used to auto-translate Profile captions and to create AI captions in the Publish Center.",
+          "用于自动翻译配置文件文案，以及在发布中心生成 AI 文案。",
         )}
       </p>
       <div className="ai-api-field">

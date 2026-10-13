@@ -32,6 +32,10 @@ class TranslationError(RuntimeError):
     pass
 
 
+class NotConfiguredError(TranslationError):
+    """No API key / endpoint / model has been saved in Settings yet."""
+
+
 def _config_path() -> Path:
     return Path(config.BASE_DIR) / "config" / "ai_translation.json"
 
@@ -111,14 +115,14 @@ def _extract_text(payload: Any) -> str:
     return str(content or "").strip()
 
 
-def translate_caption(text: str, prompt: str = "") -> str:
-    """Translate ``text``; raises TranslationError when the API is unusable."""
-    source = str(text or "").strip()
+def complete(user_text: str, system_prompt: str = "", *, max_chars: int = MAX_SOURCE_CHARS) -> str:
+    """Ask the configured OpenAI-compatible API; raises TranslationError when it is unusable."""
+    source = str(user_text or "").strip()
     if not source:
         return ""
     stored = _read()
     if not (stored.get("api_key_protected") and stored.get("endpoint") and stored.get("model")):
-        raise TranslationError("Chưa cấu hình API AI dịch mô tả trong Cài đặt.")
+        raise NotConfiguredError("Chưa cấu hình API AI. Vào Cài đặt, mục API AI để nhập khóa.")
     try:
         api_key = unprotect_secret(str(stored["api_key_protected"]))
     except SecretProtectionError as exc:
@@ -128,8 +132,12 @@ def translate_caption(text: str, prompt: str = "") -> str:
         "model": stored["model"],
         "temperature": 0.3,
         "messages": [
-            {"role": "system", "content": str(prompt or "").strip() or DEFAULT_PROMPT},
-            {"role": "user", "content": source[:MAX_SOURCE_CHARS]},
+            *(
+                [{"role": "system", "content": str(system_prompt).strip()}]
+                if str(system_prompt or "").strip()
+                else []
+            ),
+            {"role": "user", "content": source[:max_chars]},
         ],
     }
     try:
@@ -154,5 +162,10 @@ def translate_caption(text: str, prompt: str = "") -> str:
     except ValueError as exc:
         raise TranslationError("API AI trả về dữ liệu không hợp lệ.") from exc
     if not translated:
-        raise TranslationError("API AI không trả về bản dịch.")
+        raise TranslationError("API AI không trả về nội dung.")
     return translated
+
+
+def translate_caption(text: str, prompt: str = "") -> str:
+    """Translate ``text`` with the configured API."""
+    return complete(text, str(prompt or "").strip() or DEFAULT_PROMPT)

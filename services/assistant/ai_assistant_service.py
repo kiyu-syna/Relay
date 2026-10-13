@@ -12,6 +12,8 @@ from typing import Any
 
 import requests
 
+from services.translation import caption_translation_service as configured_api
+
 SUPPORTED_ACTIONS = {
     "start_profile",
     "stop_profile",
@@ -278,6 +280,17 @@ class AiAssistantService:
             status_code=410,
         )
 
+    def _ask_configured_api(self, prompt: str) -> dict[str, Any]:
+        """Run one prompt through the API saved in Settings (Cài đặt, API AI)."""
+        try:
+            reply = configured_api.complete(prompt, max_chars=12000)
+        except configured_api.NotConfiguredError as exc:
+            raise AiAssistantError(str(exc), status_code=400) from exc
+        except configured_api.TranslationError as exc:
+            raise AiAssistantError(str(exc), status_code=502) from exc
+        info = configured_api.get_public_config()
+        return {"reply": reply, "provider": info["provider"], "model": info["model"]}
+
     def generate_caption(
         self,
         *,
@@ -297,13 +310,7 @@ class AiAssistantService:
             f"Yêu cầu của người dùng: {user_instruction or 'Viết lại hấp dẫn, ngắn gọn và giữ các hashtag quan trọng.'}\n"
             f"Mô tả gốc của video:\n{source or '(Không có mô tả gốc; hãy dựa vào tên video và yêu cầu người dùng.)'}"
         )
-        result = self.chat(
-            [{"role": "user", "content": prompt[:12000]}],
-            {
-                "mode": "social_caption_generation",
-                "video_label": label[:512],
-            },
-        )
+        result = self._ask_configured_api(prompt[:12000])
         caption = _unwrap_caption_text(result.get("reply"))
         caption = re.sub(
             r"^(?:mô tả|caption|description)\s*:\s*",
@@ -314,7 +321,7 @@ class AiAssistantService:
         if len(caption) >= 2 and caption[0] == caption[-1] and caption[0] in {'"', "'"}:
             caption = caption[1:-1].strip()
         if not caption:
-            raise AiAssistantError("DynaAI chưa tạo được mô tả cho video này")
+            raise AiAssistantError("AI chưa tạo được mô tả cho video này")
         return {
             "caption": caption[:10000],
             "provider": str(result.get("provider") or ""),

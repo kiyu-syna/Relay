@@ -54,3 +54,4 @@ __pycache__/
 .idea/
 *.iml
 payment_server/telegram.sqlite3
+config/ai_translation.json

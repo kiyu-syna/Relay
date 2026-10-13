@@ -43,9 +43,9 @@ export function usePublishCenter() {
     if (!normalizedInstruction) {
       setError(
         l(
-          "Hãy nhập yêu cầu để DynaAI biết cách viết mô tả.",
-          "Enter instructions for DynaAI to write the captions.",
-          "请输入要求，让 DynaAI 知道如何编写文案。",
+          "Hãy nhập yêu cầu để AI biết cách viết mô tả.",
+          "Enter instructions for AI to write the captions.",
+          "请输入要求，让 AI 知道如何编写文案。",
         ),
       );
       return;
@@ -58,6 +58,7 @@ export function usePublishCenter() {
     let nextIndex = 0;
     let modelLabel = "";
     setAiGenerating(true);
+    let firstError = "";
     setAiCaptionProgress({ completed: 0, total: snapshot.length, failed: 0 });
     setError("");
     setMessage("");
@@ -83,8 +84,9 @@ export function usePublishCenter() {
             if (result.caption.trim()) generated.set(item.file_path, result.caption.trim());
             else failed += 1;
             modelLabel = result.model || result.provider || modelLabel;
-          } catch {
+          } catch (caught) {
             failed += 1;
+            firstError ||= caught instanceof Error ? caught.message : String(caught);
           } finally {
             completed += 1;
             setAiCaptionProgress({ completed, total: snapshot.length, failed });
@@ -101,17 +103,17 @@ export function usePublishCenter() {
       if (!generated.size) {
         setError(
           l(
-            "DynaAI chưa tạo được mô tả nào. Hãy kiểm tra đăng nhập hoặc thử lại với prompt khác.",
-            "DynaAI could not create any captions. Check your sign-in or try another prompt.",
-            "DynaAI 未能生成任何文案，请检查登录状态或尝试其他提示词。",
-          ),
+            "AI chưa tạo được mô tả nào. Hãy kiểm tra API AI trong Cài đặt hoặc thử lại với prompt khác.",
+            "The AI could not create any captions. Check the AI API in Settings or try another prompt.",
+            "AI 未能生成任何文案，请检查设置中的 AI API 或尝试其他提示词。",
+          ) + (firstError ? ` (${firstError})` : ""),
         );
       } else {
         setMessage(
           l(
-            `DynaAI đã tạo ${generated.size}/${snapshot.length} mô tả riêng${modelLabel ? ` bằng ${modelLabel}` : ""}. Mô tả cũ được giữ lại cho video lỗi.`,
-            `DynaAI created ${generated.size}/${snapshot.length} unique captions${modelLabel ? ` with ${modelLabel}` : ""}. Existing captions were kept for failed videos.`,
-            `DynaAI 已生成 ${generated.size}/${snapshot.length} 条独立文案${modelLabel ? `（${modelLabel}）` : ""}，失败视频保留原文案。`,
+            `AI đã tạo ${generated.size}/${snapshot.length} mô tả riêng${modelLabel ? ` bằng ${modelLabel}` : ""}. Mô tả cũ được giữ lại cho video lỗi.`,
+            `AI created ${generated.size}/${snapshot.length} unique captions${modelLabel ? ` with ${modelLabel}` : ""}. Existing captions were kept for failed videos.`,
+            `AI 已生成 ${generated.size}/${snapshot.length} 条独立文案${modelLabel ? `（${modelLabel}）` : ""}，失败视频保留原文案。`,
           ),
         );
       }

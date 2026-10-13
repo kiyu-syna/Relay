@@ -160,6 +160,29 @@ describe("usePublishCenter publishing flow", () => {
       "AI caption A",
       "AI caption B",
     ]);
-    expect(result.current.message).toContain("DynaAI created 2/2 unique captions");
+    expect(result.current.message).toContain("AI created 2/2 unique captions");
+  });
+
+  it("shows why no AI caption could be created", async () => {
+    draftMock.mockReturnValue({
+      ...draftMock(),
+      items: [
+        {
+          file_path: "douyin://selection/a",
+          video_id: "a",
+          caption: "Original A",
+          original_description: "Original A",
+          scheduled_at: "",
+          source_type: "douyin",
+        },
+      ],
+    });
+    requestMock.mockRejectedValueOnce(new Error("Chưa cấu hình API AI."));
+    const { result } = renderHook(() => usePublishCenter());
+
+    await act(async () => result.current.generateAiCaptions("Rewrite"));
+
+    expect(result.current.error).toContain("Check the AI API in Settings");
+    expect(result.current.error).toContain("Chưa cấu hình API AI.");
   });
 });
