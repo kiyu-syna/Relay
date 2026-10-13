@@ -143,19 +143,6 @@ class PublisherReadyCheckPayload(BaseModel):
     force: bool = True
 
 
-class AssistantMessagePayload(BaseModel):
-    role: str = Field(pattern=r"^(user|assistant)$")
-    content: str = Field(min_length=1, max_length=12000)
-
-
-class AssistantChatPayload(BaseModel):
-    messages: list[AssistantMessagePayload] = Field(min_length=1, max_length=20)
-
-
-class AssistantConfirmPayload(BaseModel):
-    proposal_token: str = Field(min_length=20, max_length=256)
-
-
 class AssistantCaptionPayload(BaseModel):
     original_description: str = Field(default="", max_length=10000)
     instruction: str = Field(default="", max_length=4000)

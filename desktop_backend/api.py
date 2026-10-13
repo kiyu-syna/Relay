@@ -292,12 +292,7 @@ def create_app(
     )
     publishing.register_routes(app, context, protected)
     system.register_routes(app, protected, APP_VERSION=APP_VERSION)
-    assistant.register_routes(
-        app,
-        context,
-        protected,
-        _profile_summary=_profile_summary,
-    )
+    assistant.register_routes(app, context, protected)
     browser.register_routes(app, context, protected, hooks=hooks)
     runtime.register_routes(
         app,

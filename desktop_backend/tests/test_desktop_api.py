@@ -92,14 +92,6 @@ class DesktopApiTests(unittest.TestCase):
         self.local_profiles = Mock()
         self.local_profiles.snapshot.return_value = {}
         self.assistant = Mock()
-        self.assistant.chat.return_value = {
-            "reply": "Mọi Profile đang ổn.",
-            "actions": [],
-            "proposal_token": "",
-            "proposal_expires_in": 0,
-            "provider": "gemini",
-            "model": "gemini-test",
-        }
         self.assistant.generate_caption.return_value = {
             "caption": "Mô tả AI riêng #game",
             "provider": "gemini",
@@ -136,70 +128,6 @@ class DesktopApiTests(unittest.TestCase):
         response = self.client.get("/api/health", headers=self.headers)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ok"])
-
-    @patch.object(desktop_api.config, "load_profile_configs")
-    def test_assistant_chat_receives_only_sanitized_operational_context(self, load_profiles):
-        load_profiles.return_value = {
-            "1": {
-                "id": "1",
-                "name": "Kênh chính",
-                "enabled": True,
-                "tiktok": {"enabled": True},
-                "youtube": {"enabled": False},
-                "facebook": {"enabled": False},
-            }
-        }
-        self.job_store.list_jobs.return_value = [
-            {
-                "profile_id": "1",
-                "video_id": "secret-video",
-                "status": "failed_upload",
-                "file_path": r"C:\Private\secret.mp4",
-                "caption": "private caption",
-            }
-        ]
-        self.manual_publish.list_jobs.return_value = {
-            "jobs": [{"status": "scheduled", "file_path": r"C:\Private\publish.mp4"}],
-            "total": 1,
-        }
-
-        response = self.client.post(
-            "/api/assistant/chat",
-            headers=self.headers,
-            json={"messages": [{"role": "user", "content": "Tình trạng Relay?"}]},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        messages, operational_context = self.assistant.chat.call_args.args
-        self.assertEqual(messages[-1]["content"], "Tình trạng Relay?")
-        serialized = json.dumps(operational_context, ensure_ascii=False)
-        self.assertIn("Kênh chính", serialized)
-        self.assertIn('"error_count": 1', serialized)
-        self.assertNotIn("secret.mp4", serialized)
-        self.assertNotIn("publish.mp4", serialized)
-        self.assertNotIn("private caption", serialized)
-
-    def test_assistant_action_requires_proposal_confirmation(self):
-        self.assistant.consume_proposal.return_value = [
-            {"type": "start_profile", "args": {"profile_id": "2"}}
-        ]
-        self.runtime.start_profile.return_value = {"profile_id": "2", "status": "starting"}
-
-        direct = self.client.post(
-            "/api/assistant/actions/confirm",
-            headers=self.headers,
-            json={"actions": [{"type": "start_profile", "args": {"profile_id": "2"}}]},
-        )
-        confirmed = self.client.post(
-            "/api/assistant/actions/confirm",
-            headers=self.headers,
-            json={"proposal_token": "proposal-token-at-least-20-chars"},
-        )
-
-        self.assertEqual(direct.status_code, 422)
-        self.assertEqual(confirmed.status_code, 200)
-        self.assistant.consume_proposal.assert_called_once_with("proposal-token-at-least-20-chars")
-        self.runtime.start_profile.assert_called_once_with("2")
 
     def test_assistant_generates_caption_with_the_same_dyna_ai_service(self):
         response = self.client.post(
