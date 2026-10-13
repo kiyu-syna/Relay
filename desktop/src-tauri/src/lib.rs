@@ -156,7 +156,8 @@ fn resolve_data_dir(app: &tauri::AppHandle, root: &Path) -> Result<PathBuf, Stri
 }
 
 fn backend_command(app: &tauri::AppHandle, token: &str) -> Result<Command, String> {
-    let default_port = if cfg!(debug_assertions) { "0" } else { "8765" };
+    // The browser extension always talks to 127.0.0.1:8765, so dev builds use it too.
+    let default_port = "8765";
     let port = std::env::var("DYNA_EXTENSION_PORT").unwrap_or_else(|_| default_port.into());
     if cfg!(debug_assertions) {
         let root = project_root();
