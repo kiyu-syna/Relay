@@ -185,9 +185,10 @@ class TikTokUploader(BaseUploader):
 
         def progress(step: int, message: str, *args, level: str = "info") -> None:
             getattr(logger, level)(
-                f"[Đăng TikTok][Profile %s][Video %s][Bước {step}/7] {message}",
+                f"[Đăng TikTok][Profile %s][Video %s][Bước {step}/7 · +%ds] {message}",
                 profile_id,
                 video_id,
+                int(time.monotonic() - started_at),
                 *args,
             )
 

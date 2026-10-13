@@ -13,6 +13,7 @@ from profile_automation.uploaders.tiktok_cooldown import (
 )
 from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
+from profile_automation.uploaders.upload_log import log_video_banner, log_video_summary
 from services.runtime.workload_coordinator import WorkloadCancelled, workload_slot
 
 
@@ -96,6 +97,18 @@ class UploadPipeline:
             pending.append(platform)
 
         status_lock = threading.Lock()
+        outcomes: dict[str, tuple[str, float, str]] = {}
+        run_started = time.monotonic()
+        platform_labels = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube"}
+        if pending:
+            log_video_banner(
+                str(profile.get("id") or ""),
+                str(video.aweme_id),
+                [platform_labels[name] for name in pending],
+            )
+
+        def record(platform, status, started, reason=""):
+            outcomes[platform] = (status, time.monotonic() - started, reason)
 
         def report(platform, status, message=""):
             if on_platform_status:
@@ -113,6 +126,7 @@ class UploadPipeline:
                     report(platform, "pending")
                     raise WorkloadCancelled("Đã hủy trước khi đăng.")
             platform_profile = dict(profile)  # uploaders must not share mutable state
+            started = time.monotonic()
             try:
                 if platform == "tiktok":
                     min_interval_min = (profile.get("tiktok") or {}).get("min_interval_minutes", 10)
@@ -150,6 +164,12 @@ class UploadPipeline:
                     "success" if succeeded else "failed",
                     "" if succeeded else "Uploader trả về thất bại.",
                 )
+                record(
+                    platform,
+                    "thành công" if succeeded else "thất bại",
+                    started,
+                    "" if succeeded else "Uploader trả về thất bại.",
+                )
                 return succeeded
             except UploadSkipped as exc:
                 reason = str(exc)
@@ -160,6 +180,7 @@ class UploadPipeline:
                     reason,
                 )
                 report(platform, "skipped", reason)
+                record(platform, "bỏ qua", started, reason)
                 return "skipped"
             except UploadUnconfirmed as exc:
                 reason = str(exc)
@@ -170,13 +191,16 @@ class UploadPipeline:
                     reason,
                 )
                 report(platform, "failed", reason)
+                record(platform, "chưa xác nhận", started, reason)
                 return False
             except WorkloadCancelled:
                 report(platform, "pending")
+                record(platform, "đã hủy", started)
                 raise
             except Exception as e:
                 logger.error(f"[Tiến trình đăng] Lỗi đăng lên {platform}: {e}")
                 report(platform, "failed", str(e))
+                record(platform, "thất bại", started, str(e))
                 return False
             finally:
                 gc.collect()
@@ -194,6 +218,19 @@ class UploadPipeline:
                         results[platform] = future.result()
                     except WorkloadCancelled as exc:
                         cancelled = cancelled or exc
+        if pending:
+            failed = any(status in ("thất bại", "chưa xác nhận") for status, _s, _r in outcomes.values())
+            log_video_summary(
+                str(profile.get("id") or ""),
+                str(video.aweme_id),
+                time.monotonic() - run_started,
+                [
+                    (platform_labels[name], *outcomes[name])
+                    for name in pending
+                    if name in outcomes
+                ],
+                level="warning" if failed or cancelled is not None else "info",
+            )
         if cancelled is not None:
             raise cancelled
 

@@ -192,7 +192,7 @@ export function TerminalLogs({ embedded = false }: { embedded?: boolean }) {
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const entry = filtered[virtualRow.index];
               const uploadBoundary =
-                entry.message.includes("BẮT ĐẦU ĐĂNG") || entry.message.includes("KẾT THÚC ĐĂNG");
+                entry.message.includes("ĐĂNG VIDEO") || entry.message.includes("XONG VIDEO");
               return (
                 <div
                   key={entry.id}

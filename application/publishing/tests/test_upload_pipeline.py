@@ -171,5 +171,32 @@ class UploadPipelineTests(unittest.TestCase):
         self.assertIn(("tiktok", "pending", ""), statuses)
 
 
+    def test_one_banner_and_one_summary_are_logged_for_the_whole_video(self):
+        pipeline = _fast_pipeline(
+            tiktok=_ResultUploader(True),
+            facebook=_ResultUploader(error=RuntimeError("boom")),
+            youtube=_ResultUploader(error=UploadSkipped("bản quyền")),
+        )
+
+        with patch("application.publishing.upload_pipeline.log_video_banner") as banner, patch(
+            "application.publishing.upload_pipeline.log_video_summary"
+        ) as summary:
+            pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile())
+
+        banner.assert_called_once_with("3", "v1", ["TikTok", "Facebook", "YouTube"])
+        summary.assert_called_once()
+        _profile_id, _video_id, total, outcomes = summary.call_args.args
+        self.assertGreaterEqual(total, 0)
+        self.assertEqual(
+            [(name, status, reason) for name, status, _seconds, reason in outcomes],
+            [
+                ("TikTok", "thành công", ""),
+                ("Facebook", "thất bại", "boom"),
+                ("YouTube", "bỏ qua", "bản quyền"),
+            ],
+        )
+        self.assertEqual(summary.call_args.kwargs["level"], "warning")
+
+
 if __name__ == "__main__":
     unittest.main()
