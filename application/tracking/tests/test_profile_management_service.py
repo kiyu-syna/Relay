@@ -26,7 +26,7 @@ class ProfileManagementServiceTests(unittest.TestCase):
     def test_create_save_and_load_profile(self):
         profile = self._profile("1", "source-a")
         profile["youtube"].update(
-            {"enabled": True, "channel_id": "channel", "preset": "slow", "crf": 16}
+            {"enabled": True, "channel_id": "old-channel", "preset": "slow", "crf": 16}
         )
 
         saved = self.service.save("1", profile)
@@ -34,7 +34,7 @@ class ProfileManagementServiceTests(unittest.TestCase):
 
         self.assertEqual(saved, loaded)
         self.assertEqual(loaded["tracking_sources"][0]["sec_uid"], "source-a")
-        self.assertEqual(loaded["youtube"]["channel_id"], "channel")
+        self.assertNotIn("channel_id", loaded["youtube"])  # obsolete key is dropped on save
 
     def test_caption_telegram_options_default_to_disabled_and_are_normalized(self):
         profile = self._profile("1")

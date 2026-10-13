@@ -73,11 +73,6 @@ def _build_facebook_caption(video: DouyinVideo, profile: dict) -> str:
     return caption
 
 
-def _is_http_url(value: str) -> bool:
-    parsed = urlparse(value)
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
-
-
 def _find_visible_aria_button(page: Page, labels: tuple[str, ...], timeout_ms: int) -> Locator:
     deadline = time.monotonic() + timeout_ms / 1000
     while time.monotonic() < deadline:
@@ -289,9 +284,7 @@ class FacebookUploader(BaseUploader):
         gemlogin_profile_id = str(
             facebook_cfg.get("gemlogin_profile_id") or profile_id
         ).strip()
-        profile_url = str(
-            facebook_cfg.get("profile_url") or DEFAULT_PROFILE_URL
-        ).strip()
+        profile_url = DEFAULT_PROFILE_URL
         browser_label = browser_profile_label(gemlogin_profile_id, profile)
         started_at = time.monotonic()
         file_name = Path(video_path).name
@@ -326,17 +319,6 @@ class FacebookUploader(BaseUploader):
                 profile_id,
                 video_id,
                 video_path,
-            )
-            log_upload_section(
-                "Facebook", profile_id, video_id, "Kết thúc", status="Thất bại", level="error"
-            )
-            return False
-        if not _is_http_url(profile_url):
-            logger.error(
-                "[Đăng Facebook][Profile %s][Video %s] THẤT BẠI | URL không hợp lệ=%s",
-                profile_id,
-                video_id,
-                profile_url,
             )
             log_upload_section(
                 "Facebook", profile_id, video_id, "Kết thúc", status="Thất bại", level="error"

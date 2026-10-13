@@ -15,7 +15,6 @@ class PublisherReadyCheckServiceTests(unittest.TestCase):
         profile = self.profiles.create("2", "Creator")
         profile["tiktok"]["enabled"] = True
         profile["youtube"]["enabled"] = True
-        profile["youtube"]["channel_id"] = "UC-ready"
         self.profiles.save("2", profile)
         self.service = PublisherReadyCheckService(self.profiles)
 

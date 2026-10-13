@@ -751,7 +751,7 @@ class DesktopApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         saved = json.loads((self.profile_dir / "profile_7.json").read_text(encoding="utf-8"))
-        self.assertEqual(saved["youtube"]["channel_id"], "channel")
+        self.assertNotIn("channel_id", saved["youtube"])
         self.assertEqual(saved["tracking_sources"][0]["sec_uid"], "abc")
         self.assertNotIn("sources", saved["douyin"])
 

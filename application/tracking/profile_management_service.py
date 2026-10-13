@@ -254,13 +254,11 @@ class ProfileManagementService:
                 "gemlogin_profile_id": profile_id,
                 "enabled": False,
                 "use_original_desc": False,
-                "profile_url": "https://www.facebook.com/me",
             },
             "youtube": {
                 "gemlogin_profile_id": profile_id,
                 "enabled": False,
                 "use_original_desc": False,
-                "channel_id": "",
                 "preset": "slow",
                 "crf": 16,
             },
@@ -412,6 +410,9 @@ class ProfileManagementService:
             section["gemlogin_profile_id"] = str(
                 section.get("gemlogin_profile_id") or profile_id
             ).strip()
+            # Both platforms always open one fixed URL; drop the old per-profile values.
+            section.pop("channel_id", None)
+            section.pop("profile_url", None)
             profile[platform] = section
 
         tiktok = profile["tiktok"]

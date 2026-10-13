@@ -635,15 +635,6 @@ export default function ProfilesPage() {
                     )}
                     {key === "youtube" && (
                       <label>
-                        <span>Channel ID</span>
-                        <input
-                          value={profile.youtube?.channel_id || ""}
-                          onChange={(event) => updatePlatform("youtube", "channel_id", event.target.value)}
-                        />
-                      </label>
-                    )}
-                    {key === "youtube" && (
-                      <label>
                         <span>Preset FFmpeg</span>
                         <select
                           value={profile.youtube?.preset || "slow"}
@@ -670,15 +661,6 @@ export default function ProfilesPage() {
                           max="51"
                           value={profile.youtube?.crf ?? 16}
                           onChange={(event) => updatePlatform("youtube", "crf", Number(event.target.value))}
-                        />
-                      </label>
-                    )}
-                    {key === "facebook" && (
-                      <label>
-                        <span>{l("URL trang cá nhân", "Profile URL", "个人主页网址")}</span>
-                        <input
-                          value={profile.facebook?.profile_url || ""}
-                          onChange={(event) => updatePlatform("facebook", "profile_url", event.target.value)}
                         />
                       </label>
                     )}

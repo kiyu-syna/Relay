@@ -4,7 +4,6 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
-from urllib.parse import quote
 
 import core.config as config
 from profile_automation.browser_utils import is_captcha_present
@@ -327,11 +326,8 @@ class PublisherReadyCheckService:
         if platform == "tiktok":
             return "https://www.tiktok.com/tiktokstudio/upload?from=webapp"
         if platform == "youtube":
-            channel_id = str((profile.get("youtube") or {}).get("channel_id") or "").strip()
-            if not channel_id:
-                return ""
-            return f"https://studio.youtube.com/channel/{quote(channel_id, safe='')}/videos/upload?d=ud"
-        return str((profile.get("facebook") or {}).get("profile_url") or "https://www.facebook.com/me").strip()
+            return "https://studio.youtube.com/channel/content?d=ud"
+        return "https://www.facebook.com/me"
 
     @staticmethod
     def _visible(page, selectors: tuple[str, ...]) -> bool:
@@ -357,13 +353,6 @@ class PublisherReadyCheckService:
 
     def _inspect_platform_page(self, page, platform: str, profile: dict[str, Any]) -> dict[str, Any]:
         url = self._platform_url(platform, profile)
-        if not url:
-            return {
-                "status": "attention",
-                "ready": False,
-                "message": "YouTube chưa có Channel ID.",
-            }
-
         page.goto(url, wait_until="domcontentloaded", timeout=45_000)
         deadline = time.monotonic() + PAGE_CHECK_TIMEOUT_SECONDS
         while time.monotonic() < deadline:

@@ -169,7 +169,6 @@ export type ProfileConfig = {
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;
-    channel_id?: string;
     preset?: string;
     crf?: number;
     [key: string]: unknown;
@@ -178,7 +177,6 @@ export type ProfileConfig = {
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;
-    profile_url?: string;
     [key: string]: unknown;
   };
   [key: string]: unknown;

@@ -3,7 +3,6 @@ import re
 import time
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from urllib.parse import quote
 
 
 import core.config as config
@@ -26,10 +25,7 @@ from services.browser.browser_profile_service import (
 from services.integrations.diagnostic_artifact_service import attach_response_trace, record_browser_diagnostic
 
 
-UPLOAD_URL = (
-    "https://studio.youtube.com/channel/{channel_id}/videos/upload?d=ud&filter=%5B%5D"
-    "&sort=%7B%22columnType%22%3A%22date%22%2C%22sortOrder%22%3A%22DESCENDING%22%7D"
-)
+UPLOAD_URL = "https://studio.youtube.com/channel/content?d=ud"
 HASHTAG_PATTERN = re.compile(r"#\S+")
 YOUTUBE_CHECK_PENDING = "pending"
 YOUTUBE_CHECK_COMPLETE = "complete"
@@ -325,7 +321,6 @@ class YouTubeUploader(BaseUploader):
         video_id = str(video.aweme_id)
         youtube_cfg = profile.get("youtube", {})
         gemlogin_profile_id = str(youtube_cfg.get("gemlogin_profile_id") or profile_id).strip()
-        channel_id = str(youtube_cfg.get("channel_id") or "").strip()
         preset = str(youtube_cfg.get("preset") or DEFAULT_PRESET).strip().lower()
         crf = youtube_cfg.get("crf", DEFAULT_CRF)
         browser_label = browser_profile_label(gemlogin_profile_id, profile)
@@ -347,32 +342,21 @@ class YouTubeUploader(BaseUploader):
 
         log_upload_section("YouTube", profile_id, video_id, "Bắt đầu")
         logger.info(
-            "[Đăng YouTube][Profile %s][Video %s] THÔNG TIN | tệp=%s | dung lượng=%.1f MB | kênh=%s | trình duyệt=%s",
+            "[Đăng YouTube][Profile %s][Video %s] THÔNG TIN | tệp=%s | dung lượng=%.1f MB | trình duyệt=%s",
             profile_id,
             video_id,
             source_name,
             source_size_mb,
-            channel_id or "chưa cấu hình",
             browser_label,
         )
 
-        progress(1, "Kiểm tra tệp và cấu hình kênh YouTube.")
+        progress(1, "Kiểm tra tệp đầu vào.")
         if not os.path.isfile(video_path):
             logger.error(
                 "[Đăng YouTube][Profile %s][Video %s] THẤT BẠI | không tìm thấy tệp=%s",
                 profile_id,
                 video_id,
                 video_path,
-            )
-            log_upload_section(
-                "YouTube", profile_id, video_id, "Kết thúc", status="Thất bại", level="error"
-            )
-            return False
-        if not channel_id:
-            logger.error(
-                "[Đăng YouTube][Profile %s][Video %s] THẤT BẠI | chưa cấu hình mã kênh.",
-                profile_id,
-                video_id,
             )
             log_upload_section(
                 "YouTube", profile_id, video_id, "Kết thúc", status="Thất bại", level="error"
@@ -416,7 +400,7 @@ class YouTubeUploader(BaseUploader):
                 video_id=str(video.aweme_id),
                 platform="youtube",
                 error=exc,
-                url=UPLOAD_URL.format(channel_id=quote(channel_id, safe="")),
+                url=UPLOAD_URL,
             )
             log_upload_section(
                 "YouTube", profile_id, video_id, "Kết thúc", status="Thất bại", level="error"
@@ -442,7 +426,7 @@ class YouTubeUploader(BaseUploader):
                 page = create_background_page(browser, context)
                 page_cleanup.callback(_close_page_quietly, page)
                 response_trace = attach_response_trace(page)
-                upload_url = UPLOAD_URL.format(channel_id=quote(channel_id, safe=""))
+                upload_url = UPLOAD_URL
                 page_cleanup.enter_context(
                     _record_page_error_before_close(
                         page,
@@ -548,7 +532,7 @@ class YouTubeUploader(BaseUploader):
                         video_id=video_id,
                         platform="youtube",
                         error=RuntimeError("YouTube không xác nhận xuất bản trong 45 giây."),
-                        url=UPLOAD_URL.format(channel_id=quote(channel_id, safe="")),
+                        url=UPLOAD_URL,
                         last_response=response_trace,
                     )
                 upload_succeeded = True
@@ -580,7 +564,7 @@ class YouTubeUploader(BaseUploader):
                     video_id=str(video.aweme_id),
                     platform="youtube",
                     error=exc,
-                    url=UPLOAD_URL.format(channel_id=quote(channel_id, safe="")),
+                    url=UPLOAD_URL,
                     last_response=response_trace,
                 )
         finally:
