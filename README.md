@@ -1,8 +1,8 @@
-# Dyna Tool
+# Relay
 
 <div align="center">
 
-![Dyna Tool](desktop/src-tauri/icons/128x128.png)
+![Relay](desktop/src-tauri/icons/128x128.png)
 
 ### Automated Video Processing & Multi-Platform Publishing Powerhouse
 
@@ -12,7 +12,7 @@
 [![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square&logo=tauri&logoColor=white)](https://tauri.app/)
 [![React](https://img.shields.io/badge/Frontend-React%2019-61dafb?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 
-**Dyna Tool** is an advanced desktop automation platform engineered for high-efficiency vertical video processing, content ingestion, and scheduled publishing across multiple platforms (TikTok, YouTube Shorts, Facebook Reels).
+**Relay** is an advanced desktop automation platform engineered for high-efficiency vertical video processing, content ingestion, and scheduled publishing across multiple platforms (TikTok, YouTube Shorts, Facebook Reels).
 
 Built with a lightning-fast **Tauri v2 (Rust + WebView2 + React)** front-end and an asynchronous **Python** backend orchestration engine.
 
@@ -45,7 +45,7 @@ Built with a lightning-fast **Tauri v2 (Rust + WebView2 + React)** front-end and
 ## 🏗️ Project Structure
 
 ```text
-Dyna Tool/
+Relay/
 ├── main.py                      # Application bootstrap script
 ├── Chay_Dyna_TreoMay.bat        # Optimized launcher for continuous background runtime
 ├── Tao_Shortcut_Desktop.bat     # Windows desktop shortcut generator
@@ -81,7 +81,7 @@ Dyna Tool/
 If you simply want to use the application without building from source:
 1. Navigate to the **[Releases](https://github.com/kiyu-syna/Dyna-Tool/releases)** page.
 2. Download the latest installer: `Dyna_Setup.exe`.
-3. Run the installer to set up Dyna Tool with desktop and Start Menu shortcuts.
+3. Run the installer to set up Relay with desktop and Start Menu shortcuts.
 
 ---
 
@@ -133,7 +133,7 @@ npm run dev
 
 ## 🌙 24/7 Background Operation
 
-Dyna Tool is engineered to run seamlessly around the clock on your workstation without causing UI lag or memory bottlenecks:
+Relay is engineered to run seamlessly around the clock on your workstation without causing UI lag or memory bottlenecks:
 
 1. **System Tray Mode:**
    - Clicking the close button **`[X]`** hides the window directly to the Windows System Tray (next to the clock).

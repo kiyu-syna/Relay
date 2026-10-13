@@ -5,6 +5,7 @@ from desktop_backend.schemas import DiagnosticPayload, TestUploadPayload
 from application.tracking.profile_diagnostics_service import run_profile_diagnostics
 from services.integrations.diagnostic_artifact_service import (
     browser_diagnostic_screenshot,
+    clear_browser_diagnostics,
     list_browser_diagnostics,
 )
 from services.runtime.overview_service import build_overview_snapshot
@@ -74,6 +75,10 @@ def register_routes(app, context, protected, *, _profile_summary) -> None:
     @app.get("/api/diagnostics/history", dependencies=protected)
     def diagnostic_history(limit: int = 30) -> dict:
         return {"items": list_browser_diagnostics(limit=limit)}
+
+    @app.delete("/api/diagnostics/history", dependencies=protected)
+    def clear_diagnostic_history() -> dict:
+        return {"ok": True, "removed": clear_browser_diagnostics()}
 
     @app.get("/api/diagnostics/history/{event_id}/screenshot", dependencies=protected)
     def diagnostic_screenshot(event_id: str) -> dict:

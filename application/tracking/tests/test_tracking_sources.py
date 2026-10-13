@@ -31,7 +31,7 @@ class TrackingSourcesTests(unittest.TestCase):
             tracking_source_key("douyin", "douyin-sec"),
         )
 
-    def test_mixed_sources_normalize_tiktok_url_and_per_source_interval(self):
+    def test_mixed_sources_normalize_tiktok_url_and_use_the_fixed_interval(self):
         profile = {
             "check_interval_minutes": 30,
             "tracking_sources": [
@@ -53,8 +53,9 @@ class TrackingSourcesTests(unittest.TestCase):
 
         self.assertEqual([source["platform"] for source in sources], ["tiktok", "douyin"])
         self.assertEqual(sources[0]["unique_id"], "jettvn")
-        self.assertEqual(sources[0]["check_interval_minutes"], 5)
-        self.assertEqual(sources[1]["check_interval_minutes"], 10)
+        # Per-source and per-profile intervals are ignored; every source uses 15 minutes.
+        self.assertEqual(sources[0]["check_interval_minutes"], 15)
+        self.assertEqual(sources[1]["check_interval_minutes"], 15)
         self.assertEqual(tracking_source_label(sources[0]), "Jett")
 
     def test_disabled_source_is_only_returned_when_requested(self):

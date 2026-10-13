@@ -105,19 +105,6 @@ class DesktopApiTests(unittest.TestCase):
             "provider": "gemini",
             "model": "gemini-test",
         }
-        self.video_ai = Mock()
-        self.video_ai.capabilities.return_value = {
-            "ffmpeg": {"ready": True},
-            "ffprobe": {"ready": True},
-            "asr": {"ready": True, "models": ["small"]},
-            "translation": {"ready": True},
-        }
-        self.video_ai.create_project.return_value = {
-            "id": "a" * 32,
-            "source_path": r"C:\Videos\sample.mp4",
-            "status": "ready",
-            "subtitles": [],
-        }
         self.client = TestClient(
             desktop_api.create_app(
                 "test-token",
@@ -130,7 +117,6 @@ class DesktopApiTests(unittest.TestCase):
                 douyin_selection_service=self.douyin_selections,
                 local_profile_setup_service=self.local_profiles,
                 ai_assistant_service=self.assistant,
-                video_ai_service=self.video_ai,
             )
         )
         self.headers = {"X-Dyna-Token": "test-token"}
@@ -180,12 +166,12 @@ class DesktopApiTests(unittest.TestCase):
         response = self.client.post(
             "/api/assistant/chat",
             headers=self.headers,
-            json={"messages": [{"role": "user", "content": "Tình trạng Dyna?"}]},
+            json={"messages": [{"role": "user", "content": "Tình trạng Relay?"}]},
         )
 
         self.assertEqual(response.status_code, 200)
         messages, operational_context = self.assistant.chat.call_args.args
-        self.assertEqual(messages[-1]["content"], "Tình trạng Dyna?")
+        self.assertEqual(messages[-1]["content"], "Tình trạng Relay?")
         serialized = json.dumps(operational_context, ensure_ascii=False)
         self.assertIn("Kênh chính", serialized)
         self.assertIn('"error_count": 1', serialized)
@@ -233,249 +219,6 @@ class DesktopApiTests(unittest.TestCase):
             instruction="Viết vui vẻ và giữ hashtag",
             video_label="76620001",
         )
-
-    def test_video_ai_project_uses_selected_local_video(self):
-        response = self.client.post(
-            "/api/video-ai/projects",
-            headers=self.headers,
-            json={"source_path": r"C:\Videos\sample.mp4"},
-        )
-
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.json()["project"]["status"], "ready")
-        self.video_ai.create_project.assert_called_once_with(r"C:\Videos\sample.mp4")
-
-    def test_video_ai_editor_autosave_accepts_large_font(self):
-        project_id = "a" * 32
-        self.video_ai.save_editor_state.return_value = {
-            "id": project_id,
-            "status": "ready",
-            "stage": "Đã tự lưu chỉnh sửa",
-        }
-        response = self.client.put(
-            f"/api/video-ai/projects/{project_id}/editor",
-            headers=self.headers,
-            json={
-                "subtitles": [
-                    {
-                        "id": "line-1",
-                        "start": 0,
-                        "end": 2,
-                        "text": "Nguồn",
-                        "translated_text": "Bản dịch",
-                    }
-                ],
-                "blur": {
-                    "enabled": True,
-                    "x": 0.05,
-                    "y": 0.78,
-                    "width": 0.9,
-                    "height": 0.17,
-                    "strength": 22,
-                },
-                "style": {
-                    "font_name": "Arial",
-                    "font_size": 260,
-                    "margin_v": 54,
-                    "outline": 2,
-                    "primary_color": "&H00FFFFFF",
-                },
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["project"]["stage"], "Đã tự lưu chỉnh sửa")
-        self.assertEqual(
-            self.video_ai.save_editor_state.call_args.kwargs["style"]["font_size"],
-            260,
-        )
-
-    def test_video_ai_starts_hard_subtitle_detection(self):
-        project_id = "a" * 32
-        self.video_ai.start_subtitle_detection.return_value = {
-            "id": project_id,
-            "status": "detecting",
-            "stage": "Đang chuẩn bị tìm vùng phụ đề cứng",
-        }
-        response = self.client.post(
-            f"/api/video-ai/projects/{project_id}/detect-subtitle-region",
-            headers=self.headers,
-            json={"sample_count": 24},
-        )
-
-        self.assertEqual(response.status_code, 202)
-        self.assertEqual(response.json()["project"]["status"], "detecting")
-        self.video_ai.start_subtitle_detection.assert_called_once_with(
-            project_id,
-            sample_count=24,
-        )
-
-    def test_video_ai_starts_dubbing_with_selected_voice(self):
-        project_id = "a" * 32
-        self.video_ai.start_dubbing.return_value = {
-            "id": project_id,
-            "status": "dubbing",
-            "dubbing_options": {
-                "voice": "vi-VN-NamMinhNeural",
-                "rate": 10,
-                "volume": 120,
-                "original_volume": 15,
-            },
-        }
-        response = self.client.post(
-            f"/api/video-ai/projects/{project_id}/dubbing",
-            headers=self.headers,
-            json={
-                "enabled": True,
-                "voice": "vi-VN-NamMinhNeural",
-                "rate": 10,
-                "volume": 120,
-                "original_volume": 15,
-            },
-        )
-
-        self.assertEqual(response.status_code, 202)
-        self.assertEqual(response.json()["project"]["status"], "dubbing")
-        self.video_ai.start_dubbing.assert_called_once_with(
-            project_id,
-            provider="edge",
-            voice="vi-VN-NamMinhNeural",
-            style="tu_nhien",
-            rate=10,
-            volume=120,
-            original_volume=15,
-        )
-
-    def test_video_ai_starts_vieneu_dubbing_with_style(self):
-        project_id = "a" * 32
-        self.video_ai.start_dubbing.return_value = {
-            "id": project_id,
-            "status": "dubbing",
-            "dubbing_options": {
-                "provider": "vieneu",
-                "voice": "Trúc Ly",
-                "style": "doc_truyen",
-            },
-        }
-        response = self.client.post(
-            f"/api/video-ai/projects/{project_id}/dubbing",
-            headers=self.headers,
-            json={
-                "enabled": True,
-                "provider": "vieneu",
-                "voice": "Trúc Ly",
-                "style": "doc_truyen",
-            },
-        )
-
-        self.assertEqual(response.status_code, 202)
-        self.video_ai.start_dubbing.assert_called_once_with(
-            project_id,
-            provider="vieneu",
-            voice="Trúc Ly",
-            style="doc_truyen",
-            rate=0,
-            volume=100,
-            original_volume=18,
-        )
-
-    def test_video_ai_dubbing_preview_requires_token(self):
-        project_id = "a" * 32
-        audio = Path(self.profile_temp.name) / "dubbed.wav"
-        audio.write_bytes(b"RIFF-test-dubbing-audio")
-        self.video_ai.get_project.return_value = {
-            "dubbing_options": {"audio_path": str(audio)}
-        }
-
-        unauthorized = self.client.get(
-            f"/api/video-ai/projects/{project_id}/dubbing-audio",
-        )
-        response = self.client.get(
-            f"/api/video-ai/projects/{project_id}/dubbing-audio?access_token=test-token",
-        )
-
-        self.assertEqual(unauthorized.status_code, 401)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.content, b"RIFF-test-dubbing-audio")
-
-    def test_video_ai_reports_and_prepares_vieneu_runtime(self):
-        self.video_ai.tts_runtime_status.return_value = {
-            "provider": "vieneu",
-            "state": "downloaded",
-            "ready": False,
-            "progress": 100,
-        }
-        self.video_ai.start_tts_prepare.return_value = {
-            "provider": "vieneu",
-            "state": "loading",
-            "ready": False,
-            "progress": 98,
-        }
-
-        status = self.client.get(
-            "/api/video-ai/tts/status?provider=vieneu",
-            headers=self.headers,
-        )
-        prepare = self.client.post(
-            "/api/video-ai/tts/prepare",
-            headers=self.headers,
-            json={"provider": "vieneu"},
-        )
-
-        self.assertEqual(status.status_code, 200)
-        self.assertEqual(status.json()["state"], "downloaded")
-        self.assertEqual(prepare.status_code, 202)
-        self.video_ai.start_tts_prepare.assert_called_once_with("vieneu")
-
-    def test_video_ai_creates_and_serves_voice_preview(self):
-        preview_id = "b" * 32
-        audio = Path(self.profile_temp.name) / f"{preview_id}.wav"
-        audio.write_bytes(b"RIFF-preview")
-        self.video_ai.create_tts_preview.return_value = {
-            "preview_id": preview_id,
-            "provider": "vieneu",
-            "voice": "Trúc Ly",
-        }
-        self.video_ai.tts_preview_path.return_value = audio
-
-        created = self.client.post(
-            "/api/video-ai/tts/preview",
-            headers=self.headers,
-            json={
-                "provider": "vieneu",
-                "voice": "Trúc Ly",
-                "style": "tu_nhien",
-                "text": "Xin chào [cười]",
-            },
-        )
-        unauthorized = self.client.get(f"/api/video-ai/tts/previews/{preview_id}")
-        served = self.client.get(
-            f"/api/video-ai/tts/previews/{preview_id}?access_token=test-token"
-        )
-
-        self.assertEqual(created.status_code, 200)
-        self.assertEqual(created.json()["voice"], "Trúc Ly")
-        self.assertEqual(unauthorized.status_code, 401)
-        self.assertEqual(served.status_code, 200)
-        self.assertEqual(served.content, b"RIFF-preview")
-
-    def test_video_ai_preview_supports_authenticated_byte_ranges(self):
-        source = Path(self.profile_temp.name) / "preview.mp4"
-        source.write_bytes(b"0123456789")
-        self.video_ai.get_project.return_value = {"source_path": str(source)}
-
-        unauthorized = self.client.get(
-            f"/api/video-ai/projects/{'a' * 32}/media",
-        )
-        response = self.client.get(
-            f"/api/video-ai/projects/{'a' * 32}/media?access_token=test-token",
-            headers={"Range": "bytes=2-5"},
-        )
-
-        self.assertEqual(unauthorized.status_code, 401)
-        self.assertEqual(response.status_code, 206)
-        self.assertEqual(response.content, b"2345")
-        self.assertEqual(response.headers["accept-ranges"], "bytes")
 
     @patch.object(desktop_api, "_apply_runtime_settings")
     @patch.object(desktop_api, "_atomic_json_write")
@@ -607,7 +350,7 @@ class DesktopApiTests(unittest.TestCase):
         runtime = Mock()
         runtime.to_dict.return_value = {
             "runtime_id": "iron-141",
-            "executable_path": r"C:\Users\Tester\AppData\Local\Dyna\browser-runtimes\iron-141\chrome.exe",
+            "executable_path": r"C:\Users\Tester\AppData\Local\Relay\browser-runtimes\iron-141\chrome.exe",
             "valid": True,
         }
         install_runtime.return_value = runtime
@@ -627,7 +370,7 @@ class DesktopApiTests(unittest.TestCase):
         runtime = Mock()
         runtime.to_dict.return_value = {
             "runtime_id": "chromium-1223",
-            "executable_path": r"C:\Dyna\chromium-1223\chrome.exe",
+            "executable_path": r"C:\Relay\chromium-1223\chrome.exe",
             "valid": True,
         }
         install_runtime.return_value = runtime
@@ -985,7 +728,7 @@ class DesktopApiTests(unittest.TestCase):
         profile = response.json()["profiles"][0]
         self.assertEqual(profile["source_count"], 2)
         self.assertEqual(profile["enabled_source_count"], 1)
-        self.assertEqual(profile["check_interval_minutes"], 8)
+        self.assertEqual(profile["check_interval_minutes"], 15)
         self.assertEqual(profile["platforms"], {"tiktok": True, "youtube": False, "facebook": True})
 
     def test_profile_save_is_atomic_and_preserves_nested_config(self):

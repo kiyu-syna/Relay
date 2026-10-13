@@ -110,6 +110,7 @@ export type ProfileConfig = {
   name: string;
   enabled: boolean;
   default_caption?: string;
+  default_captions?: string[];
   check_interval_minutes?: number;
   processing_priority?: number;
   initial_scan_mode?: "skip_existing" | "process_latest";
@@ -154,11 +155,14 @@ export type ProfileConfig = {
     douyin_use_original_desc?: boolean;
     telegram_use_custom_caption?: boolean;
     telegram_pin_caption_message?: boolean;
+    auto_translate?: boolean;
+    translate_prompt?: string;
   };
   tiktok?: {
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;
+    min_interval_minutes?: number;
     [key: string]: unknown;
   };
   youtube?: {

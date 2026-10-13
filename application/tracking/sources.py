@@ -3,7 +3,7 @@ from typing import Iterable
 from urllib.parse import unquote, urlparse
 
 
-DEFAULT_SOURCE_INTERVAL_MINUTES = 30
+DEFAULT_SOURCE_INTERVAL_MINUTES = 15
 MAX_NEW_VIDEOS_PER_SOURCE = 1
 SUPPORTED_SOURCE_PLATFORMS = ("douyin", "tiktok")
 
@@ -45,7 +45,8 @@ def _normalize_tracking_source(raw: dict, common_interval: int) -> dict | None:
 
     enabled = bool(raw.get("enabled", True))
     display_name = str(raw.get("display_name") or "").strip()
-    interval = _interval(raw.get("check_interval_minutes"), common_interval)
+    # The scan interval is fixed; per-source and per-profile values are ignored.
+    interval = DEFAULT_SOURCE_INTERVAL_MINUTES
     if platform == "douyin":
         sec_uid = str(raw.get("sec_uid") or "").strip()
         if not sec_uid:

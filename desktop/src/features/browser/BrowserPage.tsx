@@ -69,9 +69,9 @@ export default function BrowserAutomationPage() {
           </strong>
           <span>
             {l(
-              "Phiên đăng nhập và dữ liệu trình duyệt của mỗi hồ sơ được lưu cục bộ trên máy bạn. Bạn tự đăng nhập trực tiếp trên trang của nền tảng; Dyna không yêu cầu mật khẩu trong ứng dụng.",
-              "Each Profile's browser data and sign-in session are stored locally on your computer. You sign in directly on the platform's page; Dyna never asks for your password in the app.",
-              "每个配置文件的浏览器数据和登录会话均保存在您的电脑本地。请直接在平台页面登录；Dyna 不会在应用中要求您的密码。",
+              "Phiên đăng nhập và dữ liệu trình duyệt của mỗi hồ sơ được lưu cục bộ trên máy bạn. Bạn tự đăng nhập trực tiếp trên trang của nền tảng; Relay không yêu cầu mật khẩu trong ứng dụng.",
+              "Each Profile's browser data and sign-in session are stored locally on your computer. You sign in directly on the platform's page; Relay never asks for your password in the app.",
+              "每个配置文件的浏览器数据和登录会话均保存在您的电脑本地。请直接在平台页面登录；Relay 不会在应用中要求您的密码。",
             )}
           </span>
         </div>
@@ -288,9 +288,9 @@ export default function BrowserAutomationPage() {
                                     <ShieldCheck size={17} />
                                     <span>
                                       {l(
-                                        "Dyna tự tạo hồ sơ riêng và mở bằng Chrome chính thức ở chế độ bình thường. Bạn không phải nhập đường dẫn hay tự chỉnh fingerprint.",
-                                        "Dyna creates a separate Profile and opens it in official Chrome in normal mode. You do not need to enter paths or tune the fingerprint yourself.",
-                                        "Dyna 会自动创建独立配置文件，并使用官方 Chrome 正常模式打开。您无需输入路径或手动调整指纹。",
+                                        "Relay tự tạo hồ sơ riêng và mở bằng Chrome chính thức ở chế độ bình thường. Bạn không phải nhập đường dẫn hay tự chỉnh fingerprint.",
+                                        "Relay creates a separate Profile and opens it in official Chrome in normal mode. You do not need to enter paths or tune the fingerprint yourself.",
+                                        "Relay 会自动创建独立配置文件，并使用官方 Chrome 正常模式打开。您无需输入路径或手动调整指纹。",
                                       )}
                                     </span>
                                   </div>
@@ -304,9 +304,9 @@ export default function BrowserAutomationPage() {
                                     </strong>
                                     <span>
                                       {l(
-                                        "User Agent, Canvas, WebGL, WebRTC, phông chữ, âm thanh, CPU/RAM, màn hình, múi giờ và ngôn ngữ đều dùng giá trị thật của cùng một máy. Dyna không trộn thông số giả dễ bị Google phát hiện.",
-                                        "User Agent, Canvas, WebGL, WebRTC, fonts, audio, CPU/RAM, screen, timezone, and language all use real values from the same device. Dyna does not mix spoofed values that Google can detect.",
-                                        "User Agent、Canvas、WebGL、WebRTC、字体、音频、CPU/RAM、屏幕、时区和语言均使用同一设备的真实值。Dyna 不会混用容易被 Google 检测到的伪造参数。",
+                                        "User Agent, Canvas, WebGL, WebRTC, phông chữ, âm thanh, CPU/RAM, màn hình, múi giờ và ngôn ngữ đều dùng giá trị thật của cùng một máy. Relay không trộn thông số giả dễ bị Google phát hiện.",
+                                        "User Agent, Canvas, WebGL, WebRTC, fonts, audio, CPU/RAM, screen, timezone, and language all use real values from the same device. Relay does not mix spoofed values that Google can detect.",
+                                        "User Agent、Canvas、WebGL、WebRTC、字体、音频、CPU/RAM、屏幕、时区和语言均使用同一设备的真实值。Relay 不会混用容易被 Google 检测到的伪造参数。",
                                       )}
                                     </span>
                                   </div>
@@ -318,9 +318,9 @@ export default function BrowserAutomationPage() {
                                   <details className="browser-advanced-settings">
                                     <summary>
                                       {l(
-                                        "Thông tin kỹ thuật · Dyna tự quản lý",
-                                        "Technical information · managed by Dyna",
-                                        "技术信息 · 由 Dyna 管理",
+                                        "Thông tin kỹ thuật · Relay tự quản lý",
+                                        "Technical information · managed by Relay",
+                                        "技术信息 · 由 Relay 管理",
                                       )}
                                     </summary>
                                     <div className="browser-detail-grid">
@@ -355,9 +355,9 @@ export default function BrowserAutomationPage() {
                                           value={
                                             profile.browser?.user_data_dir ||
                                             l(
-                                              "Dyna sẽ tự tạo khi bạn bấm Tạo & đăng nhập",
-                                              "Dyna creates this when you click Create & sign in",
-                                              "点击创建并登录后，Dyna 会自动创建",
+                                              "Relay sẽ tự tạo khi bạn bấm Tạo & đăng nhập",
+                                              "Relay creates this when you click Create & sign in",
+                                              "点击创建并登录后，Relay 会自动创建",
                                             )
                                           }
                                           readOnly
@@ -393,9 +393,9 @@ export default function BrowserAutomationPage() {
                                     <ShieldCheck size={17} />
                                     <span>
                                       {l(
-                                        "Bạn đang dùng các hồ sơ đã tạo trong GemLogin. Chỉ cần chỉnh mã hồ sơ khi Dyna kết nối nhầm tài khoản.",
-                                        "You are using Profiles created in GemLogin. Only change IDs if Dyna connects to the wrong account.",
-                                        "您正在使用 GemLogin 中创建的配置文件。仅当 Dyna 连接到错误账号时才修改 ID。",
+                                        "Bạn đang dùng các hồ sơ đã tạo trong GemLogin. Chỉ cần chỉnh mã hồ sơ khi Relay kết nối nhầm tài khoản.",
+                                        "You are using Profiles created in GemLogin. Only change IDs if Relay connects to the wrong account.",
+                                        "您正在使用 GemLogin 中创建的配置文件。仅当 Relay 连接到错误账号时才修改 ID。",
                                       )}
                                     </span>
                                   </div>

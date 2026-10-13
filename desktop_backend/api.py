@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 import core.config as config
 from core.runtime_paths import logs_dir
 from application.tracking.sources import (
+    DEFAULT_SOURCE_INTERVAL_MINUTES,
     get_tracking_sources,
     tracking_source_label,
 )
@@ -56,8 +57,8 @@ from application.publishing.manual_publish_service import (
 )
 from application.publishing.douyin_selection_service import DouyinSelectionService
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
-from services.video_ai.video_ai_service import VideoAiService
 from application.workflows.telegram_remote_action_worker import TelegramRemoteActionWorker
+from desktop_backend.telegram_runtime import start_local_telegram_server
 
 
 APP_VERSION = "0.1.0"
@@ -102,7 +103,6 @@ class ApiContext:
         douyin_selections: DouyinSelectionService | None = None,
         local_profiles: LocalProfileSetupService | None = None,
         assistant: AiAssistantService | None = None,
-        video_ai: VideoAiService | None = None,
     ):
         self.token = token
         self.jobs = job_store or VideoJobStore()
@@ -119,19 +119,19 @@ class ApiContext:
         )
         self.local_profiles = local_profiles or LocalProfileSetupService(self.profiles)
         self.assistant = assistant or AiAssistantService()
-        self.video_ai = video_ai or VideoAiService(self.assistant)
         self.telegram_remote_actions = TelegramRemoteActionWorker(self.runtime, self.manual_publish, self.jobs)
 
     def start_background_services(self) -> None:
         from services.runtime.runtime_maintenance_service import run_runtime_maintenance
         resumed_imported_jobs = self.extension_uploads.resume_pending_jobs()
         self.manual_publish.start_scheduler()
-        self.telegram_remote_actions.start()
+        if start_local_telegram_server():
+            self.telegram_remote_actions.start()
         if resumed_imported_jobs:
             from core.utils import logger
 
             logger.info(
-                "[Đăng video nội bộ] Đã khôi phục %s tác vụ sau khi Dyna khởi động.",
+                "[Đăng video nội bộ] Đã khôi phục %s tác vụ sau khi Relay khởi động.",
                 resumed_imported_jobs,
             )
         threading.Thread(
@@ -176,7 +176,7 @@ def _profile_summary(
             platform: sum(source.get("platform") == platform for source in sources)
             for platform in ("douyin", "tiktok")
         },
-        "check_interval_minutes": int(profile.get("check_interval_minutes") or 30),
+        "check_interval_minutes": DEFAULT_SOURCE_INTERVAL_MINUTES,
         "platforms": {
             platform: bool((profile.get(platform, {}) or {}).get("enabled", False))
             for platform in ("tiktok", "youtube", "facebook")
@@ -230,7 +230,6 @@ def create_app(
     douyin_selection_service: DouyinSelectionService | None = None,
     local_profile_setup_service: LocalProfileSetupService | None = None,
     ai_assistant_service: AiAssistantService | None = None,
-    video_ai_service: VideoAiService | None = None,
     start_background_services: bool = False,
 ) -> FastAPI:
     context = ApiContext(
@@ -244,12 +243,11 @@ def create_app(
         douyin_selections=douyin_selection_service,
         local_profiles=local_profile_setup_service,
         assistant=ai_assistant_service,
-        video_ai=video_ai_service,
     )
     if start_background_services:
         context.start_background_services()
     app = FastAPI(
-        title="Dyna Desktop API",
+        title="Relay Desktop API",
         version=APP_VERSION,
         docs_url=None,
         redoc_url=None,
@@ -274,7 +272,7 @@ def create_app(
         x_dyna_extension_id: str = Header(default=""),
     ) -> None:
         if x_dyna_extension_id != DYNA_EXTENSION_ID:
-            raise HTTPException(status_code=401, detail="Dyna extension không hợp lệ.")
+            raise HTTPException(status_code=401, detail="Relay extension không hợp lệ.")
         if origin and origin != DYNA_EXTENSION_ORIGIN:
             raise HTTPException(status_code=403, detail="Origin extension không được phép.")
 
@@ -291,7 +289,7 @@ def create_app(
         runtime,
         settings,
         system,
-        video_ai,
+        translation,
     )
 
     hooks = sys.modules[__name__]
@@ -302,7 +300,6 @@ def create_app(
         APP_VERSION=APP_VERSION,
     )
     publishing.register_routes(app, context, protected)
-    video_ai.register_routes(app, context, protected)
     system.register_routes(app, protected, APP_VERSION=APP_VERSION)
     assistant.register_routes(
         app,
@@ -332,6 +329,7 @@ def create_app(
         TELEGRAM_NOTIFICATION_TYPES=TELEGRAM_NOTIFICATION_TYPES,
         CONCURRENCY_SETTING_KEYS=CONCURRENCY_SETTING_KEYS,
     )
+    translation.register_routes(app, protected)
     logs.register_routes(app, context, protected, hooks=hooks)
     return app
 
@@ -356,7 +354,7 @@ class _ReadyServer(uvicorn.Server):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Dyna Tool Electron backend")
+    parser = argparse.ArgumentParser(description="Relay Electron backend")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--token", default=os.environ.get("DYNA_DESKTOP_TOKEN", ""))

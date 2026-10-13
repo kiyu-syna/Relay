@@ -108,6 +108,53 @@ fn project_root() -> PathBuf {
         .to_path_buf()
 }
 
+fn looks_like_dyna_data_dir(path: &Path) -> bool {
+    let profiles = path.join("profile_automation").join("profiles");
+    let has_profile = std::fs::read_dir(&profiles)
+        .map(|entries| {
+            entries.filter_map(Result::ok).any(|entry| {
+                entry.path().extension().and_then(|value| value.to_str()) == Some("json")
+            })
+        })
+        .unwrap_or(false);
+    has_profile
+        || path
+            .join("runtime")
+            .join("state")
+            .join("profile-automation")
+            .join("video_jobs.json")
+            .is_file()
+}
+
+fn resolve_data_dir(app: &tauri::AppHandle, root: &Path) -> Result<PathBuf, String> {
+    if let Some(configured) = std::env::var_os("DYNA_DATA_DIR") {
+        let configured = PathBuf::from(configured);
+        std::fs::create_dir_all(&configured).map_err(|error| error.to_string())?;
+        return Ok(configured);
+    }
+
+    // Keep the existing local data when the packaged app is built/run beside
+    // the source checkout.  The previous desktop runtime stored profiles and
+    // queues in this directory; defaulting to Tauri's new app-data folder
+    // would make the application appear freshly configured.
+    let mut legacy_roots = vec![root.to_path_buf()];
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        legacy_roots.push(PathBuf::from(appdata).join("Dyna"));
+    }
+    for candidate in legacy_roots {
+        if looks_like_dyna_data_dir(&candidate) {
+            return Ok(candidate);
+        }
+    }
+
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&data_dir).map_err(|error| error.to_string())?;
+    Ok(data_dir)
+}
+
 fn backend_command(app: &tauri::AppHandle, token: &str) -> Result<Command, String> {
     let default_port = if cfg!(debug_assertions) { "0" } else { "8765" };
     let port = std::env::var("DYNA_EXTENSION_PORT").unwrap_or_else(|_| default_port.into());
@@ -165,14 +212,7 @@ fn backend_command(app: &tauri::AppHandle, token: &str) -> Result<Command, Strin
         .find(|path| path.exists())
         .unwrap_or_else(|| resource_dir.join("playwright-driver"));
 
-    let data_dir = std::env::var_os("DYNA_DATA_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            app.path()
-                .app_data_dir()
-                .unwrap_or_else(|_| PathBuf::from("."))
-        });
-    std::fs::create_dir_all(&data_dir).map_err(|error| error.to_string())?;
+    let data_dir = resolve_data_dir(app, &root)?;
     let mut command = Command::new(executable);
     command
         .current_dir(&data_dir)
@@ -250,7 +290,7 @@ fn monitor_backend(app: tauri::AppHandle, state: BackendState, generation: u64) 
 
 fn start_backend(app: tauri::AppHandle, state: BackendState) -> Result<(), String> {
     if state.quitting.load(Ordering::SeqCst) {
-        return Err("Dyna đang tắt".into());
+        return Err("Relay đang tắt".into());
     }
     if state.child_is_running() {
         return Ok(());
@@ -351,7 +391,7 @@ async fn wait_for_backend(state: &BackendState) -> Result<Value, String> {
             return Ok(info);
         }
         if state.quitting.load(Ordering::SeqCst) {
-            return Err("Dyna đang tắt".into());
+            return Err("Relay đang tắt".into());
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -477,47 +517,6 @@ fn media_url(
 }
 
 #[tauri::command]
-fn local_media_url(
-    project_id: String,
-    state: tauri::State<'_, BackendState>,
-) -> Result<String, String> {
-    media_url(
-        &state,
-        project_id,
-        "/api/video-ai/projects/",
-        "Mã dự án video xem trước không hợp lệ",
-    )
-    .map(|url| url.replace("?access_token", "/media?access_token"))
-}
-
-#[tauri::command]
-fn local_dubbing_url(
-    project_id: String,
-    state: tauri::State<'_, BackendState>,
-) -> Result<String, String> {
-    media_url(
-        &state,
-        project_id,
-        "/api/video-ai/projects/",
-        "Mã dự án lồng tiếng không hợp lệ",
-    )
-    .map(|url| url.replace("?access_token", "/dubbing-audio?access_token"))
-}
-
-#[tauri::command]
-fn local_tts_preview_url(
-    preview_id: String,
-    state: tauri::State<'_, BackendState>,
-) -> Result<String, String> {
-    media_url(
-        &state,
-        preview_id,
-        "/api/video-ai/tts/previews/",
-        "Mã bản nghe thử giọng đọc không hợp lệ",
-    )
-}
-
-#[tauri::command]
 fn open_log_window(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("logs") {
         window.show().map_err(|error| error.to_string())?;
@@ -534,7 +533,7 @@ fn open_log_window(app: tauri::AppHandle) -> Result<(), String> {
         WebviewUrl::App("logs.html".into())
     };
     WebviewWindowBuilder::new(&app, "logs", url)
-        .title("Dyna Logs")
+        .title("Relay Logs")
         .inner_size(1120.0, 720.0)
         .min_inner_size(760.0, 480.0)
         .visible(true)
@@ -643,9 +642,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             backend_info,
             dyna_api,
-            local_media_url,
-            local_dubbing_url,
-            local_tts_preview_url,
             open_log_window
         ])
         .on_window_event(|window, event| {
@@ -657,7 +653,7 @@ pub fn run() {
             }
         })
         .setup(move |app| {
-            let show_i = MenuItem::with_id(app, "show", "Hiện Dyna Tool", true, None::<&str>)?;
+            let show_i = MenuItem::with_id(app, "show", "Hiện Relay", true, None::<&str>)?;
             let hide_i = MenuItem::with_id(app, "hide", "Ẩn giao diện", true, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", "Thoát hoàn toàn", true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&show_i, &hide_i, &quit_i])?;
@@ -665,7 +661,7 @@ pub fn run() {
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
-                .tooltip("Dyna Tool")
+                .tooltip("Relay")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {

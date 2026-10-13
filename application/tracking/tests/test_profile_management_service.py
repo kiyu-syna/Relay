@@ -46,6 +46,8 @@ class ProfileManagementServiceTests(unittest.TestCase):
                 "douyin_use_original_desc": False,
                 "telegram_use_custom_caption": False,
                 "telegram_pin_caption_message": False,
+                "auto_translate": False,
+                "translate_prompt": "",
             },
         )
 

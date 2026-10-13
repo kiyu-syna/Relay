@@ -1,8 +1,8 @@
 [package]
 name = "dyna"
 version = "0.1.0"
-description = "Tauri desktop shell for Dyna Tool"
-authors = ["Dyna Tool"]
+description = "Tauri desktop shell for Relay"
+authors = ["Relay"]
 license = ""
 repository = ""
 edition = "2021"

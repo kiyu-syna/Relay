@@ -16,7 +16,7 @@ from services.browser.local_chromium_browser_service import get_local_chromium_p
 
 
 class ProfileResourceMonitor:
-    """Attribute GemLogin browser process trees to configured Dyna profiles."""
+    """Attribute GemLogin browser process trees to configured Relay profiles."""
 
     def __init__(self, cache_seconds: float = 1.0):
         self.cache_seconds = max(0.2, float(cache_seconds))

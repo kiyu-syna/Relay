@@ -1,4 +1,4 @@
-"""Local Telegram bot used by Dyna for notifications and operator input."""
+"""Local Telegram bot used by Relay for notifications and operator input."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 
 from app.config import get_settings
-from app.database.mongodb import get_db
+from app.database.local_store import get_db
 from app.services.telegram_remote_action_service import get_telegram_remote_action_service
 
 logger = logging.getLogger(__name__)
@@ -100,7 +100,7 @@ class TelegramBotService:
 
     async def create_link_code(self, username: str) -> dict[str, Any]:
         if not self.configured:
-            raise RuntimeError("Bot Telegram chưa được cấu hình trên máy chủ Dyna")
+            raise RuntimeError("Bot Telegram chưa được cấu hình trên máy chủ Relay")
         code = secrets.token_urlsafe(7).replace("-", "").replace("_", "").upper()[:10]
         now = _now()
         expires_at = now + timedelta(minutes=10)
@@ -165,7 +165,7 @@ class TelegramBotService:
         text = (
             "DYNA CẦN CAPTION CHO VIDEO\n\n"
             "Hãy Reply chính tin nhắn này và gửi caption bạn muốn dùng. "
-            "Dyna sẽ chờ đến khi nhận được reply rồi mới đăng video.\n\n"
+            "Relay sẽ chờ đến khi nhận được reply rồi mới đăng video.\n\n"
             f"Hồ sơ: {payload.get('profile_name') or payload.get('profile_id') or '-'}\n"
             f"Nguồn: {payload.get('source_label') or '-'}\n"
             f"Video: {payload.get('video_id') or '-'}\n\n"
@@ -234,7 +234,7 @@ class TelegramBotService:
 
     async def _send_text(self, chat_id: str, text: str) -> None:
         """Reply safely without exceeding Telegram's message length limit."""
-        content = text.strip() or "Dyna chưa có nội dung phản hồi."
+        content = text.strip() or "Relay chưa có nội dung phản hồi."
         for start in range(0, len(content), TELEGRAM_MESSAGE_LIMIT):
             await self._api("sendMessage", {
                 "chat_id": chat_id,
@@ -256,14 +256,14 @@ class TelegramBotService:
             parts = text.split(maxsplit=1)
             code = parts[1].strip().upper() if len(parts) > 1 else ""
             if not code:
-                await self._api("sendMessage", {"chat_id": chat_id, "text": "Mở Dyna > Cài đặt > Telegram để lấy mã liên kết."})
+                await self._api("sendMessage", {"chat_id": chat_id, "text": "Mở Relay > Cài đặt > Telegram để lấy mã liên kết."})
                 return
             db = get_db()
             row = await db.telegram_link_codes.find_one({"code": code, "expires_at": {"$gt": _now()}})
             if not row:
-                await self._api("sendMessage", {"chat_id": chat_id, "text": "Mã liên kết không hợp lệ hoặc đã hết hạn. Hãy tạo mã mới trong Dyna."})
+                await self._api("sendMessage", {"chat_id": chat_id, "text": "Mã liên kết không hợp lệ hoặc đã hết hạn. Hãy tạo mã mới trong Relay."})
                 return
-            # Một cuộc trò chuyện Telegram chỉ liên kết với một bản Dyna cục bộ.
+            # Một cuộc trò chuyện Telegram chỉ liên kết với một bản Relay cục bộ.
             existing_link = await db.telegram_links.find_one({"chat_id": chat_id})
             if existing_link and str(existing_link.get("username") or "").casefold() != str(row["username"] or "").casefold():
                 await db.telegram_links.delete_one({"chat_id": chat_id})
@@ -279,7 +279,7 @@ class TelegramBotService:
                 "linked_at": _now(),
             }}, upsert=True)
             await db.telegram_link_codes.delete_many({"username": row["username"]})
-            await self._api("sendMessage", {"chat_id": chat_id, "text": "Đã liên kết Telegram với Dyna. Từ giờ bạn sẽ nhận thông báo tại đây."})
+            await self._api("sendMessage", {"chat_id": chat_id, "text": "Đã liên kết Telegram với Relay. Từ giờ bạn sẽ nhận thông báo tại đây."})
             return
         reply_to = (message.get("reply_to_message") or {}).get("message_id")
         if reply_to and text:
@@ -312,7 +312,7 @@ class TelegramBotService:
                     try:
                         await self._api("sendMessage", {
                             "chat_id": chat_id,
-                            "text": "Dyna đã nhận caption và sẽ tiếp tục đăng video.",
+                            "text": "Relay đã nhận caption và sẽ tiếp tục đăng video.",
                             "reply_to_message_id": int(message.get("message_id") or 0),
                         })
                     except RuntimeError:
@@ -345,7 +345,7 @@ class TelegramBotService:
 
     async def _handle_job_cancel_callback(self, call: dict[str, Any], chat_id: str, profile_id: str, video_id: str) -> None:
         username = await self._linked_username(chat_id)
-        answer = "Telegram này chưa được liên kết với Dyna."
+        answer = "Telegram này chưa được liên kết với Relay."
         if username:
             proposal = await get_telegram_remote_action_service().create(
                 username,
@@ -353,7 +353,7 @@ class TelegramBotService:
                 [{"type": "cancel_video", "args": {"profile_id": profile_id, "video_id": video_id}}],
             )
             if proposal and await get_telegram_remote_action_service().confirm(username, chat_id, proposal["request_id"]):
-                answer = "Đã yêu cầu huỷ video. Dyna sẽ xử lý khi đang trực tuyến."
+                answer = "Đã yêu cầu huỷ video. Relay sẽ xử lý khi đang trực tuyến."
             else:
                 answer = "Không thể yêu cầu huỷ video."
         await self._api("answerCallbackQuery", {"callback_query_id": call["id"], "text": answer})
@@ -367,14 +367,14 @@ class TelegramBotService:
     ) -> None:
         username = await self._linked_username(chat_id)
         if not username:
-            answer = "Telegram này chưa được liên kết với Dyna."
+            answer = "Telegram này chưa được liên kết với Relay."
         elif decision == "confirm":
             action = await get_telegram_remote_action_service().confirm(username, chat_id, request_id)
             if action:
-                answer = "Đã xác nhận. Dyna desktop sẽ thực hiện khi đang trực tuyến."
+                answer = "Đã xác nhận. Relay desktop sẽ thực hiện khi đang trực tuyến."
                 await self._send_text(
                     chat_id,
-                    "Đã xác nhận thao tác. Dyna sẽ thực hiện ngay khi ứng dụng desktop đang mở.",
+                    "Đã xác nhận thao tác. Relay sẽ thực hiện ngay khi ứng dụng desktop đang mở.",
                 )
             else:
                 answer = "Lệnh đã hết hạn hoặc đã được xử lý."

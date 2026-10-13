@@ -86,7 +86,7 @@ def _cross_process_profile_lock(key: str, timeout_ms: int = 30_000):
         result = wait_for_single_object(handle, max(0, int(timeout_ms)))
         if result not in (0x00000000, 0x00000080):
             raise LocalChromiumError(
-                "Profile local đang được một tiến trình Dyna khác sử dụng."
+                "Profile local đang được một tiến trình Relay khác sử dụng."
             )
         acquired = True
         yield
@@ -356,7 +356,7 @@ def inspect_local_chromium_profile(
             "status": "blocked",
             "code": "permission_denied",
             "ready": False,
-            "message": "Dyna không có quyền đọc và ghi thư mục Profile.",
+            "message": "Relay không có quyền đọc và ghi thư mục Profile.",
             "suggested_action": "Cấp quyền ghi hoặc chọn bản sao khác.",
             "locks": [],
             "pids": [],

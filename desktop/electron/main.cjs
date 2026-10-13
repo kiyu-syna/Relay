@@ -70,7 +70,7 @@ function startBackend() {
     backendRestartTimer = null;
   }
   if (backendProcess) return waitForBackend();
-  if (quitting) return Promise.reject(new Error("Dyna is shutting down"));
+  if (quitting) return Promise.reject(new Error("Relay is shutting down"));
   const launch = resolveBackendCommand();
   const child = spawn(launch.command, launch.args, {
     cwd: launch.cwd,
@@ -165,7 +165,7 @@ function scheduleBackendRestart(delayMs = 700) {
 
 function restartBackend() {
   if (backendRestartPromise) return backendRestartPromise;
-  if (quitting) return Promise.reject(new Error("Dyna is shutting down"));
+  if (quitting) return Promise.reject(new Error("Relay is shutting down"));
   backendRestartPromise = (async () => {
     const previous = backendProcess;
     backendProcess = null;
@@ -231,7 +231,7 @@ async function apiRequest(request) {
     } catch (error) {
       if (error?.name === "AbortError") {
         throw new Error(
-          `Yêu cầu Dyna quá thời gian chờ (${Math.ceil(timeoutMs / 1000)} giây)`,
+          `Yêu cầu Relay quá thời gian chờ (${Math.ceil(timeoutMs / 1000)} giây)`,
           { cause: error },
         );
       }
@@ -256,8 +256,8 @@ function createWindow() {
     minHeight: 700,
     backgroundColor: "#161a21",
     frame: false,
-    title: "Dyna",
-    icon: appResource("image", "dyna-app-icon.ico"),
+    title: "Relay",
+    icon: appResource("image", "relay-app-icon.ico"),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -317,14 +317,14 @@ function createLogWindow() {
     minWidth: 760,
     minHeight: 480,
     backgroundColor: "#0b0f14",
-    title: "Dyna Logs",
+    title: "Relay Logs",
     titleBarStyle: "hidden",
     titleBarOverlay: {
       color: "#2e2e2e",
       symbolColor: "#c9d5e3",
       height: 32,
     },
-    icon: appResource("image", "dyna-app-icon.ico"),
+    icon: appResource("image", "relay-app-icon.ico"),
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
@@ -339,7 +339,7 @@ function createLogWindow() {
   logWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
     if (!logWindow || logWindow.isDestroyed() || String(validatedURL || "").startsWith("data:")) return;
     const detail = `Không thể tải cửa sổ Nhật ký (${errorCode}): ${errorDescription}`;
-    const html = `<!doctype html><html lang="vi"><meta charset="utf-8"><body style="margin:0;padding:28px;color:#d7e0ea;background:#090d12;font:14px/1.55 Segoe UI,sans-serif"><h2 style="margin-top:0;color:#ff7d88">Dyna Logs không thể khởi động</h2><p>${detail}</p><p>Hãy đóng cửa sổ này và mở Nhật ký lại. Lỗi đã được ghi vào tiến trình chính của Dyna.</p></body></html>`;
+    const html = `<!doctype html><html lang="vi"><meta charset="utf-8"><body style="margin:0;padding:28px;color:#d7e0ea;background:#090d12;font:14px/1.55 Segoe UI,sans-serif"><h2 style="margin-top:0;color:#ff7d88">Relay Logs không thể khởi động</h2><p>${detail}</p><p>Hãy đóng cửa sổ này và mở Nhật ký lại. Lỗi đã được ghi vào tiến trình chính của Relay.</p></body></html>`;
     void logWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
   });
   if (isDevelopment) {
@@ -415,30 +415,6 @@ if (!hasSingleInstanceLock) {
         ? await dialog.showOpenDialog(mainWindow, options)
         : await dialog.showOpenDialog(options);
       return result.canceled ? [] : result.filePaths;
-    });
-    ipcMain.handle("dyna:local-media-url", async (_event, value) => {
-      const projectId = String(value || "").trim().toLowerCase();
-      if (!/^[a-f0-9]{32}$/.test(projectId)) {
-        throw new Error("Mã dự án video xem trước không hợp lệ");
-      }
-      const info = await ensureBackend();
-      return `${info.baseUrl}/api/video-ai/projects/${projectId}/media?access_token=${encodeURIComponent(apiToken)}`;
-    });
-    ipcMain.handle("dyna:local-dubbing-url", async (_event, value) => {
-      const projectId = String(value || "").trim().toLowerCase();
-      if (!/^[a-f0-9]{32}$/.test(projectId)) {
-        throw new Error("Mã dự án lồng tiếng không hợp lệ");
-      }
-      const info = await ensureBackend();
-      return `${info.baseUrl}/api/video-ai/projects/${projectId}/dubbing-audio?access_token=${encodeURIComponent(apiToken)}`;
-    });
-    ipcMain.handle("dyna:local-tts-preview-url", async (_event, value) => {
-      const previewId = String(value || "").trim().toLowerCase();
-      if (!/^[a-f0-9]{32}$/.test(previewId)) {
-        throw new Error("Mã bản nghe thử giọng đọc không hợp lệ");
-      }
-      const info = await ensureBackend();
-      return `${info.baseUrl}/api/video-ai/tts/previews/${previewId}?access_token=${encodeURIComponent(apiToken)}`;
     });
     ipcMain.handle("dyna:reveal-file", (_event, value) => {
       const target = path.resolve(String(value || ""));

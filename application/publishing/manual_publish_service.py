@@ -54,7 +54,7 @@ class ManualPublishRequest:
 
 
 class ManualPublishService:
-    """Turns local files into normal Dyna upload jobs."""
+    """Turns local files into normal Relay upload jobs."""
 
     def __init__(
         self,

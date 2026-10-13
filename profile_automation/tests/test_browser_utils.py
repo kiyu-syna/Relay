@@ -79,6 +79,24 @@ class BrowserUtilsTests(unittest.TestCase):
         self.assertEqual(set_file_calls[0]["backendNodeId"], 42)
         self.assertTrue(session.detached)
 
+    def test_page_domain_is_enabled_before_intercepting_the_file_chooser(self):
+        session = FakeCdpSession()
+        page = FakePage(session)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video_path = os.path.join(temp_dir, "small-video.mp4")
+            with open(video_path, "wb") as file_handle:
+                file_handle.write(b"video")
+
+            set_video_file_background(page, video_path, session.open_file_chooser)
+
+        methods = [method for method, _params in session.calls]
+        self.assertIn("Page.enable", methods)
+        self.assertLess(
+            methods.index("Page.enable"),
+            methods.index("Page.setInterceptFileChooserDialog"),
+        )
+
     def test_large_video_uses_local_cdp_path_instead_of_playwright_transfer(self):
         session = FakeCdpSession()
         page = FakePage(session)

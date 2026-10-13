@@ -207,7 +207,7 @@ def verify_browser_runtime(
     manifest = _load_manifest(root)
     expected_executable = root / str(manifest.get("executable_relative_path") or "")
     if expected_executable.resolve() != executable.resolve() or not executable.is_file():
-        raise BrowserRuntimeError("Executable không khớp manifest runtime của Dyna.")
+        raise BrowserRuntimeError("Executable không khớp manifest runtime của Relay.")
 
     records = manifest.get("files") or []
     if not isinstance(records, list) or not records:
@@ -253,7 +253,7 @@ def install_browser_runtime(
             source_root.resolve().relative_to(destination_base)
         except ValueError as exc:
             raise BrowserRuntimeError(
-                "Runtime nguồn có manifest Dyna nhưng nằm ngoài thư mục runtime đang quản lý."
+                "Runtime nguồn có manifest Relay nhưng nằm ngoài thư mục runtime đang quản lý."
             ) from exc
         return BrowserRuntimeInfo(**{**existing.to_dict(), "reused": True})
 
@@ -269,7 +269,7 @@ def install_browser_runtime(
     else:
         if target.resolve() == source_root.resolve():
             return verify_browser_runtime(source)
-        raise BrowserRuntimeError("Nguồn runtime không được nằm bên trong thư mục cài runtime của Dyna.")
+        raise BrowserRuntimeError("Nguồn runtime không được nằm bên trong thư mục cài runtime của Relay.")
 
     with _INSTALL_LOCK:
         if target.exists():

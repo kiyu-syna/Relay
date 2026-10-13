@@ -1,10 +1,101 @@
 from __future__ import annotations
 
+import json
 import os
+import threading
+from pathlib import Path
 from typing import Optional
 
+from core.runtime_paths import profile_state_dir
 from core.utils import logger
 from profile_automation.watchers.douyin_video import DouyinVideo
+
+_ROTATION_LOCK = threading.RLock()
+
+
+def _rotation_file_path() -> Path:
+    target_dir = profile_state_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    return target_dir / "caption_rotation.json"
+
+
+def _load_rotation_state() -> dict[str, int]:
+    path = _rotation_file_path()
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {str(k): int(v) for k, v in data.items() if str(v).isdigit()}
+    except Exception as exc:
+        logger.warning("Không thể đọc file trạng thái xoay vòng caption: %s", exc)
+    return {}
+
+
+def _save_rotation_state(state: dict[str, int]) -> None:
+    path = _rotation_file_path()
+    tmp_path = path.with_suffix(".tmp")
+    try:
+        tmp_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        tmp_path.replace(path)
+    except Exception as exc:
+        logger.warning("Không thể lưu file trạng thái xoay vòng caption: %s", exc)
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
+
+
+def get_profile_captions(profile: dict) -> list[str]:
+    """Return the list of configured default captions for this profile."""
+    raw_captions = profile.get("default_captions")
+    if isinstance(raw_captions, list):
+        cleaned = [str(c).strip() for c in raw_captions if str(c).strip()]
+        if cleaned:
+            return cleaned
+    single = str(profile.get("default_caption") or "").strip()
+    if single:
+        return [single]
+    return []
+
+
+def get_next_rotated_caption(profile_id: str, captions: list[str]) -> str:
+    """Select the next caption from the list in round-robin order and advance index."""
+    if not captions:
+        return ""
+    if len(captions) == 1:
+        return captions[0]
+
+    key = str(profile_id or "default").strip()
+    with _ROTATION_LOCK:
+        state = _load_rotation_state()
+        current_idx = state.get(key, 0) % len(captions)
+        chosen = captions[current_idx]
+        next_idx = (current_idx + 1) % len(captions)
+        state[key] = next_idx
+        _save_rotation_state(state)
+
+    logger.info(
+        "[Profile %s] Xoay vòng mô tả: Dùng caption #%d/%d (lần sau sẽ dùng #%d/%d).",
+        key,
+        current_idx + 1,
+        len(captions),
+        next_idx + 1,
+        len(captions),
+    )
+    return chosen
+
+
+def reset_caption_rotation(profile_id: str | None = None) -> None:
+    """Reset rotation state (for tests or manual reset)."""
+    with _ROTATION_LOCK:
+        if profile_id is None:
+            _save_rotation_state({})
+        else:
+            state = _load_rotation_state()
+            state.pop(str(profile_id).strip(), None)
+            _save_rotation_state(state)
 
 
 def get_tracking_download_path(profile_id: str, video_id: str) -> str:
@@ -29,7 +120,14 @@ def get_tiktok_tracking_download_path(profile_id: str, video_id: str) -> str:
     return os.path.normpath(os.path.join(save_dir, filename))
 
 
+def use_auto_translate(profile: dict) -> bool:
+    return bool((profile.get("caption_options") or {}).get("auto_translate", False))
+
+
 def use_source_original_caption(profile: dict, source_platform: str) -> bool:
+    # A translated caption replaces the raw source text in the uploaders.
+    if use_auto_translate(profile):
+        return False
     key = f"{str(source_platform or 'douyin').strip().casefold()}_use_original_desc"
     return bool((profile.get("caption_options") or {}).get(key, False))
 
@@ -41,10 +139,31 @@ def resolve_runtime_caption(
     source_label: str = "",
     source_platform: str = "douyin",
 ) -> Optional[str]:
+    original = str(getattr(video, "desc", "") or "")
+    if use_auto_translate(profile) and original.strip():
+        try:
+            from services.translation.caption_translation_service import translate_caption
+
+            translated = translate_caption(
+                original,
+                str((profile.get("caption_options") or {}).get("translate_prompt") or ""),
+            )
+            logger.info("[Profile %s] Đã dịch mô tả video %s bằng AI.", profile_id, video.aweme_id)
+            return translated
+        except Exception as exc:
+            logger.warning(
+                "[Profile %s] Dịch mô tả video %s thất bại, dùng mô tả gốc: %s",
+                profile_id,
+                video.aweme_id,
+                exc,
+            )
+            return original
     if use_source_original_caption(profile, source_platform):
-        return str(getattr(video, "desc", "") or "")
-    caption = str(profile.get("default_caption") or "").strip()
-    if not caption:
+        return original
+    captions_list = get_profile_captions(profile)
+    if captions_list:
+        caption = get_next_rotated_caption(profile_id, captions_list)
+    else:
         caption = str(getattr(video, "desc", "") or "").strip()
     logger.info(
         "[Profile %s] Dùng mô tả mặc định cho video %s.",
@@ -52,3 +171,4 @@ def resolve_runtime_caption(
         video.aweme_id,
     )
     return caption
+

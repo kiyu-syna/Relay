@@ -44,7 +44,7 @@ export default function AssistantWidget() {
           id="dyna-ai-chat-panel"
           className="assistant-chat assistant-floating-panel"
           role="dialog"
-          aria-label={l("Trợ lý AI Dyna", "Dyna AI Assistant", "Dyna AI 助手")}
+          aria-label={l("Trợ lý AI Relay", "Relay AI Assistant", "Relay AI 助手")}
         >
           <header className="assistant-chat-header">
             <div className="assistant-identity">
@@ -53,7 +53,7 @@ export default function AssistantWidget() {
                 <i aria-hidden="true" />
               </span>
               <div>
-                <strong>Dyna AI</strong>
+                <strong>Relay AI</strong>
                 <small>
                   <i aria-hidden="true" />
                   {l(
@@ -91,12 +91,12 @@ export default function AssistantWidget() {
                 <span>
                   <Sparkles size={22} />
                 </span>
-                <h2>{l("Xin chào, mình là Dyna AI", "Hi, I'm Dyna AI", "您好，我是 Dyna AI")}</h2>
+                <h2>{l("Xin chào, mình là Relay AI", "Hi, I'm Relay AI", "您好，我是 Relay AI")}</h2>
                 <p>
                   {l(
-                    "Hỏi mình về hồ sơ, lỗi đăng, hàng đợi hoặc yêu cầu một thao tác trong Dyna.",
-                    "Ask about Profiles, publishing errors, queues, or request an action in Dyna.",
-                    "您可以询问配置文件、发布错误、队列，或请求在 Dyna 中执行操作。",
+                    "Hỏi mình về hồ sơ, lỗi đăng, hàng đợi hoặc yêu cầu một thao tác trong Relay.",
+                    "Ask about Profiles, publishing errors, queues, or request an action in Relay.",
+                    "您可以询问配置文件、发布错误、队列，或请求在 Relay 中执行操作。",
                   )}
                 </p>
                 <div className="assistant-suggestions">
@@ -116,7 +116,7 @@ export default function AssistantWidget() {
                 </span>
                 <div>
                   <header>
-                    <strong>{message.role === "assistant" ? "Dyna AI" : l("Bạn", "You", "您")}</strong>
+                    <strong>{message.role === "assistant" ? "Relay AI" : l("Bạn", "You", "您")}</strong>
                     <small>{messageTime(message.createdAt, locale)}</small>
                   </header>
                   <p>{message.role === "assistant" ? assistantDisplayText(message.content) : message.content}</p>
@@ -131,11 +131,11 @@ export default function AssistantWidget() {
                 </span>
                 <div>
                   <header>
-                    <strong>Dyna AI</strong>
+                    <strong>Relay AI</strong>
                   </header>
                   <p>
                     <LoaderCircle className="spin" size={16} />
-                    {l("Đang phân tích Dyna...", "Analyzing Dyna...", "正在分析 Dyna...")}
+                    {l("Đang phân tích Relay...", "Analyzing Relay...", "正在分析 Relay...")}
                   </p>
                 </div>
               </article>
@@ -200,7 +200,7 @@ export default function AssistantWidget() {
                   void sendMessage();
                 }
               }}
-              placeholder={l("Nhắn cho Dyna AI...", "Message Dyna AI...", "给 Dyna AI 发送消息...")}
+              placeholder={l("Nhắn cho Relay AI...", "Message Relay AI...", "给 Relay AI 发送消息...")}
               rows={1}
               maxLength={12000}
               disabled={sending}
@@ -216,9 +216,9 @@ export default function AssistantWidget() {
             <small>
               <ShieldCheck size={12} />
               {l(
-                "API key được bảo vệ trên máy chủ Dyna",
-                "API keys are protected on the Dyna server",
-                "API 密钥受 Dyna 服务器保护",
+                "API key được bảo vệ trên máy chủ Relay",
+                "API keys are protected on the Relay server",
+                "API 密钥受 Relay 服务器保护",
               )}
             </small>
           </footer>
@@ -238,7 +238,7 @@ export default function AssistantWidget() {
         title={
           open
             ? l("Thu nhỏ Trợ lý AI", "Minimize AI Assistant", "最小化 AI 助手")
-            : l("Mở Dyna AI", "Open Dyna AI", "打开 Dyna AI")
+            : l("Mở Relay AI", "Open Relay AI", "打开 Relay AI")
         }
       >
         {open ? (
@@ -250,8 +250,8 @@ export default function AssistantWidget() {
               <i aria-hidden="true" />
             </span>
             <span className="assistant-launcher-copy">
-              <strong>Dyna AI</strong>
-              <small>{l("Hỏi hoặc điều khiển Dyna", "Ask or control Dyna", "询问或控制 Dyna")}</small>
+              <strong>Relay AI</strong>
+              <small>{l("Hỏi hoặc điều khiển Relay", "Ask or control Relay", "询问或控制 Relay")}</small>
             </span>
             {unread > 0 && <b className="assistant-unread">{unread > 9 ? "9+" : unread}</b>}
           </>

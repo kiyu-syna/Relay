@@ -1,11 +1,11 @@
-import appMark from "../assets/dyna-mark.png";
+import appMark from "../assets/relay-mark.png";
 
 export default function WindowTitleBar() {
   return (
     <div className="window-titlebar">
       <div className="window-title-copy">
         <img src={appMark} alt="" />
-        <span>Dyna</span>
+        <span>Relay</span>
       </div>
       <div className="window-controls">
         <button aria-label="Thu nhỏ" onClick={() => void window.dyna?.windowControl("minimize")}>

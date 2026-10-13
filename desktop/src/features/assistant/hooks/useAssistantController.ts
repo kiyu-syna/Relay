@@ -28,7 +28,7 @@ export function useAssistantController() {
     () => [
       l("Kiểm tra tình trạng tất cả hồ sơ", "Check all Profile statuses", "检查所有配置文件状态"),
       l("Hồ sơ nào đang có lỗi?", "Which Profiles have errors?", "哪些配置文件有错误？"),
-      l("Chuyển Dyna sang trạng thái Bận", "Switch Dyna to Busy mode", "将 Dyna 切换为忙碌状态"),
+      l("Chuyển Relay sang trạng thái Bận", "Switch Relay to Busy mode", "将 Relay 切换为忙碌状态"),
       l("Kiểm tra sẵn sàng đăng TikTok", "Check TikTok publishing readiness", "检查 TikTok 发布就绪状态"),
     ],
     [l],
@@ -155,7 +155,7 @@ export function useAssistantController() {
             status: failed.length ? "failed" : "completed",
             feedback: failed.length
               ? failed.map((item) => item.error || item.type).join(" · ")
-              : l("Dyna đã thực hiện xong đề xuất.", "Dyna completed the proposal.", "Dyna 已完成该建议。"),
+              : l("Relay đã thực hiện xong đề xuất.", "Relay completed the proposal.", "Relay 已完成该建议。"),
           },
       );
     } catch (caught) {

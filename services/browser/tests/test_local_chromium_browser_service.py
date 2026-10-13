@@ -4,7 +4,7 @@ import threading
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import services.browser.local_chromium_browser_service as service
 
@@ -90,7 +90,7 @@ class LocalChromiumBrowserServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             profile, _, _ = self._profile_copy(Path(directory))
             profile["browser"]["executable_path"] = (
-                r"C:\Users\Tester\AppData\Local\Dyna\browser-runtimes\iron-141\chrome.exe"
+                r"C:\Users\Tester\AppData\Local\Relay\browser-runtimes\iron-141\chrome.exe"
             )
             edge = Path(directory) / "msedge.exe"
             edge.write_bytes(b"fake")
@@ -194,7 +194,7 @@ class LocalChromiumBrowserServiceTests(unittest.TestCase):
             owner_browser.is_connected.return_value = True
             playwright = Mock()
             playwright.chromium.connect_over_cdp.return_value = owner_browser
-            manager = Mock()
+            manager = MagicMock()
             manager.start.return_value = playwright
 
             service._register_active_session(config)
@@ -434,6 +434,26 @@ Browser logs:
             self.assertIn("--disable-extensions", safe_options["args"])
             self.assertIn("--disable-gpu", safe_options["args"])
             self.assertEqual(service.get_local_chromium_health(profile)["status"], "recovered")
+
+    def test_failed_playwright_start_does_not_exit_an_unstarted_manager(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            config = service.resolve_local_chromium_config(profile)
+            manager = MagicMock()
+            manager.start.side_effect = RuntimeError("driver closed during startup")
+
+            with (
+                patch.object(service, "sync_playwright", return_value=manager),
+                self.assertRaisesRegex(service.LocalChromiumError, "driver closed during startup"),
+            ):
+                service._launch_persistent_browser(
+                    config,
+                    max_attempts=1,
+                    delay=0,
+                    resource_saving=False,
+                )
+
+            manager.__exit__.assert_not_called()
 
     def test_caller_error_is_not_mistaken_for_launch_failure_or_retried(self):
         with tempfile.TemporaryDirectory() as directory:

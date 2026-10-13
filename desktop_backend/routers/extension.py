@@ -89,5 +89,5 @@ def register_routes(app, context, extension_protected, *, APP_VERSION: str) -> N
     def extension_job_status(profile_id: str, video_id: str) -> dict:
         job = context.extension_uploads.get_job(profile_id, video_id)
         if job is None:
-            raise HTTPException(status_code=404, detail="Không tìm thấy video trong hàng đợi Dyna.")
+            raise HTTPException(status_code=404, detail="Không tìm thấy video trong hàng đợi Relay.")
         return {"job": job}

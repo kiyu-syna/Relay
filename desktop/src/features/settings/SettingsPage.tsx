@@ -4,6 +4,7 @@ import { request } from "../../shared/api/client";
 import { EmptyState, SkeletonRows } from "../../shared/components/Common";
 import type { AppSettings } from "../../shared/types";
 import { useI18n, type Language } from "../../shared/i18n";
+import TranslationApiSection from "./TranslationApiSection";
 import "./settings.css";
 
 type TelegramNotificationType = "new_video" | "upload_success" | "upload_failure" | "high_ram" | "job_confirmation";
@@ -32,18 +33,21 @@ export default function SettingsPage({
   } | null>(null);
   const [linkCode, setLinkCode] = useState("");
   const [linking, setLinking] = useState(false);
-  const telegramTarget = telegram?.bot_username ? `@${telegram.bot_username}` : "bot Dyna";
+  const telegramTarget = telegram?.bot_username ? `@${telegram.bot_username}` : "bot Relay";
   useEffect(() => {
     void request<{ settings: AppSettings }>("/api/settings")
       .then((result) => setSettings(result.settings))
       .catch((caught) => setError(caught instanceof Error ? caught.message : String(caught)));
   }, []);
-  useEffect(() => {
-    void request<{ configured: boolean; linked: boolean; chat_name?: string; bot_username?: string }>(
+  function loadTelegramStatus() {
+    return request<{ configured: boolean; linked: boolean; chat_name?: string; bot_username?: string }>(
       "/api/telegram/status",
     )
       .then(setTelegram)
       .catch(() => setTelegram({ configured: false, linked: false }));
+  }
+  useEffect(() => {
+    void loadTelegramStatus();
   }, []);
 
   function update(next: Partial<AppSettings>) {
@@ -153,13 +157,19 @@ export default function SettingsPage({
       <section className="form-section">
         <h3>{l("Liên kết Telegram", "Link Telegram", "关联 Telegram")}</h3>
         {!telegram?.configured ? (
-          <p className="danger-text">
-            {l(
-              "Bot Telegram chưa được cấu hình trên máy chủ Dyna.",
-              "The Telegram bot has not been configured on the Dyna server.",
-              "Dyna 服务器尚未配置 Telegram 机器人。",
-            )}
-          </p>
+          <div className="settings-row">
+            <p className="danger-text">
+              {l(
+                "Bot Telegram chưa được cấu hình trên máy chủ Relay.",
+                "The Telegram bot has not been configured on the Relay server.",
+                "Relay 服务器尚未配置 Telegram 机器人。",
+              )}
+            </p>
+            <button className="secondary-button" onClick={() => void loadTelegramStatus()}>
+              <Link2 size={16} />
+              {l("Kiểm tra lại", "Check again", "重新检查")}
+            </button>
+          </div>
         ) : telegram.linked ? (
           <div className="settings-row">
             <div>
@@ -169,9 +179,9 @@ export default function SettingsPage({
               </strong>
               <span>
                 {l(
-                  "Thông báo từ Dyna sẽ gửi qua bot chung. Không có Bot Token trên máy này.",
-                  "Dyna notifications use the shared bot. No bot token is stored on this device.",
-                  "Dyna 通知通过共享机器人发送；此设备不存储机器人令牌。",
+                  "Thông báo từ Relay sẽ gửi qua bot chung. Không có Bot Token trên máy này.",
+                  "Relay notifications use the shared bot. No bot token is stored on this device.",
+                  "Relay 通知通过共享机器人发送；此设备不存储机器人令牌。",
                 )}
               </span>
             </div>
@@ -192,9 +202,9 @@ export default function SettingsPage({
                       `打开 ${telegramTarget} 并发送：/start ${linkCode}`,
                     )
                   : l(
-                      "Tạo mã một lần rồi nhắn cho bot Dyna để liên kết an toàn.",
-                      "Create a one-time code, then message the Dyna bot to link securely.",
-                      "创建一次性代码，然后发送给 Dyna 机器人以安全关联。",
+                      "Tạo mã một lần rồi nhắn cho bot Relay để liên kết an toàn.",
+                      "Create a one-time code, then message the Relay bot to link securely.",
+                      "创建一次性代码，然后发送给 Relay 机器人以安全关联。",
                     )}
               </span>
             </div>
@@ -210,9 +220,9 @@ export default function SettingsPage({
           <strong>{l("Loại thông báo muốn nhận", "Notification types", "通知类型")}</strong>
           <span>
             {l(
-              "Chọn những thông báo Dyna gửi qua Telegram.",
-              "Choose which Dyna notifications are sent to Telegram.",
-              "选择 Dyna 发送到 Telegram 的通知。",
+              "Chọn những thông báo Relay gửi qua Telegram.",
+              "Choose which Relay notifications are sent to Telegram.",
+              "选择 Relay 发送到 Telegram 的通知。",
             )}
           </span>
           <div>
@@ -237,48 +247,7 @@ export default function SettingsPage({
           </div>
         </div>
       </section>
-      <section className="form-section">
-        <h3>{l("Giới hạn song song", "Concurrency limits", "并发限制")}</h3>
-        <p className="settings-help">
-          {l(
-            "Tăng số tiến trình có thể làm quá trình upload nhanh hơn nhưng sử dụng nhiều RAM và CPU hơn.",
-            "Increasing the number of processes can make uploads faster, but uses more RAM and CPU.",
-            "增加进程数量可能加快上传，但会占用更多内存和 CPU。",
-          )}
-        </p>
-        <div className="form-grid">
-          <label>
-            <span>{l("Hồ sơ đang tải video", "Profiles downloading videos", "正在下载视频的配置文件")}</span>
-            <input
-              type="number"
-              min="1"
-              max="32"
-              value={settings.MAX_CONCURRENT_DOWNLOADS ?? 2}
-              onChange={(event) => update({ MAX_CONCURRENT_DOWNLOADS: Math.max(1, Number(event.target.value) || 1) })}
-            />
-          </label>
-          <label>
-            <span>{l("Tiến trình FFmpeg", "FFmpeg processes", "FFmpeg 进程")}</span>
-            <input
-              type="number"
-              min="1"
-              max="32"
-              value={settings.MAX_CONCURRENT_FFMPEG ?? 1}
-              onChange={(event) => update({ MAX_CONCURRENT_FFMPEG: Math.max(1, Number(event.target.value) || 1) })}
-            />
-          </label>
-          <label>
-            <span>{l("Hồ sơ đang đăng video", "Profiles publishing videos", "正在发布视频的配置文件")}</span>
-            <input
-              type="number"
-              min="1"
-              max="32"
-              value={settings.MAX_CONCURRENT_UPLOADS ?? 2}
-              onChange={(event) => update({ MAX_CONCURRENT_UPLOADS: Math.max(1, Number(event.target.value) || 1) })}
-            />
-          </label>
-        </div>
-      </section>
+      <TranslationApiSection />
       <div className="settings-actions">
         {error && <span className="danger-text">{error}</span>}
         {saved && <span className="success-text">{l("Đã lưu cài đặt", "Settings saved", "设置已保存")}</span>}

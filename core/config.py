@@ -23,9 +23,9 @@ SETTINGS_FILE = os.path.join(BASE_DIR, "config", "settings.json")
 def load_settings():
     default_settings = {
         "API_URL": "http://127.0.0.1:1010",
-        "MAX_CONCURRENT_DOWNLOADS": 2,
+        "MAX_CONCURRENT_DOWNLOADS": 5,
         "MAX_CONCURRENT_FFMPEG": 1,
-        "MAX_CONCURRENT_UPLOADS": 2,
+        "MAX_CONCURRENT_UPLOADS": 3,
         "TELEGRAM_NOTIFICATION_TYPES": {
             "new_video": True,
             "upload_success": True,

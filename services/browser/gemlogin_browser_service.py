@@ -165,11 +165,14 @@ def _cross_process_playwright_lock():
 
 
 def _stop_playwright_driver(manager, playwright=None) -> None:
+    # ``sync_playwright()`` returns a context manager, but its ``__exit__``
+    # assumes ``start()`` completed and populated ``_playwright``.  Calling it
+    # after a failed start raises AttributeError and leaves the driver task in a
+    # bad state.  A successfully started driver is always represented by the
+    # Playwright instance and can be stopped directly.
     try:
         if playwright is not None:
             playwright.stop()
-        else:
-            manager.__exit__(None, None, None)
     except Exception:
         pass
 

@@ -64,7 +64,7 @@ class _ExtensionMonitor:
 
 
 class ExtensionUploadService:
-    """Imports completed Chrome downloads and runs the normal Dyna upload pipeline."""
+    """Imports completed Chrome downloads and runs the normal Relay upload pipeline."""
 
     def __init__(
         self,
@@ -216,7 +216,7 @@ class ExtensionUploadService:
         if status == "completed":
             return {"accepted": False, "duplicate": True, "job": job}
         if status in {"cancelled", "ignored"}:
-            raise ValueError(f"Video này đã có trạng thái {status}; hãy xử lý lại từ Dyna.")
+            raise ValueError(f"Video này đã có trạng thái {status}; hãy xử lý lại từ Relay.")
         if bool(job.get("active")):
             return {"accepted": False, "duplicate": True, "job": job}
         if request.batch_id or request.batch_name:
@@ -245,7 +245,7 @@ class ExtensionUploadService:
                     "failed_download",
                     error=f"Nhận file video thất bại: {exc}",
                 )
-                raise RuntimeError(f"Dyna không thể nhận file video: {exc}") from exc
+                raise RuntimeError(f"Relay không thể nhận file video: {exc}") from exc
             if request.scheduled_at:
                 self.jobs.set_schedule(profile_id, video_id, request.scheduled_at)
             else:
@@ -271,7 +271,7 @@ class ExtensionUploadService:
                 temporary_path.unlink()
             shutil.copy2(source_path, temporary_path)
             if temporary_path.stat().st_size != source_path.stat().st_size:
-                raise IOError("Kích thước file sao chép vào Dyna không khớp file Chrome.")
+                raise IOError("Kích thước file sao chép vào Relay không khớp file Chrome.")
             os.replace(temporary_path, managed_path)
             self.jobs.set_download_path(profile_id, video_id, str(managed_path))
             return managed_path
@@ -349,7 +349,7 @@ class ExtensionUploadService:
                 self._threads.pop(key, None)
 
     def resume_pending_jobs(self) -> int:
-        """Resume imported jobs that Dyna owned before its last shutdown."""
+        """Resume imported jobs that Relay owned before its last shutdown."""
         resumed = 0
         for job in self.jobs.list_jobs(include_terminal=False):
             source_key = str(job.get("source_key") or "")
@@ -396,7 +396,7 @@ class ExtensionUploadService:
             return current
         download_path = Path(str(current.get("download_path") or ""))
         if not download_path.is_file():
-            raise FileNotFoundError("Không còn bản sao video do Dyna quản lý cho lịch đăng này.")
+            raise FileNotFoundError("Không còn bản sao video do Relay quản lý cho lịch đăng này.")
 
         profile = self.profiles.load(str(profile_id))
         profile = self._profile_for_platforms(
@@ -423,7 +423,7 @@ class ExtensionUploadService:
             return current
         download_path = Path(str(current.get("download_path") or ""))
         if not download_path.is_file():
-            raise FileNotFoundError("Không còn bản sao video do Dyna quản lý để thử lại.")
+            raise FileNotFoundError("Không còn bản sao video do Relay quản lý để thử lại.")
 
         profile = self.profiles.load(str(profile_id))
         profile = self._profile_for_platforms(

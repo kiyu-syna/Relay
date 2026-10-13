@@ -1,4 +1,4 @@
-"""Desktop bridge to the server-hosted Dyna AI gateway."""
+"""Desktop bridge to the server-hosted Relay AI gateway."""
 
 from __future__ import annotations
 

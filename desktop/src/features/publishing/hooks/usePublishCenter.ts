@@ -155,9 +155,9 @@ export function usePublishCenter() {
         draft.renewBatchName();
         setMessage(
           l(
-            `Dyna đang tải và kiểm tra ${douyinItems.length} video. Video lỗi sẽ được bỏ qua và lịch sẽ tự dồn.`,
-            `Dyna is downloading and validating ${douyinItems.length} videos. Failed videos will be skipped and the schedule compacted.`,
-            `Dyna 正在下载并检查 ${douyinItems.length} 个视频。失败视频将被跳过，排期会自动压缩。`,
+            `Relay đang tải và kiểm tra ${douyinItems.length} video. Video lỗi sẽ được bỏ qua và lịch sẽ tự dồn.`,
+            `Relay is downloading and validating ${douyinItems.length} videos. Failed videos will be skipped and the schedule compacted.`,
+            `Relay 正在下载并检查 ${douyinItems.length} 个视频。失败视频将被跳过，排期会自动压缩。`,
           ),
         );
         return;

@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database.mongodb import connect_db, disconnect_db
+from app.database.local_store import connect_db, disconnect_db
 from app.routers.telegram import router as telegram_router
 from app.services.telegram_bot_service import get_telegram_bot_service
 from app.config import get_settings
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 # ── Lifespan (startup / shutdown) ─────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Dyna Telegram Server đang khởi động...")
+    logger.info("Relay Telegram Server đang khởi động...")
     await connect_db()
     await get_telegram_bot_service().start()
     yield
@@ -35,8 +35,8 @@ async def lifespan(app: FastAPI):
 
 # ── App ────────────────────────────────────────────────────────────────────────
 app = FastAPI(
-    title       = "Dyna Telegram API",
-    description = "Dịch vụ Telegram cục bộ cho Dyna Tool",
+    title       = "Relay Telegram API",
+    description = "Dịch vụ Telegram cục bộ cho Relay",
     version     = "1.0.0",
     lifespan    = lifespan,
     docs_url    = "/docs",
@@ -68,7 +68,7 @@ app.include_router(telegram_router)
 
 @app.get("/", tags=["Health"])
 async def root():
-    return {"status": "ok", "service": "Dyna Telegram API v1.0.0"}
+    return {"status": "ok", "service": "Relay Telegram API v1.0.0"}
 
 
 @app.get("/health", tags=["Health"])

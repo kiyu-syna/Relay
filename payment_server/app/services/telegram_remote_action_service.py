@@ -1,4 +1,4 @@
-"""One-time, Telegram-confirmed actions delivered to an online Dyna desktop."""
+"""One-time, Telegram-confirmed actions delivered to an online Relay desktop."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from pymongo import ReturnDocument
+from app.database.local_store import ReturnDocument
 
-from app.database.mongodb import get_db
+from app.database.local_store import get_db
 
 ACTION_TTL_MINUTES = 5
 CLAIM_TTL_SECONDS = 90

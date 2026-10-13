@@ -28,7 +28,7 @@ const LOG_POLLING = {
 
 export default function TerminalLogsWindow() {
   const language = normalizeLanguage(localStorage.getItem("dyna-language"));
-  document.title = "Dyna Logs";
+  document.title = "Relay Logs";
   document.documentElement.lang = languageTag(language);
   document.documentElement.dataset.theme = "dark";
   return (
@@ -126,7 +126,7 @@ export function TerminalLogs({ embedded = false }: { embedded?: boolean }) {
       {!embedded && (
         <div className="terminal-native-titlebar">
           <Terminal size={14} />
-          <span>Dyna Logs</span>
+          <span>Relay Logs</span>
         </div>
       )}
       <section className="terminal-toolbar">

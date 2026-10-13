@@ -1,15 +1,64 @@
+import threading
 import unittest
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from application.publishing.upload_pipeline import UploadPipeline
-from profile_automation.uploaders.base_uploader import UploadUnconfirmed
+from profile_automation.uploaders.base_uploader import UploadSkipped, UploadUnconfirmed
+from services.runtime.workload_coordinator import WorkloadCancelled
 
 
 class _UnconfirmedUploader:
     def upload(self, _video_path, _video, _profile):
         raise UploadUnconfirmed("TikTok không xác nhận trong 45 giây.")
+
+
+class _BarrierUploader:
+    """Succeeds only if every platform is inside upload() at the same moment."""
+
+    def __init__(self, barrier):
+        self.barrier = barrier
+
+    def upload(self, _video_path, _video, _profile):
+        self.barrier.wait(timeout=5)
+        return True
+
+
+class _ResultUploader:
+    def __init__(self, result=True, error=None):
+        self.result = result
+        self.error = error
+        self.profile_ids = []
+
+    def upload(self, _video_path, _video, profile):
+        self.profile_ids.append(id(profile))
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+def _all_platforms_profile():
+    return {
+        "id": "3",
+        "tiktok": {"enabled": True, "min_interval_minutes": 10},
+        "facebook": {"enabled": True},
+        "youtube": {"enabled": True},
+    }
+
+
+def _fast_pipeline(**uploaders):
+    pipeline = UploadPipeline()
+    for name, uploader in uploaders.items():
+        setattr(pipeline, f"{name}_uploader", uploader)
+    return pipeline
+
+
+_PATCHES = (
+    patch("application.publishing.upload_pipeline.workload_slot", side_effect=lambda *a, **k: nullcontext()),
+    patch("application.publishing.upload_pipeline.get_tiktok_remaining_cooldown", return_value=0),
+    patch("application.publishing.upload_pipeline.PLATFORM_START_STAGGER_SECONDS", 0),
+)
 
 
 class UploadPipelineTests(unittest.TestCase):
@@ -34,6 +83,92 @@ class UploadPipelineTests(unittest.TestCase):
         self.assertEqual(results, {"tiktok": False})
         self.assertEqual(statuses[-1][0:2], ("tiktok", "failed"))
         self.assertIn("không xác nhận", statuses[-1][2])
+
+
+    def setUp(self):
+        for patcher in _PATCHES:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_platforms_publish_concurrently(self):
+        barrier = threading.Barrier(3)
+        pipeline = _fast_pipeline(
+            tiktok=_BarrierUploader(barrier),
+            facebook=_BarrierUploader(barrier),
+            youtube=_BarrierUploader(barrier),
+        )
+
+        results = pipeline.run(
+            "video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile()
+        )
+
+        # A sequential pipeline would time out on the barrier and report failures.
+        self.assertEqual(results, {"tiktok": True, "facebook": True, "youtube": True})
+
+    def test_one_platform_failing_does_not_affect_the_others(self):
+        pipeline = _fast_pipeline(
+            tiktok=_ResultUploader(error=RuntimeError("boom")),
+            facebook=_ResultUploader(True),
+            youtube=_ResultUploader(error=UploadSkipped("bản quyền")),
+        )
+        statuses = []
+
+        results = pipeline.run(
+            "video.mp4",
+            SimpleNamespace(aweme_id="v1"),
+            _all_platforms_profile(),
+            on_platform_status=lambda *args: statuses.append(args),
+        )
+
+        self.assertEqual(results, {"tiktok": False, "facebook": True, "youtube": "skipped"})
+        final = {platform: status for platform, status, _ in statuses}
+        self.assertEqual(final, {"tiktok": "failed", "facebook": "success", "youtube": "skipped"})
+
+    def test_already_successful_platforms_are_not_published_again(self):
+        facebook = _ResultUploader(True)
+        pipeline = _fast_pipeline(
+            tiktok=_ResultUploader(error=AssertionError("must not run")),
+            facebook=facebook,
+            youtube=_ResultUploader(True),
+        )
+
+        results = pipeline.run(
+            "video.mp4",
+            SimpleNamespace(aweme_id="v1"),
+            _all_platforms_profile(),
+            successful_platforms={"tiktok"},
+        )
+
+        self.assertEqual(results, {"tiktok": True, "facebook": True, "youtube": True})
+        self.assertEqual(len(facebook.profile_ids), 1)
+
+    def test_each_platform_gets_its_own_profile_copy(self):
+        tiktok, facebook = _ResultUploader(True), _ResultUploader(True)
+        pipeline = _fast_pipeline(tiktok=tiktok, facebook=facebook, youtube=_ResultUploader(True))
+        profile = _all_platforms_profile()
+
+        pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), profile)
+
+        self.assertNotEqual(tiktok.profile_ids[0], facebook.profile_ids[0])
+        self.assertNotIn(id(profile), tiktok.profile_ids + facebook.profile_ids)
+
+    def test_cancellation_is_raised_after_all_platforms_settle(self):
+        pipeline = _fast_pipeline(
+            tiktok=_ResultUploader(error=WorkloadCancelled("hủy")),
+            facebook=_ResultUploader(True),
+            youtube=_ResultUploader(True),
+        )
+        statuses = []
+
+        with self.assertRaises(WorkloadCancelled):
+            pipeline.run(
+                "video.mp4",
+                SimpleNamespace(aweme_id="v1"),
+                _all_platforms_profile(),
+                on_platform_status=lambda *args: statuses.append(args),
+            )
+
+        self.assertIn(("tiktok", "pending", ""), statuses)
 
 
 if __name__ == "__main__":

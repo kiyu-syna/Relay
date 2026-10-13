@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -14,6 +15,8 @@ import { profilePlatforms as platforms } from "./constants";
 import { useProfilesController } from "./hooks/useProfilesController";
 import { tiktokInputValue } from "./utils";
 import "./profiles.css";
+
+type CaptionMode = "default" | "original" | "translate" | "telegram";
 
 export default function ProfilesPage() {
   const {
@@ -54,8 +57,98 @@ export default function ProfilesPage() {
     testSource,
   } = useProfilesController();
 
+  const [bulkText, setBulkText] = useState("");
+
+  const currentCaptions: string[] = profile
+    ? Array.isArray(profile.default_captions)
+      ? profile.default_captions
+      : profile.default_caption
+      ? [profile.default_caption]
+      : []
+    : [];
+
+  useEffect(() => {
+    if (profile) {
+      const caps = Array.isArray(profile.default_captions)
+        ? profile.default_captions
+        : profile.default_caption
+        ? [profile.default_caption]
+        : [];
+      setBulkText(caps.join("\n"));
+    } else {
+      setBulkText("");
+    }
+  }, [profile?.id]);
+
+  const parseCaptionsFromText = (text: string): string[] => {
+    return text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  };
+
+  const handleBulkTextChange = (text: string) => {
+    setBulkText(text);
+    const parsed = parseCaptionsFromText(text);
+    update({
+      default_captions: parsed,
+      default_caption: parsed[0] || "",
+    });
+  };
+
+  const handleClearAllCaptions = () => {
+    update({
+      default_captions: [],
+      default_caption: "",
+    });
+    setBulkText("");
+  };
+
   if (summaries.loading && !summaries.data) return <SkeletonRows count={8} />;
   if (summaries.error && !summaries.data) return <EmptyState error message={summaries.error} />;
+
+  const captionOptions = profile?.caption_options || {};
+  const captionMode: CaptionMode = captionOptions.telegram_use_custom_caption
+    ? "telegram"
+    : captionOptions.auto_translate
+      ? "translate"
+      : captionOptions.tiktok_use_original_desc || captionOptions.douyin_use_original_desc
+        ? "original"
+        : "default";
+  const captionModes: { id: CaptionMode; title: string; hint: string }[] = [
+    {
+      id: "default",
+      title: l("Mô tả mặc định", "Default caption", "默认文案"),
+      hint: l("Dùng danh sách mô tả đã nhập ở trên", "Use the captions listed above", "使用上方填写的文案"),
+    },
+    {
+      id: "original",
+      title: l("Mô tả gốc", "Original caption", "原始文案"),
+      hint: l("Giữ nguyên mô tả của video nguồn", "Keep the source video's caption", "保留源视频的文案"),
+    },
+    {
+      id: "translate",
+      title: l("Tự dịch bằng AI", "AI translation", "AI 自动翻译"),
+      hint: l("Dịch mô tả gốc theo prompt của bạn", "Translate the original caption with your prompt", "按您的提示词翻译原始文案"),
+    },
+    {
+      id: "telegram",
+      title: l("Nhập qua Telegram", "Send via Telegram", "通过 Telegram 输入"),
+      hint: l("Bạn trả lời caption cho từng video", "You reply with a caption for each video", "为每个视频回复文案"),
+    },
+  ];
+  function setCaptionOption(patch: Record<string, unknown>) {
+    update({ caption_options: { ...(profile?.caption_options || {}), ...patch } });
+  }
+  function setCaptionMode(mode: CaptionMode) {
+    // The four sources are mutually exclusive; keep the pin and prompt text for later.
+    setCaptionOption({
+      tiktok_use_original_desc: mode === "original",
+      douyin_use_original_desc: mode === "original",
+      auto_translate: mode === "translate",
+      telegram_use_custom_caption: mode === "telegram",
+    });
+  }
 
   return (
     <div className="profiles-layout">
@@ -117,9 +210,20 @@ export default function ProfilesPage() {
                     {l("Mã hồ sơ", "Profile ID", "配置文件 ID")} {profile.id}
                   </p>
                 </div>
-                <b className={profile.enabled ? "enabled" : "disabled"}>
-                  {profile.enabled ? l("Đang bật", "Enabled", "已启用") : l("Đang tắt", "Disabled", "已禁用")}
-                </b>
+                <label
+                  className={`profile-enable-toggle ${profile.enabled ? "enabled" : "disabled"}`}
+                  title={l("Bật/tắt hồ sơ này", "Turn this Profile on or off", "启用或停用此配置文件")}
+                >
+                  <input
+                    type="checkbox"
+                    checked={profile.enabled}
+                    onChange={(event) => update({ enabled: event.target.checked })}
+                  />
+                  <i aria-hidden="true" />
+                  <span>
+                    {profile.enabled ? l("Đang bật", "Enabled", "已启用") : l("Đang tắt", "Disabled", "已禁用")}
+                  </span>
+                </label>
               </div>
               <div className="toolbar-actions">
                 {message && (
@@ -166,22 +270,6 @@ export default function ProfilesPage() {
                 <strong>{enabledPlatformCount}/3</strong>
                 <small>{l("đã chọn", "selected", "已选择")}</small>
               </div>
-              <div>
-                <span>{l("Chu kỳ kiểm tra", "Check interval", "检查周期")}</span>
-                <strong>{profile.check_interval_minutes || 30}</strong>
-                <small>{l("phút", "minutes", "分钟")}</small>
-              </div>
-              <div>
-                <span>{l("Ưu tiên", "Priority", "优先级")}</span>
-                <strong>
-                  {(profile.processing_priority ?? 100) <= 0
-                    ? l("Cao", "High", "高")
-                    : (profile.processing_priority ?? 100) >= 200
-                      ? l("Thấp", "Low", "低")
-                      : l("Bình thường", "Normal", "普通")}
-                </strong>
-                <small>{l("xử lý video", "video processing", "视频处理")}</small>
-              </div>
             </div>
 
             <section className="form-section">
@@ -205,58 +293,6 @@ export default function ProfilesPage() {
                   <span>{l("Tên hồ sơ", "Profile name", "配置文件名称")}</span>
                   <input value={profile.name} onChange={(event) => update({ name: event.target.value })} />
                 </label>
-                <label className="interval-control">
-                  <span>{l("Kiểm tra nguồn mỗi", "Check sources every", "每隔")}</span>
-                  <div>
-                    <input
-                      type="number"
-                      min="1"
-                      value={profile.check_interval_minutes || 30}
-                      onChange={(event) => update({ check_interval_minutes: Number(event.target.value) })}
-                    />
-                    <em>{l("phút", "minutes", "分钟")}</em>
-                  </div>
-                </label>
-                <label>
-                  <span>{l("Độ ưu tiên xử lý", "Processing priority", "处理优先级")}</span>
-                  <select
-                    value={
-                      (profile.processing_priority ?? 100) <= 0
-                        ? "high"
-                        : (profile.processing_priority ?? 100) >= 200
-                          ? "low"
-                          : "normal"
-                    }
-                    onChange={(event) =>
-                      update({
-                        processing_priority:
-                          event.target.value === "high" ? 0 : event.target.value === "low" ? 200 : 100,
-                      })
-                    }
-                  >
-                    <option value="high">{l("Cao", "High", "高")}</option>
-                    <option value="normal">{l("Bình thường", "Normal", "普通")}</option>
-                    <option value="low">{l("Thấp", "Low", "低")}</option>
-                  </select>
-                </label>
-                <label>
-                  <span>{l("Nguồn mới lần đầu", "First scan behavior", "首次扫描行为")}</span>
-                  <select
-                    value={profile.initial_scan_mode || "skip_existing"}
-                    onChange={(event) =>
-                      update({
-                        initial_scan_mode: event.target.value as "skip_existing" | "process_latest",
-                      })
-                    }
-                  >
-                    <option value="skip_existing">
-                      {l("Bỏ qua video hiện có", "Skip existing videos", "跳过现有视频")}
-                    </option>
-                    <option value="process_latest">
-                      {l("Đăng video mới nhất", "Publish latest video", "发布最新视频")}
-                    </option>
-                  </select>
-                </label>
                 <label className="full">
                   <span>{l("Thư mục lưu video", "Video folder", "视频保存文件夹")}</span>
                   <input
@@ -264,105 +300,121 @@ export default function ProfilesPage() {
                     onChange={(event) => update({ save_dir: event.target.value })}
                   />
                 </label>
-                <label className="full">
-                  <span>
-                    {l("Mô tả mặc định gồm hashtag", "Default caption including hashtags", "包含标签的默认文案")}
-                  </span>
-                  <textarea
-                    rows={3}
-                    value={profile.default_caption || ""}
-                    onChange={(event) => update({ default_caption: event.target.value })}
-                  />
-                </label>
                 <div className="full caption-source-options">
-                  <span>{l("Mô tả", "Caption", "文案")}</span>
-                  <label className="switch-row">
-                    <input
-                      type="checkbox"
-                      checked={profile.caption_options?.tiktok_use_original_desc === true}
-                      onChange={(event) =>
-                        update({
-                          caption_options: {
-                            ...(profile.caption_options || {}),
-                            tiktok_use_original_desc: event.target.checked,
-                          },
-                        })
-                      }
-                    />
-                    <span>
-                      {l(
-                        "TikTok · Dùng mô tả TikTok gốc",
-                        "TikTok · Use original TikTok caption",
-                        "TikTok · 使用原始 TikTok 文案",
-                      )}
-                    </span>
-                  </label>
-                  <label className="switch-row">
-                    <input
-                      type="checkbox"
-                      checked={profile.caption_options?.douyin_use_original_desc === true}
-                      onChange={(event) =>
-                        update({
-                          caption_options: {
-                            ...(profile.caption_options || {}),
-                            douyin_use_original_desc: event.target.checked,
-                          },
-                        })
-                      }
-                    />
-                    <span>
-                      {l(
-                        "Douyin · Dùng mô tả tiếng Trung gốc",
-                        "Douyin · Use original Chinese caption",
-                        "Douyin · 使用原始中文文案",
-                      )}
-                    </span>
-                  </label>
-                  <label className="switch-row">
-                    <input
-                      type="checkbox"
-                      checked={profile.caption_options?.telegram_use_custom_caption === true}
-                      onChange={(event) =>
-                        update({
-                          caption_options: {
-                            ...(profile.caption_options || {}),
-                            telegram_use_custom_caption: event.target.checked,
-                          },
-                        })
-                      }
-                    />
-                    <span>
-                      {l(
-                        "Dùng caption bạn nhập bằng cách gửi qua Telegram",
-                        "Use the caption you send through Telegram",
-                        "使用您通过 Telegram 发送的文案",
-                      )}
-                    </span>
-                  </label>
-                  <label className="switch-row">
-                    <input
-                      type="checkbox"
-                      checked={profile.caption_options?.telegram_pin_caption_message === true}
-                      onChange={(event) =>
-                        update({
-                          caption_options: {
-                            ...(profile.caption_options || {}),
-                            telegram_pin_caption_message: event.target.checked,
-                          },
-                        })
-                      }
-                    />
-                    <span>{l("Ghim tin nhắn", "Pin the message", "置顶消息")}</span>
-                  </label>
+                  <span className="caption-source-title">{l("Nguồn mô tả khi đăng", "Caption source", "发布文案来源")}</span>
+                  <div className="caption-mode-grid" role="radiogroup">
+                    {captionModes.map((mode) => (
+                      <label
+                        key={mode.id}
+                        className={`caption-mode ${captionMode === mode.id ? "selected" : ""}`}
+                      >
+                        <input
+                          type="radio"
+                          name={`caption-mode-${profile.id}`}
+                          checked={captionMode === mode.id}
+                          onChange={() => setCaptionMode(mode.id)}
+                        />
+                        <strong>{mode.title}</strong>
+                        <small>{mode.hint}</small>
+                      </label>
+                    ))}
+                  </div>
+                  {captionMode === "default" && (
+                    <div className="captions-manager-section">
+                      <div className="captions-manager-header">
+                        <span className="captions-manager-title">
+                          {l(
+                            "Danh sách mô tả mặc định (xoay vòng khi đăng)",
+                            "Default captions list (rotates per post)",
+                            "默认文案列表（发布时轮换）",
+                          )}
+                        </span>
+                        <div className="captions-bulk-stats">
+                          <span className="captions-count-badge">
+                            {currentCaptions.length} {l("mô tả", "captions", "条文案")}
+                          </span>
+                          {currentCaptions.length > 0 && (
+                            <button
+                              type="button"
+                              className="small-button danger"
+                              onClick={handleClearAllCaptions}
+                              title={l("Xóa tất cả mô tả", "Clear all captions", "清空所有文案")}
+                            >
+                              <Trash2 size={13} />
+                              {l("Xóa hết", "Clear all", "清空")}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <textarea
+                        className="captions-bulk-textarea"
+                        rows={6}
+                        value={bulkText}
+                        onChange={(e) => handleBulkTextChange(e.target.value)}
+                        placeholder={l(
+                          "Mỗi dòng là một mô tả, dán nhiều dòng cùng lúc",
+                          "One caption per line, paste many at once",
+                          "每行一条文案，可一次粘贴多行",
+                        )}
+                      />
+                    </div>
+                  )}
+                  {captionMode === "original" && (
+                    <div className="caption-mode-detail">
+                      <label className="switch-row">
+                        <input
+                          type="checkbox"
+                          checked={profile.caption_options?.tiktok_use_original_desc === true}
+                          disabled={profile.caption_options?.tiktok_use_original_desc === true && profile.caption_options?.douyin_use_original_desc !== true}
+                          onChange={(event) => setCaptionOption({ tiktok_use_original_desc: event.target.checked })}
+                        />
+                        <span>{l("Video từ TikTok", "Videos from TikTok", "来自 TikTok 的视频")}</span>
+                      </label>
+                      <label className="switch-row">
+                        <input
+                          type="checkbox"
+                          checked={profile.caption_options?.douyin_use_original_desc === true}
+                          disabled={profile.caption_options?.douyin_use_original_desc === true && profile.caption_options?.tiktok_use_original_desc !== true}
+                          onChange={(event) => setCaptionOption({ douyin_use_original_desc: event.target.checked })}
+                        />
+                        <span>{l("Video từ Douyin (tiếng Trung)", "Videos from Douyin (Chinese)", "来自抖音的视频（中文）")}</span>
+                      </label>
+                    </div>
+                  )}
+                  {captionMode === "translate" && (
+                    <label className="translate-prompt-field">
+                      <span>
+                        {l(
+                          "Prompt dịch (để trống để dùng prompt mặc định). API AI được cấu hình trong Cài đặt.",
+                          "Translation prompt (leave empty for the default prompt). The AI API is set in Settings.",
+                          "翻译提示词（留空使用默认提示词）。AI API 在“设置”中配置。",
+                        )}
+                      </span>
+                      <textarea
+                        rows={4}
+                        value={profile.caption_options?.translate_prompt || ""}
+                        placeholder={l(
+                          "Dịch mô tả video sau sang tiếng Việt tự nhiên. Giữ nguyên hashtag, emoji và tên riêng. Chỉ trả về bản dịch.",
+                          "Translate this video caption into natural Vietnamese. Keep hashtags, emoji and names. Return only the translation.",
+                          "将下面的视频文案翻译成自然的越南语。保留话题标签、表情和专有名词，只返回译文。",
+                        )}
+                        onChange={(event) => setCaptionOption({ translate_prompt: event.target.value })}
+                      />
+                    </label>
+                  )}
+                  {captionMode === "telegram" && (
+                    <div className="caption-mode-detail">
+                      <label className="switch-row">
+                        <input
+                          type="checkbox"
+                          checked={profile.caption_options?.telegram_pin_caption_message === true}
+                          onChange={(event) => setCaptionOption({ telegram_pin_caption_message: event.target.checked })}
+                        />
+                        <span>{l("Ghim tin nhắn", "Pin the message", "置顶消息")}</span>
+                      </label>
+                    </div>
+                  )}
                 </div>
-                <label className="switch-row">
-                  <input
-                    type="checkbox"
-                    checked={profile.enabled}
-                    onChange={(event) => update({ enabled: event.target.checked })}
-                  />
-                  <span>{l("Kích hoạt hồ sơ", "Enable Profile", "启用配置文件")}</span>
-                </label>
               </div>
             </section>
 
@@ -489,15 +541,6 @@ export default function ProfilesPage() {
                         onChange={(event) => updateSource(index, "sec_uid", event.target.value)}
                       />
                     )}
-                    <label className="source-interval">
-                      <input
-                        type="number"
-                        min="1"
-                        value={source.check_interval_minutes || profile.check_interval_minutes || 30}
-                        onChange={(event) => updateSource(index, "check_interval_minutes", Number(event.target.value))}
-                      />
-                      <span>{l("phút", "min", "分钟")}</span>
-                    </label>
                     <label className="compact-check">
                       <input
                         type="checkbox"
@@ -566,6 +609,30 @@ export default function ProfilesPage() {
                         <span>{l("Bật", "On", "开启")}</span>
                       </label>
                     </header>
+                    {key === "tiktok" && (
+                      <label>
+                        <span>
+                          {l(
+                            "Giãn cách giữa mỗi lần đăng (phút)",
+                            "Delay between posts (minutes)",
+                            "每次发布间隔时间（分钟）",
+                          )}
+                        </span>
+                        <input
+                          type="number"
+                          min="1"
+                          max="1440"
+                          value={profile.tiktok?.min_interval_minutes ?? 10}
+                          onChange={(event) =>
+                            updatePlatform(
+                              "tiktok",
+                              "min_interval_minutes",
+                              Math.max(1, Number(event.target.value) || 1),
+                            )
+                          }
+                        />
+                      </label>
+                    )}
                     {key === "youtube" && (
                       <label>
                         <span>Channel ID</span>

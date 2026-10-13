@@ -370,8 +370,6 @@ def _launch_persistent_browser(
             try:
                 if playwright is not None:
                     playwright.stop()
-                else:
-                    manager.__exit__(None, None, None)
             except Exception:
                 pass
             if attempt < max_attempts and delay:
@@ -417,8 +415,6 @@ def _attach_to_running_browser(config: LocalChromiumConfig):
         try:
             if playwright is not None:
                 playwright.stop()
-            else:
-                manager.__exit__(None, None, None)
         except Exception:
             pass
         _release_active_session(config)
@@ -489,10 +485,7 @@ def connected_local_chromium_profile(
             try:
                 playwright.stop()
             except Exception:
-                try:
-                    manager.__exit__(None, None, None)
-                except Exception:
-                    pass
+                pass
             if not wait_for_local_profile_unlocked(config, timeout_seconds=10):
                 remaining_processes = _browser_processes_using(config.user_data_dir)
                 if remaining_processes:

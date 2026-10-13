@@ -75,7 +75,7 @@ def telegram_connection_status() -> dict[str, Any]:
 def create_telegram_link_code() -> dict[str, Any]:
     result = _request("POST", "/api/telegram/link-code")
     if result is None:
-        raise RuntimeError("Không kết nối được máy chủ Telegram của Dyna")
+        raise RuntimeError("Không kết nối được máy chủ Telegram của Relay")
     return result
 
 
@@ -110,7 +110,7 @@ def create_caption_request(
         raise RuntimeError("Không thể tạo yêu cầu caption trên Telegram.")
     if not result.get("available"):
         raise RuntimeError(
-            str(result.get("reason") or "Telegram chưa được liên kết với Dyna.")
+            str(result.get("reason") or "Telegram chưa được liên kết với Relay.")
         )
     request_id = str(result.get("request_id") or "").strip()
     if not request_id:
@@ -239,7 +239,7 @@ def send_error_notification(error_message: str, profile_id: str | None = None, v
 
 
 def send_screenshot_notification(image_path, caption):
-    _notify(f"HỆ THỐNG CẦN CHÚ Ý\n\n{caption}\n\nẢnh chụp đã được lưu cục bộ trong Dyna.")
+    _notify(f"HỆ THỐNG CẦN CHÚ Ý\n\n{caption}\n\nẢnh chụp đã được lưu cục bộ trong Relay.")
 
 
 def send_diagnostic_notification(record: dict) -> None:

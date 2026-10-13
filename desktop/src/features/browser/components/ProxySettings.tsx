@@ -122,9 +122,9 @@ export default function ProxySettings({
       {enabled && (
         <small className="proxy-safety-copy">
           {l(
-            "Proxy được áp dụng sau khi mở lại trình duyệt. Nếu proxy mất kết nối, Dyna không tự chuyển sang IP thật.",
-            "The proxy applies after reopening the browser. If unavailable, Dyna will not fall back to the direct IP.",
-            "重新打开浏览器后代理生效。代理不可用时，Dyna 不会回退到真实 IP。",
+            "Proxy được áp dụng sau khi mở lại trình duyệt. Nếu proxy mất kết nối, Relay không tự chuyển sang IP thật.",
+            "The proxy applies after reopening the browser. If unavailable, Relay will not fall back to the direct IP.",
+            "重新打开浏览器后代理生效。代理不可用时，Relay 不会回退到真实 IP。",
           )}
         </small>
       )}

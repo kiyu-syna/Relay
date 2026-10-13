@@ -5,6 +5,10 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from profile_automation.uploaders.base_uploader import BaseUploader, UploadSkipped, UploadUnconfirmed
+from profile_automation.uploaders.tiktok_cooldown import (
+    record_tiktok_upload,
+    wait_for_tiktok_cooldown,
+)
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
@@ -19,18 +23,18 @@ from services.browser.browser_profile_service import (
 from services.integrations.diagnostic_artifact_service import attach_response_trace, record_browser_diagnostic
 
 UPLOAD_URL = "https://www.tiktok.com/tiktokstudio/upload?from=webapp"
+# TikTok's copyright/content check runs on its servers and has taken 7+ minutes.
+# After this many seconds without a verdict the video is posted anyway.
+CONTENT_CHECK_TIMEOUT_SECONDS = 120
 CLICK_UPLOAD_X, CLICK_UPLOAD_Y = 1117, 835
 
 
 HASHTAG_PATTERN = re.compile(r"#\S+")
 PUBLISH_SUCCESS_TEXTS = (
     "Your video is being uploaded to TikTok",
-    "Your video has been uploaded",
-    "Video uploaded",
     "Upload another video",
     "Manage posts",
     "Video của bạn đang được tải lên TikTok",
-    "Đã tải video lên",
     "Tải video khác lên",
     "Quản lý bài đăng",
     "Your video has been published",
@@ -38,17 +42,10 @@ PUBLISH_SUCCESS_TEXTS = (
     "Video has been published",
     "Post another video",
     "Đăng video khác",
-    "View profile",
-    "Xem hồ sơ",
     "Manage your posts",
     "Quản lý bài viết",
     "Video của bạn đang được xử lý",
     "Your video is being processed",
-    "Video đã tải lên",
-    "Uploaded",
-    "Published",
-    "Đã xuất bản",
-    "Đã đăng",
     "Bài viết của bạn đang được xử lý",
 )
 
@@ -63,8 +60,21 @@ def _close_page_quietly(page) -> None:
         pass
 
 
-def _publish_confirmation_signal(page) -> str:
+def _visible_confirmation_texts(page) -> frozenset[str]:
+    visible = set()
     for text in PUBLISH_SUCCESS_TEXTS:
+        try:
+            if page.get_by_text(text, exact=False).first.is_visible(timeout=300):
+                visible.add(text)
+        except Exception:
+            continue
+    return frozenset(visible)
+
+
+def _publish_confirmation_signal(page, ignore: frozenset[str] = frozenset()) -> str:
+    for text in PUBLISH_SUCCESS_TEXTS:
+        if text in ignore:
+            continue
         try:
             if page.get_by_text(text, exact=False).first.is_visible(timeout=800):
                 return f'text="{text}"'
@@ -105,10 +115,33 @@ def _publish_confirmation_signal(page) -> str:
     return ""
 
 
-def _wait_for_publish_confirmation(page, timeout_seconds: float = 45) -> str:
+def _confirm_post_while_checking(page, timeout_seconds: float = 6) -> None:
+    """Accept TikTok's "post now" prompt shown when the content check is unfinished."""
+    selectors = (
+        'div[role="dialog"] button:has-text("Post now")',
+        'div[role="dialog"] button:has-text("Đăng ngay")',
+    )
+    deadline = time.monotonic() + max(0, float(timeout_seconds))
+    while time.monotonic() < deadline:
+        for selector in selectors:
+            try:
+                button = page.locator(selector).first
+                if button.is_visible(timeout=500):
+                    button.click(force=True)
+                    return
+            except Exception:
+                continue
+        time.sleep(0.5)
+
+
+def _wait_for_publish_confirmation(
+    page,
+    timeout_seconds: float = 45,
+    ignore: frozenset[str] = frozenset(),
+) -> str:
     deadline = time.monotonic() + max(0, float(timeout_seconds))
     while True:
-        signal = _publish_confirmation_signal(page)
+        signal = _publish_confirmation_signal(page, ignore)
         if signal:
             return signal
         if time.monotonic() >= deadline:
@@ -180,6 +213,17 @@ class TikTokUploader(BaseUploader):
             progress(1, "Kiểm tra tệp đầu vào: %s (%.1f MB).", file_name, file_size_mb)
             if not os.path.isfile(video_path):
                 raise FileNotFoundError(video_path)
+
+            min_interval_min = tiktok_cfg.get("min_interval_minutes", 10)
+            try:
+                min_interval_sec = max(10.0, float(min_interval_min) * 60.0)
+            except (TypeError, ValueError):
+                min_interval_sec = 600.0
+            wait_for_tiktok_cooldown(
+                profile_id,
+                min_interval_sec,
+                cancel_event=profile.get("_runtime_cancel_event"),
+            )
 
             progress(2, "Đang kết nối Chromium %s.", browser_label)
             with connected_gemlogin_profile(
@@ -293,7 +337,7 @@ class TikTokUploader(BaseUploader):
                     time.sleep(8)
 
                     wait_check = 0
-                    while wait_check < 600:
+                    while wait_check < CONTENT_CHECK_TIMEOUT_SECONDS:
                         safe_vn = "Không phát hiện vấn đề nào. Tuy nhiên, video của bạn vẫn có thể bị xóa sau này"
                         safe_en = "No issues found. However, your video could still be removed later"
                         fail_vn = "Nội dung có thể sẽ bị hạn chế. Bạn vẫn có thể đăng bài"
@@ -310,14 +354,24 @@ class TikTokUploader(BaseUploader):
                             progress(6, "TikTok cảnh báo nội dung có thể bị hạn chế.", level="warning")
                             break
                         if wait_check % 30 == 0:
-                            progress(6, "Vẫn đang chờ kiểm tra nội dung (%s/600 giây).", wait_check)
+                            progress(
+                                6,
+                                "Vẫn đang chờ kiểm tra nội dung (%s/%s giây).",
+                                wait_check,
+                                CONTENT_CHECK_TIMEOUT_SECONDS,
+                            )
                         time.sleep(5)
                         wait_check += 5
 
                     if restriction_detected:
                         raise UploadSkipped("TikTok báo nội dung có thể bị hạn chế; đã bỏ qua video.")
                     if not is_safe:
-                        raise RuntimeError("TikTok không hoàn tất kiểm tra nội dung trong 600 giây.")
+                        progress(
+                            6,
+                            "TikTok chưa trả kết quả kiểm tra sau %s giây; đăng luôn.",
+                            CONTENT_CHECK_TIMEOUT_SECONDS,
+                            level="warning",
+                        )
 
                     progress(7, "Đang tìm và chờ nút Đăng sẵn sàng.")
                     post_btn = page.locator(
@@ -337,9 +391,14 @@ class TikTokUploader(BaseUploader):
                     if not post_btn.is_enabled():
                         raise RuntimeError("Nút Đăng không sẵn sàng sau 300 giây.")
 
+                    already_visible = _visible_confirmation_texts(page)
                     post_btn.click(force=True)
+                    if not is_safe:
+                        _confirm_post_while_checking(page)
                     progress(7, "Đã nhấn Đăng; đang chờ TikTok xác nhận.")
-                    publish_confirmation = _wait_for_publish_confirmation(page)
+                    publish_confirmation = _wait_for_publish_confirmation(
+                        page, ignore=already_visible
+                    )
                     if publish_confirmation:
                         progress(
                             7,
@@ -347,21 +406,10 @@ class TikTokUploader(BaseUploader):
                             publish_confirmation,
                         )
                     else:
-                        progress(
-                            7,
-                            "Không đọc được thông báo xác nhận sau 45 giây; yêu cầu đăng đã được gửi.",
-                            level="warning",
+                        raise UploadUnconfirmed(
+                            "TikTok không xác nhận bài đăng sau 45 giây; "
+                            "hãy kiểm tra TikTok Studio trước khi đăng lại."
                         )
-                        record_browser_diagnostic(
-                            page=page,
-                            profile_id=profile_id,
-                            video_id=video_id,
-                            platform="tiktok",
-                            error=RuntimeError("TikTok không xác nhận đăng trong 45 giây."),
-                            url=UPLOAD_URL,
-                            last_response=response_trace,
-                        )
-                        diagnostic_recorded = True
                     upload_succeeded = True
                 except UploadSkipped:
                     raise
@@ -413,6 +461,9 @@ class TikTokUploader(BaseUploader):
                 "TikTok", profile_id, video_id, "Kết thúc", status="Thất bại", level="error"
             )
             return False
+
+        if upload_succeeded:
+            record_tiktok_upload(profile_id)
 
         if publish_confirmation:
             logger.info(

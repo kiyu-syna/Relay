@@ -32,6 +32,10 @@ def _set_video_file_via_cdp(page, absolute_path, trigger_file_chooser=None, time
     try:
         if trigger_file_chooser is not None:
             session.on("Page.fileChooserOpened", on_file_chooser_opened)
+            # Page events are only delivered to a session that enabled the domain.
+            # Without this the native "Open" dialog is shown and the event never
+            # arrives, so every upload waited for CDP_FILE_CHOOSER_TIMEOUT_MS.
+            session.send("Page.enable")
             session.send("Page.setInterceptFileChooserDialog", {"enabled": True})
             intercept_enabled = True
             trigger_file_chooser()

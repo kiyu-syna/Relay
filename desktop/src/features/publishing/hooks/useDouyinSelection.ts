@@ -75,9 +75,9 @@ export function useDouyinSelection({ l, items, setItems, setBatchName, setMessag
     } else if (next.status === "published") {
       setMessage(
         l(
-          `Dyna đã chuẩn bị ${next.published_count || 0} video; ${next.failed_count || 0} video lỗi đã được bỏ qua và lịch đã tự dồn.`,
-          `Dyna prepared ${next.published_count || 0} videos; ${next.failed_count || 0} failed videos were skipped and the schedule was compacted.`,
-          `Dyna 已准备 ${next.published_count || 0} 个视频；已跳过 ${next.failed_count || 0} 个失败视频并自动压缩排期。`,
+          `Relay đã chuẩn bị ${next.published_count || 0} video; ${next.failed_count || 0} video lỗi đã được bỏ qua và lịch đã tự dồn.`,
+          `Relay prepared ${next.published_count || 0} videos; ${next.failed_count || 0} failed videos were skipped and the schedule was compacted.`,
+          `Relay 已准备 ${next.published_count || 0} 个视频；已跳过 ${next.failed_count || 0} 个失败视频并自动压缩排期。`,
         ),
       );
     } else if (next.last_error) {

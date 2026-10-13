@@ -55,7 +55,7 @@ export function useTrackingSources({ profile, update }: TrackingSourcesOptions) 
           sec_uid: "",
           unique_id: "",
           enabled: true,
-          check_interval_minutes: profile.check_interval_minutes || 30,
+          check_interval_minutes: profile.check_interval_minutes || 15,
         },
       ],
     });
@@ -96,14 +96,14 @@ export function useTrackingSources({ profile, update }: TrackingSourcesOptions) 
               unique_id: normalizeTikTokUsername(identifier),
               display_name: displayName,
               enabled: true,
-              check_interval_minutes: profile.check_interval_minutes || 30,
+              check_interval_minutes: profile.check_interval_minutes || 15,
             }
           : {
               platform,
               sec_uid: identifier,
               display_name: displayName,
               enabled: true,
-              check_interval_minutes: profile.check_interval_minutes || 30,
+              check_interval_minutes: profile.check_interval_minutes || 15,
             };
       const identity = sourceIdentity(source);
       if (!identity || existing.has(identity)) continue;

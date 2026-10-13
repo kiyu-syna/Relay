@@ -1,9 +1,9 @@
 {
   "name": "dyna-tool-desktop",
   "version": "0.1.0",
-  "productName": "Dyna",
+  "productName": "Relay",
   "private": true,
-  "description": "Tauri and React desktop interface for Dyna Tool (Electron fallback retained)",
+  "description": "Tauri and React desktop interface for Relay (Electron fallback retained)",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "powershell -ExecutionPolicy Bypass -File scripts/run-tauri.ps1 dev",
@@ -61,7 +61,7 @@
   },
   "build": {
     "appId": "com.dynatool.desktop",
-    "productName": "Dyna",
+    "productName": "Relay",
     "asar": true,
     "compression": "normal",
     "directories": {
@@ -82,14 +82,14 @@
         "to": "playwright-driver"
       },
       {
-        "from": "../image/dyna-app-icon.ico",
-        "to": "image/dyna-app-icon.ico"
+        "from": "../image/relay-app-icon.ico",
+        "to": "image/relay-app-icon.ico"
       }
     ],
     "win": {
       "target": "portable",
-      "icon": "../image/dyna-app-icon.ico",
-      "artifactName": "Dyna-${version}-portable.${ext}"
+      "icon": "../image/relay-app-icon.ico",
+      "artifactName": "Relay-${version}-portable.${ext}"
     }
   }
 }

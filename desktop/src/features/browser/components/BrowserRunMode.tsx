@@ -16,9 +16,9 @@ export default function BrowserRunMode({ profileId, headless, onChange }: Browse
         <strong>{l("Chế độ chạy trình duyệt", "Browser run mode", "浏览器运行模式")}</strong>
         <span>
           {l(
-            "Chọn cách cửa sổ trình duyệt hoạt động khi Dyna tự động đăng video.",
-            "Choose how the browser window behaves while Dyna publishes automatically.",
-            "选择 Dyna 自动发布时浏览器窗口的运行方式。",
+            "Chọn cách cửa sổ trình duyệt hoạt động khi Relay tự động đăng video.",
+            "Choose how the browser window behaves while Relay publishes automatically.",
+            "选择 Relay 自动发布时浏览器窗口的运行方式。",
           )}
         </span>
       </div>

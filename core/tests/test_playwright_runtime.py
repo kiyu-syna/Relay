@@ -4,10 +4,28 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from core.playwright_runtime import configure_packaged_playwright_driver
+from core.playwright_runtime import (
+    _node_compatible_windows_path,
+    configure_packaged_playwright_driver,
+)
 
 
 class PlaywrightRuntimeTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows path behavior")
+    def test_strips_windows_verbatim_prefix_for_node(self):
+        self.assertEqual(
+            str(_node_compatible_windows_path(Path(r"\\?\C:\Relay\driver"))),
+            r"C:\Relay\driver",
+        )
+        self.assertEqual(
+            str(
+                _node_compatible_windows_path(
+                    Path(r"\\?\UNC\server\share\driver")
+                )
+            ),
+            r"\\server\share\driver",
+        )
+
     def test_packaged_driver_overrides_transport_paths(self):
         from playwright._impl import _driver, _transport
 

@@ -44,9 +44,9 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
     if (!window.dyna?.selectMedia) {
       setError(
         l(
-          "Bộ chọn file chỉ hoạt động trong ứng dụng Dyna Desktop.",
-          "The file picker is only available in Dyna Desktop.",
-          "文件选择器仅可在 Dyna Desktop 中使用。",
+          "Bộ chọn file chỉ hoạt động trong ứng dụng Relay Desktop.",
+          "The file picker is only available in Relay Desktop.",
+          "文件选择器仅可在 Relay Desktop 中使用。",
         ),
       );
       return;

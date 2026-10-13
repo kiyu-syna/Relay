@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import core.config as config
 from core.runtime_paths import profile_state_dir
 from application.tracking.sources import (
+    DEFAULT_SOURCE_INTERVAL_MINUTES,
     get_tracking_sources,
     serialize_tracking_sources,
     tracking_source_label,
@@ -207,6 +208,13 @@ class ProfileManagementService:
         if profile["initial_scan_mode"] not in {"skip_existing", "process_latest"}:
             profile["initial_scan_mode"] = "skip_existing"
         profile["browser"] = self._normalize_browser_config(profile.get("browser"))
+        profile["check_interval_minutes"] = DEFAULT_SOURCE_INTERVAL_MINUTES
+        if "default_captions" not in profile:
+            single = str(profile.get("default_caption") or "").strip()
+            profile["default_captions"] = [single] if single else []
+        elif not isinstance(profile["default_captions"], list):
+            profile["default_captions"] = []
+        profile.setdefault("tiktok", {}).setdefault("min_interval_minutes", 10)
         return self._with_decrypted_browser_secret(profile)
 
     def create(self, profile_id: str, name: str = "") -> dict[str, Any]:
@@ -219,13 +227,16 @@ class ProfileManagementService:
             "name": str(name or f"Profile {profile_id}").strip(),
             "enabled": True,
             "default_caption": "",
+            "default_captions": [],
             "caption_options": {
                 "tiktok_use_original_desc": False,
                 "douyin_use_original_desc": False,
                 "telegram_use_custom_caption": False,
                 "telegram_pin_caption_message": False,
+                "auto_translate": False,
+                "translate_prompt": "",
             },
-            "check_interval_minutes": 30,
+            "check_interval_minutes": 15,
             "processing_priority": 100,
             "initial_scan_mode": "skip_existing",
             "browser": self._normalize_browser_config({}),
@@ -237,6 +248,7 @@ class ProfileManagementService:
                 "gemlogin_profile_id": profile_id,
                 "enabled": False,
                 "use_original_desc": False,
+                "min_interval_minutes": 10,
             },
             "facebook": {
                 "gemlogin_profile_id": profile_id,
@@ -286,7 +298,7 @@ class ProfileManagementService:
         profile["enabled"] = bool(profile.get("enabled", True))
 
         try:
-            interval = int(profile.get("check_interval_minutes") or 30)
+            interval = int(profile.get("check_interval_minutes") or 15)
         except (TypeError, ValueError) as exc:
             raise ValueError("Chu kỳ kiểm tra phải là số nguyên.") from exc
         if interval <= 0:
@@ -370,6 +382,15 @@ class ProfileManagementService:
             raise ValueError("Độ dài video tối đa phải lớn hơn 0 giây.")
         profile["filters"] = filters
 
+        raw_captions = profile.get("default_captions")
+        if isinstance(raw_captions, list):
+            cleaned_captions = [str(c).strip() for c in raw_captions if str(c).strip()]
+        else:
+            single = str(profile.get("default_caption") or "").strip()
+            cleaned_captions = [single] if single else []
+        profile["default_captions"] = cleaned_captions
+        profile["default_caption"] = cleaned_captions[0] if cleaned_captions else ""
+
         caption_options = dict(profile.get("caption_options") or {})
         profile["caption_options"] = {
             "tiktok_use_original_desc": bool(caption_options.get("tiktok_use_original_desc", False)),
@@ -380,6 +401,8 @@ class ProfileManagementService:
             "telegram_pin_caption_message": bool(
                 caption_options.get("telegram_pin_caption_message", False)
             ),
+            "auto_translate": bool(caption_options.get("auto_translate", False)),
+            "translate_prompt": str(caption_options.get("translate_prompt") or "").strip()[:4000],
         }
 
         for platform in ("tiktok", "facebook", "youtube"):
@@ -390,6 +413,12 @@ class ProfileManagementService:
                 section.get("gemlogin_profile_id") or profile_id
             ).strip()
             profile[platform] = section
+
+        tiktok = profile["tiktok"]
+        try:
+            tiktok["min_interval_minutes"] = max(1, int(tiktok.get("min_interval_minutes") or 10))
+        except (TypeError, ValueError):
+            tiktok["min_interval_minutes"] = 10
 
         youtube = profile["youtube"]
         youtube["preset"] = str(youtube.get("preset") or "slow")

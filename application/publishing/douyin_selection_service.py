@@ -134,7 +134,7 @@ class DouyinSelectionService:
                     continue
                 session["status"] = "ready"
                 session["last_error"] = (
-                    "Dyna đã khởi động lại khi đang chuẩn bị video. "
+                    "Relay đã khởi động lại khi đang chuẩn bị video. "
                     "Hãy xác nhận lại để tiếp tục."
                 )
                 session["updated_at"] = _iso(self._now())
@@ -208,7 +208,7 @@ class DouyinSelectionService:
             if not isinstance(session, dict):
                 return None
             if session.get("status") == "preparing":
-                raise RuntimeError("Dyna đang chuẩn bị video nên chưa thể hủy phiên này.")
+                raise RuntimeError("Relay đang chuẩn bị video nên chưa thể hủy phiên này.")
             session["status"] = "cancelled"
             session["updated_at"] = _iso(self._now())
             self._save_locked()

@@ -5,7 +5,7 @@
 .sidebar { min-width: 0; min-height: 0; position: relative; background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
 .brand { height: 82px; display: flex; align-items: center; gap: 10px; padding: 0 18px; white-space: nowrap; border-bottom: 1px solid var(--border); }
 .brand > span { width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; background: #082a4b; border: 1px solid color-mix(in srgb, #a9c9d8 32%, transparent); border-radius: 7px; overflow: hidden; }
-.brand-mark img { display: block; width: 31px; height: 31px; object-fit: contain; filter: brightness(.86) saturate(.94) contrast(1.08); }
+.brand-mark img { display: block; width: 31px; height: 31px; object-fit: contain; }
 .brand div { display: flex; flex-direction: column; overflow: hidden; }
 .brand strong { font-family: "Inter", "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: 21px; font-weight: 700; letter-spacing: -.025em; }
 .brand small { margin-top: 2px; color: var(--muted); font-size: 12px; text-transform: uppercase; }

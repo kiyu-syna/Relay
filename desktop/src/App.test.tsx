@@ -10,7 +10,7 @@ vi.mock("./shared/api/client", async (importOriginal) => {
 });
 
 vi.mock("./app/AppShell", () => ({
-  default: () => <main>Dyna workspace</main>,
+  default: () => <main>Relay workspace</main>,
 }));
 
 const requestMock = vi.mocked(request);
@@ -25,7 +25,7 @@ describe("App startup", () => {
   it("opens the workspace", async () => {
     render(<App />);
 
-    expect(screen.getByText("Dyna workspace")).toBeInTheDocument();
+    expect(screen.getByText("Relay workspace")).toBeInTheDocument();
     await waitFor(() => expect(requestMock).toHaveBeenCalledWith("/api/settings"));
   });
 
@@ -34,7 +34,7 @@ describe("App startup", () => {
 
     render(<App />);
 
-    expect(screen.getByText("Dyna workspace")).toBeInTheDocument();
+    expect(screen.getByText("Relay workspace")).toBeInTheDocument();
     await waitFor(() => expect(requestMock).toHaveBeenCalledWith("/api/settings"));
   });
 });

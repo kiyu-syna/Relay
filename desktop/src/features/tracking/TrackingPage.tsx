@@ -1,4 +1,4 @@
-import { FlaskConical, Play, Square } from "lucide-react";
+import { FlaskConical, Play, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { request } from "../../shared/api/client";
 import { EmptyState, Modal, PlatformMarks, Section, SkeletonRows, StatusPill } from "../../shared/components/Common";
@@ -78,6 +78,30 @@ export default function TrackingPage() {
       setDiagnosticImage(result.data_url);
     } catch (caught) {
       setDiagnosticImageError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }
+
+  async function clearDiagnostics() {
+    if (
+      !window.confirm(
+        l(
+          "Xóa toàn bộ lịch sử lỗi và ảnh chụp?",
+          "Delete all error history and screenshots?",
+          "删除全部错误历史和截图？",
+        ),
+      )
+    ) {
+      return;
+    }
+    setBusyAction("clear-diagnostics");
+    setActionError("");
+    try {
+      await request("/api/diagnostics/history", { method: "DELETE" });
+      await diagnosticHistory.refresh();
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyAction("");
     }
   }
 
@@ -361,6 +385,17 @@ export default function TrackingPage() {
         action={
           <span className="runtime-summary">
             {diagnosticHistory.data?.items?.length || 0} {l("lỗi gần nhất", "recent errors", "条最近错误")}
+            {Boolean(diagnosticHistory.data?.items?.length) && (
+              <button
+                type="button"
+                className="secondary-button"
+                style={{ marginLeft: 12 }}
+                disabled={Boolean(busyAction)}
+                onClick={() => void clearDiagnostics()}
+              >
+                <Trash2 size={14} /> {l("Xóa lỗi", "Clear errors", "清除错误")}
+              </button>
+            )}
           </span>
         }
       >

@@ -24,6 +24,39 @@ class TikTokUploaderLoggingTests(unittest.TestCase):
 
         self.assertEqual(signal, 'text="Manage posts"')
 
+    def test_upload_progress_label_is_not_a_publish_confirmation(self):
+        page = Mock()
+
+        def get_by_text(text, exact=False):
+            locator = Mock()
+            # TikTok Studio shows "Uploaded" next to the file before Post is clicked.
+            locator.first.is_visible.return_value = text == "Uploaded"
+            return locator
+
+        page.get_by_text.side_effect = get_by_text
+        page.url = tiktok_uploader.UPLOAD_URL
+        page.locator.side_effect = RuntimeError("no toast")
+
+        self.assertEqual(tiktok_uploader._publish_confirmation_signal(page), "")
+
+    def test_text_already_visible_before_posting_is_ignored(self):
+        page = Mock()
+
+        def get_by_text(text, exact=False):
+            locator = Mock()
+            locator.first.is_visible.return_value = text == "Manage posts"
+            return locator
+
+        page.get_by_text.side_effect = get_by_text
+        page.url = tiktok_uploader.UPLOAD_URL
+        page.locator.side_effect = RuntimeError("no toast")
+
+        already_visible = tiktok_uploader._visible_confirmation_texts(page)
+        signal = tiktok_uploader._publish_confirmation_signal(page, already_visible)
+
+        self.assertEqual(already_visible, frozenset({"Manage posts"}))
+        self.assertEqual(signal, "")
+
     def test_confirmation_signal_accepts_content_page_url(self):
         page = Mock()
         page.get_by_text.side_effect = RuntimeError("not visible")

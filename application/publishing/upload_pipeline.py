@@ -1,12 +1,26 @@
 import gc
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 from profile_automation.uploaders.tiktok_uploader import TikTokUploader
 from profile_automation.uploaders.facebook_uploader import FacebookUploader
 from profile_automation.uploaders.youtube_uploader import YouTubeUploader
 from profile_automation.uploaders.base_uploader import UploadSkipped, UploadUnconfirmed
+from profile_automation.uploaders.tiktok_cooldown import (
+    get_tiktok_remaining_cooldown,
+    wait_for_tiktok_cooldown,
+)
 from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
 from services.runtime.workload_coordinator import WorkloadCancelled, workload_slot
+
+
+# A profile publishes to its platforms concurrently: most of the time is spent waiting
+# on the platforms' own content checks, not on this machine. Starts are staggered so the
+# profile's browser is opened once before the other uploaders attach to it.
+MAX_PARALLEL_PLATFORMS = 3
+PLATFORM_START_STAGGER_SECONDS = 3.0
 
 
 def enabled_platform_names(profile: dict, source_platform: str = "") -> list[str]:
@@ -62,6 +76,7 @@ class UploadPipeline:
             "youtube": self.youtube_uploader,
         }
 
+        pending = []
         for platform in enabled_platform_names(profile, source_platform):
             if should_cancel and should_cancel():
                 logger.info(
@@ -78,8 +93,48 @@ class UploadPipeline:
                     video.aweme_id,
                 )
                 continue
+            pending.append(platform)
 
+        status_lock = threading.Lock()
+
+        def report(platform, status, message=""):
+            if on_platform_status:
+                with status_lock:
+                    on_platform_status(platform, status, message)
+
+        def publish(platform, delay):
+            if delay:
+                if cancel_event is not None:
+                    interrupted = cancel_event.wait(delay)
+                else:
+                    time.sleep(delay)
+                    interrupted = False
+                if interrupted:
+                    report(platform, "pending")
+                    raise WorkloadCancelled("Đã hủy trước khi đăng.")
+            platform_profile = dict(profile)  # uploaders must not share mutable state
             try:
+                if platform == "tiktok":
+                    min_interval_min = (profile.get("tiktok") or {}).get("min_interval_minutes", 10)
+                    try:
+                        min_interval_sec = max(10.0, float(min_interval_min) * 60.0)
+                    except (TypeError, ValueError):
+                        min_interval_sec = 600.0
+
+                    account_key = str(profile.get("id") or "1")
+                    rem = get_tiktok_remaining_cooldown(account_key, min_interval_sec)
+                    if rem > 0:
+                        report(
+                            "tiktok",
+                            "waiting_cooldown",
+                            f"Chờ giãn cách TikTok {int(rem // 60) + 1} phút (tránh shadow ban)...",
+                        )
+                        wait_for_tiktok_cooldown(
+                            account_key,
+                            min_interval_sec,
+                            cancel_event=cancel_event,
+                        )
+
                 with workload_slot(
                     "upload",
                     profile_id=str(profile.get("id") or ""),
@@ -88,48 +143,58 @@ class UploadPipeline:
                     priority=priority,
                     cancel_event=cancel_event,
                 ):
-                    if on_platform_status:
-                        on_platform_status(platform, "uploading", "")
-                    succeeded = bool(uploaders[platform].upload(video_path, video, profile))
-                results[platform] = succeeded
-                if on_platform_status:
-                    on_platform_status(
-                        platform,
-                        "success" if succeeded else "failed",
-                        "" if succeeded else "Uploader trả về thất bại.",
-                    )
+                    report(platform, "uploading")
+                    succeeded = bool(uploaders[platform].upload(video_path, video, platform_profile))
+                report(
+                    platform,
+                    "success" if succeeded else "failed",
+                    "" if succeeded else "Uploader trả về thất bại.",
+                )
+                return succeeded
             except UploadSkipped as exc:
                 reason = str(exc)
-                results[platform] = "skipped"
                 logger.warning(
                     "[Tiến trình đăng] Bỏ qua %s cho video %s: %s",
                     platform,
                     video.aweme_id,
                     reason,
                 )
-                if on_platform_status:
-                    on_platform_status(platform, "skipped", reason)
+                report(platform, "skipped", reason)
+                return "skipped"
             except UploadUnconfirmed as exc:
                 reason = str(exc)
-                results[platform] = False
                 logger.warning(
                     "[Tiến trình đăng] %s chưa xác nhận đăng video %s: %s",
                     platform,
                     video.aweme_id,
                     reason,
                 )
-                if on_platform_status:
-                    on_platform_status(platform, "failed", reason)
+                report(platform, "failed", reason)
+                return False
             except WorkloadCancelled:
-                if on_platform_status:
-                    on_platform_status(platform, "pending", "")
+                report(platform, "pending")
                 raise
             except Exception as e:
                 logger.error(f"[Tiến trình đăng] Lỗi đăng lên {platform}: {e}")
-                results[platform] = False
-                if on_platform_status:
-                    on_platform_status(platform, "failed", str(e))
+                report(platform, "failed", str(e))
+                return False
             finally:
                 gc.collect()
+
+        cancelled = None
+        if pending:
+            workers = max(1, min(MAX_PARALLEL_PLATFORMS, len(pending)))
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="publish") as pool:
+                futures = {
+                    platform: pool.submit(publish, platform, index * PLATFORM_START_STAGGER_SECONDS)
+                    for index, platform in enumerate(pending)
+                }
+                for platform, future in futures.items():
+                    try:
+                        results[platform] = future.result()
+                    except WorkloadCancelled as exc:
+                        cancelled = cancelled or exc
+        if cancelled is not None:
+            raise cancelled
 
         return results

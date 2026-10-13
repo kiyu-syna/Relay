@@ -327,7 +327,7 @@ class LocalProfileSetupService:
             for session in sessions:
                 if str(session.get("status") or "") in ACTIVE_SETUP_STATUSES:
                     session["status"] = "closing"
-                    session["message"] = "Dyna đang đóng cửa sổ thiết lập Local Profile."
+                    session["message"] = "Relay đang đóng cửa sổ thiết lập Local Profile."
                     session["_stop_event"].set()
             threads = [session.get("thread") for session in sessions]
         deadline = time.monotonic() + max(0.0, float(timeout_seconds))
@@ -488,7 +488,7 @@ class LocalProfileSetupService:
                 message=(
                     f"{_native_browser_label(executable_path)} đang mở ở chế độ bình thường. "
                     "Fingerprint dùng thông số thật, đồng nhất của máy. "
-                    "Hãy đăng nhập rồi bấm Đã đăng nhập xong trong Dyna."
+                    "Hãy đăng nhập rồi bấm Đã đăng nhập xong trong Relay."
                 ),
                 last_error="",
                 error_code="",
@@ -524,7 +524,7 @@ class LocalProfileSetupService:
                 status="completed",
                 message=(
                     f"Đã lưu hồ sơ {_native_browser_label(executable_path)} riêng. "
-                    "Dyna dùng fingerprint thật, đồng nhất của máy."
+                    "Relay dùng fingerprint thật, đồng nhất của máy."
                 ),
                 sessions={},
                 completed_at=_now(),
@@ -610,8 +610,6 @@ class LocalProfileSetupService:
                     try:
                         if playwright is not None:
                             playwright.stop()
-                        elif manager is not None:
-                            manager.__exit__(None, None, None)
                     except Exception:
                         pass
                     manager = None
@@ -621,7 +619,7 @@ class LocalProfileSetupService:
                         self._set(
                             profile_id,
                             status="starting",
-                            message="Lần mở đầu thất bại; Dyna đang thử chế độ an toàn.",
+                            message="Lần mở đầu thất bại; Relay đang thử chế độ an toàn.",
                             last_error=summarize_local_chromium_error(exc),
                             error_code=classify_local_chromium_error(exc),
                             suggested_action=local_chromium_recovery_action(exc),
@@ -649,10 +647,10 @@ class LocalProfileSetupService:
                 status="running",
                 message=(
                     "Chromium đang chạy ở chế độ an toàn. Hãy kiểm tra đăng nhập, "
-                    "sau đó bấm Hoàn tất trong Dyna."
+                    "sau đó bấm Hoàn tất trong Relay."
                     if opened_safe_mode
                     else "Hãy đăng nhập các nền tảng trong cửa sổ Chromium, "
-                    "sau đó bấm Hoàn tất đăng nhập trong Dyna."
+                    "sau đó bấm Hoàn tất đăng nhập trong Relay."
                 ),
                 last_error="",
                 error_code="",
@@ -695,7 +693,5 @@ class LocalProfileSetupService:
             try:
                 if playwright is not None:
                     playwright.stop()
-                elif manager is not None:
-                    manager.__exit__(None, None, None)
             except Exception:
                 pass

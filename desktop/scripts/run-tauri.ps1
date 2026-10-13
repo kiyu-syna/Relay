@@ -77,6 +77,12 @@ if ($Mode -eq "dev" -and -not (Test-TelegramServer)) {
 }
 
 $desktopDir = Split-Path -Parent $PSScriptRoot
+if ($Mode -eq "build") {
+  & powershell.exe -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-backend.ps1")
+  if ($LASTEXITCODE -ne 0) {
+    throw "Build backend thất bại với mã $LASTEXITCODE."
+  }
+}
 Push-Location $desktopDir
 try {
   & npx.cmd tauri $Mode @TauriArgs

@@ -35,9 +35,6 @@ export function installTauriBridge(): void {
       if (!selected) return [];
       return Array.isArray(selected) ? selected : [selected];
     },
-    localMediaUrl: (projectId) => invoke<string>("local_media_url", { projectId }),
-    localDubbingUrl: (projectId) => invoke<string>("local_dubbing_url", { projectId }),
-    localTtsPreviewUrl: (previewId) => invoke<string>("local_tts_preview_url", { previewId }),
     async revealFile(filePath) {
       await revealItemInDir(filePath);
       return { ok: true };

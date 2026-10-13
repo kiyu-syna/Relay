@@ -160,13 +160,13 @@ def classify_local_chromium_error(error: object) -> str:
 
 def local_chromium_recovery_action(error: object) -> str:
     return {
-        "profile_crash": "Dyna sẽ thử chế độ an toàn; nếu vẫn lỗi, hãy tạo lại bản sao Profile.",
+        "profile_crash": "Relay sẽ thử chế độ an toàn; nếu vẫn lỗi, hãy tạo lại bản sao Profile.",
         "profile_in_use": "Đóng Chromium đang dùng Profile này rồi bấm Kiểm tra & sửa.",
         "runtime_missing": "Cài hoặc chọn lại Chromium runtime.",
         "runtime_mismatch": "Chọn đúng phiên bản Iron/Chromium của bản sao GemLogin.",
         "browser_closed": "Kiểm tra bản sao Profile rồi thử chế độ an toàn.",
         "launch_timeout": "Đóng tiến trình Chromium còn treo rồi thử lại.",
-        "playwright_driver": "Khởi động lại Dyna để tạo lại Playwright driver.",
+        "playwright_driver": "Khởi động lại Relay để tạo lại Playwright driver.",
         "unknown": "Kiểm tra runtime và tạo lại bản sao nếu lỗi lặp lại.",
     }[classify_local_chromium_error(error)]
 
@@ -184,7 +184,7 @@ def summarize_local_chromium_error(error: object) -> str:
     if "executable doesn't exist" in normalized or "executable not found" in normalized:
         return "Không tìm thấy Chromium runtime đã cấu hình."
     if "target page, context or browser has been closed" in normalized:
-        return "Chromium đã đóng trước khi Dyna kết nối được."
+        return "Chromium đã đóng trước khi Relay kết nối được."
     first_line = next(
         (line.strip() for line in message.splitlines() if line.strip()),
         "Lỗi không xác định",

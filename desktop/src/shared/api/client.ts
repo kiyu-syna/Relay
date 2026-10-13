@@ -11,7 +11,7 @@ export class RequestTimeoutError extends Error {
     public readonly path: string,
     public readonly timeoutMs: number,
   ) {
-    super(`Yêu cầu tới Dyna quá thời gian chờ (${Math.ceil(timeoutMs / 1000)} giây). Hãy thử lại.`);
+    super(`Yêu cầu tới Relay quá thời gian chờ (${Math.ceil(timeoutMs / 1000)} giây). Hãy thử lại.`);
     this.name = "RequestTimeoutError";
   }
 }

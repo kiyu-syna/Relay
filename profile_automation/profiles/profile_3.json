@@ -1,42 +1,10 @@
 {
-  "id": "3",
-  "name": "SW",
-  "enabled": true,
-  "default_caption": "🔥 #gym #calisthenics #discipline #fyp #xuhuong\n",
-  "check_interval_minutes": 4,
-  "douyin": {
-    "gemlogin_profile_id": "3"
-  },
-  "tiktok": {
-    "gemlogin_profile_id": "3",
-    "enabled": true,
-    "use_original_desc": false
-  },
-  "facebook": {
-    "gemlogin_profile_id": "3",
-    "enabled": true,
-    "use_original_desc": false,
-    "profile_url": "https://www.facebook.com/me"
-  },
-  "youtube": {
-    "gemlogin_profile_id": "3",
-    "enabled": true,
-    "use_original_desc": false,
-    "channel_id": "UCLpmIFOwS23hKobLQeFhY_g",
-    "preset": "slower",
-    "crf": 14
-  },
-  "filters": {
-    "min_likes": 1,
-    "max_duration_seconds": 240.0
-  },
-  "save_dir": "C:/Users/Quoc Bqo/Videos/Downloaded Video/Profile 3",
   "browser": {
     "provider": "local_chromium",
     "user_data_dir": "C:\\profiles\\dyna-recovered-20260718-1054\\3",
     "executable_path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "profile_directory": "Default",
-    "headless": false,
+    "headless": true,
     "background": false,
     "launch_timeout_ms": 60000,
     "login_mode": "native",
@@ -49,7 +17,61 @@
       "bypass": ""
     }
   },
+  "caption_options": {
+    "tiktok_use_original_desc": false,
+    "douyin_use_original_desc": false,
+    "telegram_use_custom_caption": false,
+    "telegram_pin_caption_message": false
+  },
+  "check_interval_minutes": 4,
+  "default_caption": "Không cần hơn ai, chỉ cần hơn mình của hôm qua. #gym #calisthenics #discipline #fyp #xuhuong",
+  "default_captions": [
+    "Không cần hơn ai, chỉ cần hơn mình của hôm qua. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Động lực đưa bạn bắt đầu, kỷ luật giữ bạn tiếp tục. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Mỗi rep là một lần tiến gần hơn đến phiên bản mình muốn trở thành. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Không thấy kết quả ngay không có nghĩa là không tiến bộ. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Tập khi có hứng thì dễ, tập khi không có hứng mới gọi là kỷ luật. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Chậm cũng được, miễn là đừng dừng. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Cơ thể không thay đổi trong một ngày, nhưng mỗi ngày đều có thể thay đổi cơ thể. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Không có buổi tập nào vô nghĩa nếu bạn thật sự cố gắng. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Không cần hoàn hảo, chỉ cần đều đặn. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Một ngày lười không phá hủy bạn, nhưng biến nó thành thói quen thì có. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Strength is built when nobody is watching. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Consistency beats motivation every time. #gym #calisthenics #discipline #fyp #xuhuong",
+    "No shortcuts. Just reps, time and discipline. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Train quietly. Let the progress make the noise. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Your body follows what your mind refuses to quit. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Hôm nay đau một chút, ngày mai mạnh hơn một chút. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Những ngày khó nhất thường là những ngày đáng tập nhất. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Không phải lúc nào cũng tiến nhanh, nhưng luôn tiến về phía trước. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Kỷ luật là vẫn xuất hiện dù hôm nay chẳng muốn làm gì cả. #gym #calisthenics #discipline #fyp #xuhuong",
+    "Một rep nữa. Một set nữa. Một ngày nữa. #gym #calisthenics #discipline #fyp #xuhuong"
+  ],
+  "douyin": {
+    "gemlogin_profile_id": "3"
+  },
+  "enabled": true,
+  "facebook": {
+    "enabled": true,
+    "gemlogin_profile_id": "3",
+    "profile_url": "https://www.facebook.com/me",
+    "use_original_desc": false
+  },
+  "filters": {
+    "max_duration_seconds": 240.0,
+    "min_likes": 1
+  },
+  "id": "3",
+  "initial_scan_mode": "skip_existing",
+  "name": "SW",
   "processing_priority": 0,
+  "save_dir": "C:/Users/Quoc Bqo/Videos/Downloaded Video/Profile 3",
+  "tiktok": {
+    "enabled": true,
+    "gemlogin_profile_id": "3",
+    "min_interval_minutes": 10,
+    "use_original_desc": false
+  },
   "tracking_sources": [
     {
       "platform": "douyin",
@@ -156,11 +178,12 @@
       "sec_uid": "MS4wLjABAAAA1ZbCcM2cZafcs5EzbWdMT0_tSapEkJbqP-BVqHJaaueFqxmlcA53Cdsk4HLurrrn"
     }
   ],
-  "caption_options": {
-    "tiktok_use_original_desc": false,
-    "douyin_use_original_desc": false,
-    "telegram_use_custom_caption": false,
-    "telegram_pin_caption_message": false
-  },
-  "initial_scan_mode": "skip_existing"
+  "youtube": {
+    "channel_id": "UCLpmIFOwS23hKobLQeFhY_g",
+    "crf": 14,
+    "enabled": true,
+    "gemlogin_profile_id": "3",
+    "preset": "slower",
+    "use_original_desc": false
+  }
 }

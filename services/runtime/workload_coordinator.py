@@ -17,7 +17,13 @@ RESOURCE_SETTING_KEYS = {
     "ffmpeg": "MAX_CONCURRENT_FFMPEG",
     "upload": "MAX_CONCURRENT_UPLOADS",
 }
-RESOURCE_DEFAULT_LIMITS = {"download": 2, "ffmpeg": 1, "upload": 2}
+RESOURCE_DEFAULT_LIMITS = {"download": 5, "ffmpeg": 1, "upload": 3}
+# The upload setting counts PROFILES publishing at once. A profile publishes to up to
+# this many platforms in parallel, so each profile needs that many upload slots.
+UPLOAD_SLOTS_PER_PROFILE = 3
+# None of the limits are user-configurable: downloads are short and light, FFmpeg
+# already uses every CPU core, and uploads allow 3 profiles at once.
+FIXED_LIMIT_RESOURCES = {"download", "ffmpeg", "upload"}
 RESOURCE_LOG_LABELS = {
     "download": "tải video",
     "ffmpeg": "chuyển đổi video",
@@ -50,12 +56,16 @@ class PriorityResourcePool:
         self._active: list[dict] = []
 
     def _limit(self) -> int:
+        if self.name in FIXED_LIMIT_RESOURCES:
+            multiplier = UPLOAD_SLOTS_PER_PROFILE if self.name == "upload" else 1
+            return self.default_limit * multiplier
         key = RESOURCE_SETTING_KEYS[self.name]
+        multiplier = UPLOAD_SLOTS_PER_PROFILE if self.name == "upload" else 1
         try:
             value = config.load_settings().get(key, self.default_limit)
-            return max(1, min(32, int(value)))
+            return max(1, min(32, int(value))) * multiplier
         except (TypeError, ValueError):
-            return self.default_limit
+            return self.default_limit * multiplier
 
     def acquire(
         self,

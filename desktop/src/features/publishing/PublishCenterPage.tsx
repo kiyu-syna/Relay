@@ -215,9 +215,9 @@ export default function PublishCenterPage() {
               <strong>{l("Chọn trên trang Douyin", "Select on a Douyin profile", "在抖音主页选择")}</strong>
               <span>
                 {l(
-                  "Dyna mở trang và tự bật các nút chọn",
-                  "Dyna opens the profile and enables selection",
-                  "Dyna 打开主页并启用选择",
+                  "Relay mở trang và tự bật các nút chọn",
+                  "Relay opens the profile and enables selection",
+                  "Relay 打开主页并启用选择",
                 )}
               </span>
             </button>
@@ -363,9 +363,9 @@ export default function PublishCenterPage() {
                   <strong>{l("Tự chia lịch hàng loạt", "Bulk auto-scheduling", "批量自动排期")}</strong>
                   <small>
                     {l(
-                      "Dyna xếp video theo đúng thứ tự bên dưới và tự bỏ qua khung giờ đã qua.",
-                      "Dyna schedules videos in the order below and skips past time slots.",
-                      "Dyna 会按下方顺序排期，并自动跳过已过时段。",
+                      "Relay xếp video theo đúng thứ tự bên dưới và tự bỏ qua khung giờ đã qua.",
+                      "Relay schedules videos in the order below and skips past time slots.",
+                      "Relay 会按下方顺序排期，并自动跳过已过时段。",
                     )}
                   </small>
                 </span>
@@ -440,9 +440,9 @@ export default function PublishCenterPage() {
                   </label>
                   <small>
                     {l(
-                      "Dyna chọn giờ ngẫu nhiên riêng cho từng ngày.",
-                      "Dyna chooses different random times for each day.",
-                      "Dyna 会为每天选择不同的随机时间。",
+                      "Relay chọn giờ ngẫu nhiên riêng cho từng ngày.",
+                      "Relay chooses different random times for each day.",
+                      "Relay 会为每天选择不同的随机时间。",
                     )}
                   </small>
                 </div>
@@ -542,9 +542,9 @@ export default function PublishCenterPage() {
                       />
                       <small>
                         {l(
-                          "Để trống nếu muốn đăng ngay. Dyna cần đang mở; lịch bị lỡ khi tắt máy sẽ chạy lúc mở lại.",
-                          "Leave blank to publish immediately. Dyna must be running; missed schedules run when it reopens.",
-                          "留空则立即发布。Dyna 必须保持运行；关机期间错过的排期会在重新打开后执行。",
+                          "Để trống nếu muốn đăng ngay. Relay cần đang mở; lịch bị lỡ khi tắt máy sẽ chạy lúc mở lại.",
+                          "Leave blank to publish immediately. Relay must be running; missed schedules run when it reopens.",
+                          "留空则立即发布。Relay 必须保持运行；关机期间错过的排期会在重新打开后执行。",
                         )}
                       </small>
                       {item.scheduled_at && (
@@ -673,9 +673,9 @@ export default function PublishCenterPage() {
               <span className="publish-feedback">
                 <RefreshCw size={15} className="spin" />
                 {l(
-                  "Dyna đang tự kiểm tra phiên đăng nhập...",
-                  "Dyna is checking sign-in sessions...",
-                  "Dyna 正在检查登录会话...",
+                  "Relay đang tự kiểm tra phiên đăng nhập...",
+                  "Relay is checking sign-in sessions...",
+                  "Relay 正在检查登录会话...",
                 )}
               </span>
             ) : !selectedTargetsReady ? (
@@ -911,9 +911,9 @@ export default function PublishCenterPage() {
                 <strong>{l("Chọn video từ Douyin", "Select videos from Douyin", "从抖音选择视频")}</strong>
                 <small>
                   {l(
-                    "Dyna sẽ mở trang cá nhân và extension tự bật chế độ chọn tối đa 50 video.",
-                    "Dyna opens the profile and the extension enables selection for up to 50 videos.",
-                    "Dyna 将打开个人主页，扩展会自动启用最多 50 个视频的选择模式。",
+                    "Relay sẽ mở trang cá nhân và extension tự bật chế độ chọn tối đa 50 video.",
+                    "Relay opens the profile and the extension enables selection for up to 50 videos.",
+                    "Relay 将打开个人主页，扩展会自动启用最多 50 个视频的选择模式。",
                   )}
                 </small>
               </span>

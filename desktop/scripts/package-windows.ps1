@@ -17,10 +17,6 @@ $packageOutput = if ($env:DYNA_PACKAGE_OUTPUT) {
 if (-not (Test-Path -LiteralPath $python)) {
   throw "Không tìm thấy Python virtual environment: $python"
 }
-& $python -c "import edge_tts, faster_whisper, vieneu"
-if ($LASTEXITCODE -ne 0) {
-  throw "Chưa cài Video AI runtime. Hãy chạy: .\.venv\Scripts\python.exe -m pip install -r requirements-video-ai.txt"
-}
 if (-not (Test-Path -LiteralPath (Join-Path $playwrightDriverSource "node.exe"))) {
   throw "Không tìm thấy Playwright driver: $playwrightDriverSource"
 }
@@ -32,10 +28,6 @@ try {
   & $python -m PyInstaller --noconfirm --clean --onedir --name DynaBackend `
     --paths $projectDir --distpath $backendDist --workpath $backendWork `
     --specpath $backendSpec --collect-all playwright --collect-all rich `
-    --collect-all faster_whisper --collect-all ctranslate2 --collect-all av `
-    --collect-all tokenizers --collect-all huggingface_hub --collect-all onnxruntime `
-    --collect-all edge_tts --collect-all vieneu --collect-all vieneu_utils `
-    --collect-all sea_g2p --collect-all soundfile --collect-all soxr `
     --exclude-module cv2 --exclude-module tkinter `
     --exclude-module _tkinter --exclude-module customtkinter `
     "desktop_backend\api.py"

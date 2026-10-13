@@ -112,9 +112,9 @@ async def complete_remote_action(payload: RemoteActionCompletion):
     failed = [result for result in payload.results if not result.ok]
     if failed:
         details = "\n".join(f"• {result.type}: {result.error or 'Không thực hiện được'}" for result in failed)
-        text = "Dyna không thể hoàn tất một số thao tác:\n" + details
+        text = "Relay không thể hoàn tất một số thao tác:\n" + details
     else:
-        text = "Dyna đã thực hiện xong thao tác đã xác nhận."
+        text = "Relay đã thực hiện xong thao tác đã xác nhận."
         if succeeded:
             text += "\n" + "\n".join(f"• {item}" for item in succeeded)
     try:

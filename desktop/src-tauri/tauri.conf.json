@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Dyna",
+  "productName": "Relay",
   "version": "0.1.0",
   "identifier": "com.dynatool.desktop",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Dyna",
+        "title": "Relay",
         "width": 1480,
         "height": 900,
         "minWidth": 1120,

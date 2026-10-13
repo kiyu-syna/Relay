@@ -1,6 +1,6 @@
 import { ChevronLeft, LayoutDashboard, Send, Settings } from "lucide-react";
 import { useMemo } from "react";
-import appMark from "../assets/dyna-mark.png";
+import appMark from "../assets/relay-mark.png";
 import facebookIcon from "../assets/facebook-icon.png";
 import wechatIcon from "../assets/wechat-icon.png";
 import { useI18n } from "../shared/i18n";
@@ -32,7 +32,7 @@ export default function Sidebar({
           <img src={appMark} alt="" />
         </span>
         <div>
-          <strong>Dyna</strong>
+          <strong>Relay</strong>
         </div>
       </div>
       <nav>

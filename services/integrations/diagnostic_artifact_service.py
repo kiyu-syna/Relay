@@ -4,6 +4,7 @@ import json
 import base64
 import os
 import re
+import shutil
 import threading
 import uuid
 from datetime import datetime
@@ -179,6 +180,22 @@ def list_browser_diagnostics(*, limit: int = 30) -> list[dict[str, Any]]:
             }
         )
     return records
+
+
+def clear_browser_diagnostics() -> int:
+    """Delete every persisted browser diagnostic event and return how many were removed."""
+    root = logs_dir() / "diagnostics"
+    if not root.is_dir():
+        return 0
+    removed = 0
+    with _WRITE_LOCK:
+        for metadata_path in list(root.rglob("diagnostic.json")):
+            try:
+                shutil.rmtree(metadata_path.parent)
+                removed += 1
+            except OSError as exc:
+                logger.warning("Không thể xóa dữ liệu chẩn đoán %s: %s", metadata_path.parent, exc)
+    return removed
 
 
 def browser_diagnostic_screenshot(event_id: str) -> dict[str, str] | None:
