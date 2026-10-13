@@ -35,6 +35,15 @@ export function installTauriBridge(): void {
       if (!selected) return [];
       return Array.isArray(selected) ? selected : [selected];
     },
+    async selectFolder(defaultPath) {
+      const selected = await open({
+        title: "Chọn thư mục lưu video",
+        multiple: false,
+        directory: true,
+        defaultPath: defaultPath || undefined,
+      });
+      return typeof selected === "string" ? selected : null;
+    },
     async revealFile(filePath) {
       await revealItemInDir(filePath);
       return { ok: true };

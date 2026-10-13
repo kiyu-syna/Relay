@@ -1,3 +1,4 @@
+import os
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -129,6 +130,27 @@ class CaptionSelectionTests(unittest.TestCase):
         self.assertEqual(
             captions.get_profile_captions({}),
             [],
+        )
+
+
+class DownloadPathTests(unittest.TestCase):
+    def test_default_folder_is_under_the_users_videos(self):
+        path = captions.get_tracking_download_path("3", "777")
+
+        self.assertIn("Tracking Douyin", path)
+        self.assertTrue(path.endswith("[Profile 3]_777.mp4"))
+
+    def test_chosen_folder_is_used_for_douyin_and_tiktok(self):
+        douyin = captions.get_tracking_download_path("3", "777", "D:/Relay/SW")
+        tiktok = captions.get_tiktok_tracking_download_path("3", "888", "D:/Relay/SW")
+
+        self.assertEqual(douyin, os.path.normpath("D:/Relay/SW/[Profile 3]_777.mp4"))
+        self.assertEqual(tiktok, os.path.normpath("D:/Relay/SW/[Profile 3]_888.mp4"))
+
+    def test_blank_folder_falls_back_to_the_default(self):
+        self.assertEqual(
+            captions.get_tracking_download_path("3", "777", "   "),
+            captions.get_tracking_download_path("3", "777"),
         )
 
 

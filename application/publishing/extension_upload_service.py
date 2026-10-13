@@ -237,7 +237,9 @@ class ExtensionUploadService:
                 return {"accepted": False, "duplicate": True, "job": self.jobs.get_job(profile_id, video_id)}
             self.jobs.set_status(profile_id, video_id, "importing")
             try:
-                self._copy_into_managed_storage(profile_id, video_id, source_path)
+                self._copy_into_managed_storage(
+                    profile_id, video_id, source_path, profile.get("save_dir")
+                )
             except Exception as exc:
                 self.jobs.set_status(
                     profile_id,
@@ -260,8 +262,9 @@ class ExtensionUploadService:
         profile_id: str,
         video_id: str,
         source_path: Path,
+        save_dir: str | None = None,
     ) -> Path:
-        managed_path = Path(get_tracking_download_path(profile_id, video_id))
+        managed_path = Path(get_tracking_download_path(profile_id, video_id, save_dir))
         if source_path.suffix.lower() != managed_path.suffix.lower():
             managed_path = managed_path.with_suffix(source_path.suffix.lower())
         temporary_path = managed_path.with_suffix(managed_path.suffix + ".part")

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   CircleUserRound,
+  FolderOpen,
   ListFilter,
   Plus,
   RadioTower,
@@ -103,6 +104,14 @@ export default function ProfilesPage() {
     });
     setBulkText("");
   };
+
+  const canPickFolder = typeof window !== "undefined" && Boolean(window.dyna?.selectFolder);
+
+  async function chooseSaveFolder() {
+    if (!window.dyna?.selectFolder) return;
+    const selected = await window.dyna.selectFolder(profile?.save_dir || undefined);
+    if (selected) update({ save_dir: selected });
+  }
 
   if (summaries.loading && !summaries.data) return <SkeletonRows count={8} />;
   if (summaries.error && !summaries.data) return <EmptyState error message={summaries.error} />;
@@ -295,10 +304,35 @@ export default function ProfilesPage() {
                 </label>
                 <label className="full">
                   <span>{l("Thư mục lưu video", "Video folder", "视频保存文件夹")}</span>
-                  <input
-                    value={profile.save_dir || ""}
-                    onChange={(event) => update({ save_dir: event.target.value })}
-                  />
+                  <div className="folder-field">
+                    <input
+                      value={profile.save_dir || ""}
+                      placeholder={l(
+                        "Mặc định: Videos\\Tracking Douyin\\Profile " + profile.id,
+                        "Default: Videos\\Tracking Douyin\\Profile " + profile.id,
+                        "默认：Videos\\Tracking Douyin\\Profile " + profile.id,
+                      )}
+                      onChange={(event) => update({ save_dir: event.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={!canPickFolder}
+                      onClick={() => void chooseSaveFolder()}
+                      title={
+                        canPickFolder
+                          ? undefined
+                          : l(
+                              "Chỉ dùng được trong ứng dụng Relay Desktop",
+                              "Only available in Relay Desktop",
+                              "仅可在 Relay Desktop 中使用",
+                            )
+                      }
+                    >
+                      <FolderOpen size={15} />
+                      {l("Chọn thư mục", "Choose folder", "选择文件夹")}
+                    </button>
+                  </div>
                 </label>
                 <div className="full caption-source-options">
                   <span className="caption-source-title">{l("Nguồn mô tả khi đăng", "Caption source", "发布文案来源")}</span>

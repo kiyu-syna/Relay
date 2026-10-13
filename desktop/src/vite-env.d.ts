@@ -16,6 +16,7 @@ interface Window {
     request<T>(request: DynaRequest): Promise<T>;
     backendInfo(): Promise<Record<string, unknown>>;
     selectMedia(): Promise<string[]>;
+    selectFolder?(defaultPath?: string): Promise<string | null>;
     revealFile(filePath: string): Promise<{ ok: boolean }>;
     openExternal(url: string): Promise<{ ok: boolean }>;
     openLogWindow(): Promise<{ ok: boolean }>;

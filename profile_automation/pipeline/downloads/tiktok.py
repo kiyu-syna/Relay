@@ -25,7 +25,9 @@ def _download_tiktok_video_direct_once(
     profile_config: Optional[dict] = None,
 ) -> Optional[str]:
     """Download TikTok directly from signed URLs captured in item_list."""
-    save_path = get_tiktok_tracking_download_path(profile_id, video.aweme_id)
+    save_path = get_tiktok_tracking_download_path(
+        profile_id, video.aweme_id, (profile_config or {}).get("save_dir")
+    )
     page = None
     response_trace: dict = {}
     try:

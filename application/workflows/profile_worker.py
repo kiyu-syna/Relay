@@ -291,9 +291,13 @@ class ProfileWorker:
         job = self.job_store.get_job(self.profile_id, video.aweme_id) or {}
         saved_path = str(job.get("download_path") or "")
         deterministic_path = (
-            get_tiktok_tracking_download_path(self.profile_id, video.aweme_id)
+            get_tiktok_tracking_download_path(
+                self.profile_id, video.aweme_id, self.profile.get("save_dir")
+            )
             if source_platform == "tiktok"
-            else get_tracking_download_path(self.profile_id, video.aweme_id)
+            else get_tracking_download_path(
+                self.profile_id, video.aweme_id, self.profile.get("save_dir")
+            )
         )
         for candidate in (saved_path, deterministic_path):
             if candidate and os.path.isfile(candidate):

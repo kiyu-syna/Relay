@@ -544,7 +544,9 @@ def _download_douyin_video_direct_once(
     profile_config: Optional[dict] = None,
 ) -> Optional[str]:
     """Download from feed/Playwright data, with the extension as an optional fallback."""
-    save_path = get_tracking_download_path(profile_id, video.aweme_id)
+    save_path = get_tracking_download_path(
+        profile_id, video.aweme_id, (profile_config or {}).get("save_dir")
+    )
     page = None
     response_trace: dict = {}
     try:

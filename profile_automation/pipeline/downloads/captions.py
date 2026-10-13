@@ -98,26 +98,24 @@ def reset_caption_rotation(profile_id: str | None = None) -> None:
             _save_rotation_state(state)
 
 
-def get_tracking_download_path(profile_id: str, video_id: str) -> str:
-    save_dir = os.path.join(
-        os.path.expanduser("~"),
-        "Videos",
-        "Tracking Douyin",
-        f"Profile {profile_id}",
+def _download_path(default_folder: str, profile_id: str, video_id: str, save_dir: str | None) -> str:
+    """The folder chosen for the profile wins; otherwise Videos/<default_folder>/Profile <id>."""
+    chosen = str(save_dir or "").strip()
+    folder = (
+        os.path.expanduser(chosen)
+        if chosen
+        else os.path.join(os.path.expanduser("~"), "Videos", default_folder, f"Profile {profile_id}")
     )
     filename = f"[Profile {profile_id}]_{video_id}.mp4"
-    return os.path.normpath(os.path.join(save_dir, filename))
+    return os.path.normpath(os.path.join(folder, filename))
 
 
-def get_tiktok_tracking_download_path(profile_id: str, video_id: str) -> str:
-    save_dir = os.path.join(
-        os.path.expanduser("~"),
-        "Videos",
-        "Tracking TikTok",
-        f"Profile {profile_id}",
-    )
-    filename = f"[Profile {profile_id}]_{video_id}.mp4"
-    return os.path.normpath(os.path.join(save_dir, filename))
+def get_tracking_download_path(profile_id: str, video_id: str, save_dir: str | None = None) -> str:
+    return _download_path("Tracking Douyin", profile_id, video_id, save_dir)
+
+
+def get_tiktok_tracking_download_path(profile_id: str, video_id: str, save_dir: str | None = None) -> str:
+    return _download_path("Tracking TikTok", profile_id, video_id, save_dir)
 
 
 def use_auto_translate(profile: dict) -> bool:
