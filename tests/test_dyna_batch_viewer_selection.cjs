@@ -10,7 +10,7 @@ const dom = new JSDOM(
       <img src="https://p3-pc-sign.douyinpic.com/cover.jpeg" alt="">
       <span>Original caption</span>
     </a>
-    <script id="aix-douyin-download-results" type="application/json">[
+    <script id="relay-douyin-download-results" type="application/json">[
       {
         "aweme_id": "${videoId}",
         "description": "Captured original caption",

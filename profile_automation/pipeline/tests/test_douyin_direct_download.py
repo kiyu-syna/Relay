@@ -63,7 +63,7 @@ class FakeBridgePage:
         return FakeHandle(True)
 
     def evaluate(self, expression):
-        if "Boolean(" in expression and "__AixDouyinAutomation" in expression:
+        if "Boolean(" in expression and "__RelayDouyinAutomation" in expression:
             return True
         return None
 

@@ -94,7 +94,7 @@ dom.window.eval(fs.readFileSync(sourcePath, "utf8"));
 setTimeout(() => {
   const directButton = dom.window.document.querySelector(".dyna-batch-direct-start");
   assert.ok(directButton, "the profile tab bar receives the direct selection button");
-  assert.equal(directButton.textContent, "Chọn nhiều video & đăng Dyna tùy chỉnh");
+  assert.equal(directButton.textContent, "Chọn nhiều video & đăng Relay tùy chỉnh");
   directButton.click();
 
   setTimeout(() => {

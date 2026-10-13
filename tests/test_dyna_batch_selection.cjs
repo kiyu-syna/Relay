@@ -11,7 +11,7 @@ const dom = new JSDOM(
         <span>Original caption</span>
       </a>
     </main>
-    <script id="aix-douyin-download-results" type="application/json">[
+    <script id="relay-douyin-download-results" type="application/json">[
       {
         "aweme_id": "7662743312826191150",
         "description": "Captured original caption",

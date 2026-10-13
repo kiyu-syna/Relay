@@ -205,8 +205,8 @@ def _try_douyin_extension_result(
     try:
         health = page.evaluate(
             """() => Boolean(
-                window.__AixDouyinAutomation &&
-                typeof window.__AixDouyinAutomation.getByAwemeId === 'function'
+                window.__RelayDouyinAutomation &&
+                typeof window.__RelayDouyinAutomation.getByAwemeId === 'function'
             )"""
         )
     except Exception:
@@ -215,7 +215,7 @@ def _try_douyin_extension_result(
         return None
 
     try:
-        page.evaluate("() => window.__AixDouyinAutomation.rescan()")
+        page.evaluate("() => window.__RelayDouyinAutomation.rescan()")
     except Exception:
         pass
 
@@ -225,7 +225,7 @@ def _try_douyin_extension_result(
         try:
             handle = page.wait_for_function(
                 """(expectedId) => {
-                    const item = window.__AixDouyinAutomation?.getByAwemeId(expectedId);
+                    const item = window.__RelayDouyinAutomation?.getByAwemeId(expectedId);
                     return item?.status === 'success' && item?.download_url ? item : false;
                 }""",
                 arg=str(aweme_id),
@@ -299,7 +299,7 @@ def check_douyin_direct_download(
                 page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=60000)
             health = page.evaluate(
                 """() => {
-                    const bridge = window.__AixDouyinAutomation;
+                    const bridge = window.__RelayDouyinAutomation;
                     if (!bridge || typeof bridge.health !== 'function') return null;
                     try { return bridge.health(); }
                     catch (_) { return null; }
@@ -354,7 +354,7 @@ def check_douyin_direct_download(
             managed_page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=60000)
             health = managed_page.evaluate(
                 """() => {
-                    const bridge = window.__AixDouyinAutomation;
+                    const bridge = window.__RelayDouyinAutomation;
                     if (!bridge || typeof bridge.health !== 'function') return null;
                     try { return bridge.health(); }
                     catch (_) { return null; }

@@ -118,7 +118,7 @@ new Promise((resolve, reject) => {
           JSON.parse(JSON.stringify(downloadOptions)),
           {
             url: "https://v.douyin.com/video.mp4",
-            filename: "Dyna/Chi tai video/My Douyin video.mp4",
+            filename: "Relay/Chi tai video/My Douyin video.mp4",
             conflictAction: "uniquify",
             saveAs: false,
           },
