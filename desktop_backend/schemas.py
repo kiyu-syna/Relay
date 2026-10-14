@@ -173,6 +173,7 @@ class DouyinSelectionPublishItemPayload(BaseModel):
 
 class DouyinSelectionPublishPayload(BaseModel):
     batch_name: str = Field(default="", max_length=160)
+    hold_unscheduled: bool = False
     items: list[DouyinSelectionPublishItemPayload] = Field(min_length=1, max_length=50)
     targets: list[ManualPublishTargetPayload] = Field(min_length=1, max_length=50)
 

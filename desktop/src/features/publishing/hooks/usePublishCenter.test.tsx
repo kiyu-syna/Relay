@@ -103,6 +103,7 @@ describe("usePublishCenter publishing flow", () => {
       method: "POST",
       body: {
         batch_name: "July gaming batch",
+        hold_unscheduled: false,
         items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "" }],
         targets: [{ profile_id: "1", platforms: ["tiktok"] }],
       },
@@ -112,6 +113,32 @@ describe("usePublishCenter publishing flow", () => {
     expect(renewBatchName).toHaveBeenCalledOnce();
     expect(refreshJobs).toHaveBeenCalledOnce();
     expect(result.current.message).toBe("Created 1 jobs from 1 videos.");
+  });
+
+  it("can put the videos in the unscheduled list without any time", async () => {
+    draftMock.mockReturnValue({
+      ...draftMock(),
+      items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "2026-07-25T09:00" }],
+      invalidScheduleCount: 1,
+      validItems: false,
+    });
+    requestMock.mockResolvedValueOnce({ ok: true, file_count: 1, job_count: 1, scheduled_count: 0 });
+    const { result } = renderHook(() => usePublishCenter());
+    act(() => result.current.setParkUnscheduled(true));
+
+    expect(result.current.canSubmit).toBe(true);
+    await act(async () => result.current.publish());
+
+    expect(requestMock).toHaveBeenCalledWith(
+      "/api/publisher/jobs",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          hold_unscheduled: true,
+          items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "" }],
+        }),
+      }),
+    );
+    expect(result.current.message).toContain("unscheduled list");
   });
 
   it("generates a separate AI caption for every video from its original description", async () => {

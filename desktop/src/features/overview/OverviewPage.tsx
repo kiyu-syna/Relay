@@ -1,11 +1,14 @@
 import { Activity, AlertCircle, CheckCircle2, Clock3, Cpu, Gauge, MemoryStick, PlayCircle, Video } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { formatDateTime } from "../../shared/api/client";
 import { EmptyState, Section, SkeletonRows } from "../../shared/components/Common";
 import VideoQueueSection, { type QueueFilter } from "../../shared/components/VideoQueueSection";
+import { useNow } from "../../shared/components/JobCells";
 import { usePolling } from "../../shared/hooks/usePolling";
 import { useI18n } from "../../shared/i18n";
 import type { Overview, RuntimeSnapshot } from "../../shared/types";
+import type { CalendarOverview } from "../../shared/types/calendar";
+import { dayKey } from "../calendar/calendarModel";
 import "./overview.css";
 
 const metrics = [
@@ -78,7 +81,63 @@ function activityText(data: Overview, l: (vi: string, en: string, zh: string) =>
   );
 }
 
-export default function OverviewPage({ onOpenTracking }: { onOpenTracking: () => void }) {
+function UpcomingPosts({ onOpenCalendar }: { onOpenCalendar(): void }) {
+  const { l } = useI18n();
+  const now = useNow(60_000);
+  const range = useMemo(() => {
+    const start = new Date(now);
+    return { start: start.toISOString(), end: new Date(start.getTime() + 8 * 86_400_000).toISOString() };
+  }, [now]);
+  const calendar = usePolling<CalendarOverview>(
+    `/api/calendar?start=${encodeURIComponent(range.start)}&end=${encodeURIComponent(range.end)}`,
+    30_000,
+  );
+  const items = (calendar.data?.items || []).filter((item) => item.status === "scheduled");
+  const waiting = calendar.data?.unscheduled.length || 0;
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(now + index * 86_400_000);
+    const key = dayKey(day);
+    return { key, day, count: items.filter((item) => dayKey(new Date(item.scheduled_at)) === key).length };
+  });
+  if (calendar.error && !calendar.data) return null;
+  return (
+    <Section
+      title={l("Lịch đăng 7 ngày tới", "Next 7 days", "未来 7 天发布")}
+      action={
+        <button className="small-button" onClick={onOpenCalendar}>
+          {l("Mở lịch", "Open calendar", "打开日历")}
+        </button>
+      }
+    >
+      <div className="overview-upcoming">
+        {days.map(({ key, day, count }) => (
+          <button key={key} className={`overview-upcoming-day ${count ? "has" : ""}`} onClick={onOpenCalendar}>
+            <small>{day.toLocaleDateString(document.documentElement.lang || "vi", { weekday: "short" })}</small>
+            <strong>{day.getDate()}</strong>
+            <span>{count ? l(`${count} video`, `${count} videos`, `${count} 个`) : "—"}</span>
+          </button>
+        ))}
+      </div>
+      {waiting > 0 && (
+        <p className="overview-upcoming-note">
+          {l(
+            `${waiting} video đang chờ xếp lịch.`,
+            `${waiting} videos are waiting to be scheduled.`,
+            `${waiting} 个视频等待排期。`,
+          )}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+export default function OverviewPage({
+  onOpenTracking,
+  onOpenCalendar,
+}: {
+  onOpenTracking: () => void;
+  onOpenCalendar?: () => void;
+}) {
   const { l } = useI18n();
   const overview = usePolling<Overview>("/api/overview", 5000);
   const runtime = usePolling<RuntimeSnapshot>("/api/runtime", 2000);
@@ -350,6 +409,8 @@ export default function OverviewPage({ onOpenTracking }: { onOpenTracking: () =>
           </div>
         </Section>
       </div>
+
+      {onOpenCalendar && <UpcomingPosts onOpenCalendar={onOpenCalendar} />}
 
       <div ref={queueRef} className="overview-queue-anchor">
         <VideoQueueSection

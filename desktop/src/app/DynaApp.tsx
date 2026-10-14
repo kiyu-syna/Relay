@@ -43,12 +43,5 @@ export default function DynaApp({ language, onLanguage }: { language: Language; 
       .catch(() => undefined);
   }, []);
 
-  return (
-    <AppShell
-      theme={theme}
-      language={language}
-      onTheme={setTheme}
-      onLanguage={onLanguage}
-    />
-  );
+  return <AppShell theme={theme} language={language} onTheme={setTheme} onLanguage={onLanguage} />;
 }

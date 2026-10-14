@@ -14,6 +14,8 @@ function errorText(error: unknown): string {
 export function usePublishCenter() {
   const { l } = useI18n();
   const [submitting, setSubmitting] = useState(false);
+  // Put the videos in the calendar's unscheduled list instead of publishing or scheduling them.
+  const [parkUnscheduled, setParkUnscheduled] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [aiGenerating, setAiGenerating] = useState(false);
@@ -29,8 +31,9 @@ export function usePublishCenter() {
   });
   const targetSelection = usePublishTargets({ setError });
   const queue = usePublishQueue({ l, setMessage, setError });
+  const itemsReady = parkUnscheduled ? draft.items.length > 0 && draft.missingCaptionCount === 0 : draft.validItems;
   const canSubmit =
-    draft.validItems &&
+    itemsReady &&
     targetSelection.selectedTargets.length > 0 &&
     targetSelection.selectedTargetsReady &&
     Boolean(draft.batchName.trim()) &&
@@ -144,10 +147,11 @@ export function usePublishCenter() {
           method: "POST",
           body: {
             batch_name: draft.batchName.trim(),
+            hold_unscheduled: parkUnscheduled,
             items: douyinItems.map((item) => ({
               video_id: item.video_id,
               caption: item.caption.trim(),
-              scheduled_at: item.scheduled_at ? new Date(item.scheduled_at).toISOString() : "",
+              scheduled_at: !parkUnscheduled && item.scheduled_at ? new Date(item.scheduled_at).toISOString() : "",
             })),
             targets: targetSelection.selectedTargets,
           },
@@ -168,10 +172,11 @@ export function usePublishCenter() {
         method: "POST",
         body: {
           batch_name: draft.batchName.trim(),
+          hold_unscheduled: parkUnscheduled,
           items: draft.items.map((item) => ({
             file_path: item.file_path,
             caption: item.caption.trim(),
-            scheduled_at: item.scheduled_at ? new Date(item.scheduled_at).toISOString() : "",
+            scheduled_at: !parkUnscheduled && item.scheduled_at ? new Date(item.scheduled_at).toISOString() : "",
           })),
           targets: targetSelection.selectedTargets,
         },
@@ -179,6 +184,17 @@ export function usePublishCenter() {
       });
       draft.setItems([]);
       draft.renewBatchName();
+      if (parkUnscheduled) {
+        setMessage(
+          l(
+            `Đã đưa ${result.file_count} video vào kho chờ xếp lịch. Mở trang Lịch đăng để xếp giờ.`,
+            `${result.file_count} videos are in the unscheduled list. Open the Publish calendar to schedule them.`,
+            `已将 ${result.file_count} 个视频放入待排期列表。请打开发布日历进行排期。`,
+          ),
+        );
+        await queue.jobs.refresh();
+        return;
+      }
       const scheduleText = result.scheduled_count
         ? l(
             ` ${result.scheduled_count} video đã được đặt lịch.`,
@@ -208,6 +224,8 @@ export function usePublishCenter() {
     ...queue,
     ...douyinSelection,
     submitting,
+    parkUnscheduled,
+    setParkUnscheduled,
     aiGenerating,
     aiCaptionProgress,
     message,

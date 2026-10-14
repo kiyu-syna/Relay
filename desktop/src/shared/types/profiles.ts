@@ -150,6 +150,8 @@ export type ProfileConfig = {
     [key: string]: unknown;
   }>;
   filters?: { max_duration_seconds?: number };
+  /** Default times of day (HH:MM) the Publish calendar uses for this profile. */
+  publish_hours?: string[];
   caption_options?: {
     tiktok_use_original_desc?: boolean;
     douyin_use_original_desc?: boolean;

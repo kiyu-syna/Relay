@@ -302,6 +302,7 @@ class DouyinSelectionService:
         session_id: str,
         *,
         batch_name: str = "",
+        hold_unscheduled: bool = False,
         items: list[dict[str, Any]],
         targets: tuple[ManualPublishTarget, ...],
     ) -> dict[str, Any]:
@@ -353,6 +354,7 @@ class DouyinSelectionService:
             session["updated_at"] = _iso(self._now())
             session["last_error"] = ""
             session["batch_name"] = str(batch_name or "").strip()[:160]
+            session["hold_unscheduled"] = bool(hold_unscheduled)
             session["publish_targets"] = [
                 {
                     "profile_id": target.profile_id,
@@ -497,6 +499,7 @@ class DouyinSelectionService:
                     batch_name=str(snapshot.get("batch_name") or ""),
                     items=tuple(publish_items),
                     targets=targets,
+                    hold_unscheduled=bool(snapshot.get("hold_unscheduled")),
                 )
             )
             with self._lock:

@@ -116,6 +116,8 @@ export default function PublishCenterPage() {
     missingCaptionCount,
     invalidScheduleCount,
     canSubmit,
+    parkUnscheduled,
+    setParkUnscheduled,
     chooseFiles,
     updateItem,
     applySharedCaption,
@@ -719,7 +721,7 @@ export default function PublishCenterPage() {
                   `还有 ${missingCaptionCount} 个视频没有文案。`,
                 )}
               </span>
-            ) : invalidScheduleCount ? (
+            ) : invalidScheduleCount && !parkUnscheduled ? (
               <span className="publish-feedback error">
                 <AlertCircle size={15} />
                 {l(
@@ -779,6 +781,23 @@ export default function PublishCenterPage() {
               </span>
             )}
           </div>
+          <label className="publish-park-toggle">
+            <input
+              type="checkbox"
+              checked={parkUnscheduled}
+              onChange={(event) => setParkUnscheduled(event.target.checked)}
+            />
+            <span>
+              {l("Đưa vào kho chờ xếp lịch", "Put in the unscheduled list", "放入待排期列表")}
+              <small>
+                {l(
+                  "Không đăng và không hẹn giờ; xếp giờ sau ở trang Lịch đăng",
+                  "Nothing is published or scheduled; schedule later in the Publish calendar",
+                  "不发布也不定时；稍后在发布日历中排期",
+                )}
+              </small>
+            </span>
+          </label>
           <button className="primary-button publish-submit" disabled={!canSubmit} onClick={() => void publish()}>
             <Send size={15} />
             {submitting

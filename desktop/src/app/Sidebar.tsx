@@ -15,13 +15,7 @@ interface SidebarProps {
   onOpenWeChat(): void;
 }
 
-export default function Sidebar({
-  page,
-  collapsed,
-  onPage,
-  onCollapse,
-  onOpenWeChat,
-}: SidebarProps) {
+export default function Sidebar({ page, collapsed, onPage, onCollapse, onOpenWeChat }: SidebarProps) {
   const { l } = useI18n();
   const navigationGroups = useMemo(() => createNavigationGroups(l), [l]);
 

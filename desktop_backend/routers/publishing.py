@@ -70,6 +70,7 @@ def register_routes(app, context, protected) -> None:
             session = context.douyin_selections.submit(
                 session_id,
                 batch_name=payload.batch_name,
+                hold_unscheduled=payload.hold_unscheduled,
                 items=[item.model_dump() for item in payload.items],
                 targets=tuple(
                     ManualPublishTarget(

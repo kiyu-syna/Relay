@@ -12,7 +12,7 @@ export type QueueGroup = "running" | "waiting" | "scheduled" | "finished";
 
 export function queueGroup(job: Pick<Job, "status">): QueueGroup {
   if (RUNNING_STATUSES.has(job.status)) return "running";
-  if (job.status === "scheduled") return "scheduled";
+  if (job.status === "scheduled" || job.status === "unscheduled") return "scheduled";
   if (job.status.startsWith("failed") || TERMINAL_STATUSES.has(job.status)) return "finished";
   return "waiting";
 }
@@ -25,8 +25,10 @@ export function orderQueueRows<T extends Pick<Job, "status" | "updated_at" | "sc
     const groupB = queueGroup(b);
     if (groupA !== groupB) return rank[groupA] - rank[groupB];
     const byScheduled = groupA === "scheduled";
-    const timeA = String((byScheduled ? a.scheduled_at : a.updated_at) || "");
-    const timeB = String((byScheduled ? b.scheduled_at : b.updated_at) || "");
+    // Videos without a time go after the ones with a time.
+    const noTime = "￿";
+    const timeA = String((byScheduled ? a.scheduled_at || noTime : a.updated_at) || "");
+    const timeB = String((byScheduled ? b.scheduled_at || noTime : b.updated_at) || "");
     if (timeA === timeB) return 0;
     const older = timeA < timeB ? -1 : 1;
     return groupA === "waiting" || groupA === "scheduled" ? older : -older;
@@ -132,7 +134,7 @@ export function toLocalInputValue(date: Date) {
 }
 
 export function isScheduleEditable(job: Pick<Job, "status" | "active">) {
-  return !job.active && (job.status === "scheduled" || job.status.startsWith("failed"));
+  return !job.active && (job.status === "scheduled" || job.status === "unscheduled" || job.status.startsWith("failed"));
 }
 
 export function ScheduleEditDialog({ job, onClose, onSaved }: { job: Job; onClose(): void; onSaved(): Promise<void> }) {
@@ -257,6 +259,7 @@ export function videoUrl(job: Job): string {
 export function jobTone(status: string, partial = false) {
   if (status === "completed") return "success" as const;
   if (status === "scheduled") return "info" as const;
+  if (status === "unscheduled") return "neutral" as const;
   if (partial) return "warning" as const;
   if (status.startsWith("failed")) return "danger" as const;
   if (["uploading", "downloading"].includes(status)) return "info" as const;
@@ -290,6 +293,7 @@ export function jobLabel(
           : l("Chờ tới lượt", "Waiting for its turn", "排队等待"),
         waiting_caption: l("Chờ mô tả", "Waiting for caption", "等待文案"),
         scheduled: l("Hẹn giờ", "Scheduled", "已定时"),
+        unscheduled: l("Chưa xếp lịch", "Unscheduled", "未排期"),
         caption_ready: l("Đã có mô tả", "Caption ready", "文案已就绪"),
         downloading: l("Đang tải", "Downloading", "正在下载"),
         downloaded: l("Đã tải", "Downloaded", "已下载"),

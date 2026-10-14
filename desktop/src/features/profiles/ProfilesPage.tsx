@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../shared/i18n";
 import {
   AlertTriangle,
   Check,
@@ -18,6 +19,44 @@ import { tiktokInputValue } from "./utils";
 import "./profiles.css";
 
 type CaptionMode = "default" | "original" | "translate" | "telegram";
+
+/** Times like "12:00, 19:30"; the list is saved when the field loses focus. */
+function PublishHoursField({ hours, onChange }: { hours: string[]; onChange(hours: string[]): void }) {
+  const { l } = useI18n();
+  const [text, setText] = useState(hours.join(", "));
+  const [synced, setSynced] = useState(hours.join(","));
+  if (hours.join(",") !== synced) {
+    // A different profile (or a save) changed the saved list.
+    setSynced(hours.join(","));
+    setText(hours.join(", "));
+  }
+  return (
+    <label className="publish-hours-field">
+      <span>
+        <strong>{l("Giờ đăng mặc định", "Default publish times", "默认发布时间")}</strong>
+        <small>
+          {l(
+            "Dùng cho trang Lịch đăng, ví dụ: 12:00, 19:30",
+            "Used by the Publish calendar, e.g. 12:00, 19:30",
+            "供发布日历使用，例如：12:00, 19:30",
+          )}
+        </small>
+      </span>
+      <input
+        value={text}
+        placeholder="17:00"
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => {
+          const parsed = text
+            .split(/[,\s;]+/)
+            .map((value) => value.trim())
+            .filter((value) => /^\d{1,2}:\d{2}$/.test(value));
+          onChange(parsed.length ? parsed : ["17:00"]);
+        }}
+      />
+    </label>
+  );
+}
 
 function PlatformNumberSetting({
   title,
@@ -655,6 +694,10 @@ export default function ProfilesPage() {
                   </p>
                 </div>
               </div>
+              <PublishHoursField
+                hours={profile.publish_hours || ["17:00"]}
+                onChange={(hours) => update({ publish_hours: hours })}
+              />
               <div className="platform-config-grid">
                 {platforms.map(([key, label]) => (
                   <div

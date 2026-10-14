@@ -240,3 +240,8 @@
 .platform-config .platform-advanced > summary::-webkit-details-marker { display: none; }
 .platform-config .platform-advanced > summary::before { content: "▸ "; }
 .platform-config .platform-advanced[open] > summary::before { content: "▾ "; }
+.publish-hours-field { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.publish-hours-field > span { display: grid; gap: 2px; }
+.publish-hours-field strong { font-size: 13px; color: var(--text); }
+.publish-hours-field small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.publish-hours-field input { width: 240px; min-height: 34px; }

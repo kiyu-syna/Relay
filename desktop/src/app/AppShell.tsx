@@ -3,6 +3,7 @@ import BrowserPage from "../features/browser/BrowserPage";
 import { TerminalLogs } from "../features/log-viewer/TerminalLogsWindow";
 import OverviewPage from "../features/overview/OverviewPage";
 import ProfilesPage from "../features/profiles/ProfilesPage";
+import CalendarPage from "../features/calendar/CalendarPage";
 import PublishCenterPage from "../features/publishing/PublishCenterPage";
 import SettingsPage from "../features/settings/SettingsPage";
 import TrackingPage from "../features/tracking/TrackingPage";
@@ -19,12 +20,7 @@ interface AppShellProps {
   onLanguage(language: Language): void;
 }
 
-export default function AppShell({
-  theme,
-  language,
-  onTheme,
-  onLanguage,
-}: AppShellProps) {
+export default function AppShell({ theme, language, onTheme, onLanguage }: AppShellProps) {
   const [page, setPage] = useState<PageKey>("overview");
   const [visitedPages, setVisitedPages] = useState<Set<PageKey>>(() => new Set(["overview"]));
   const [collapsed, setCollapsed] = useState(false);
@@ -70,13 +66,40 @@ export default function AppShell({
         <main className="main-area">
           <div className="content-scroll">
             {visitedPages.has("overview") && (
-              <div hidden={page !== "overview"}><OverviewPage onOpenTracking={() => navigate("tracking")} /></div>
+              <div hidden={page !== "overview"}>
+                <OverviewPage onOpenTracking={() => navigate("tracking")} onOpenCalendar={() => navigate("calendar")} />
+              </div>
             )}
-            {visitedPages.has("tracking") && <div hidden={page !== "tracking"}><TrackingPage /></div>}
-            {visitedPages.has("publish") && <div hidden={page !== "publish"}><PublishCenterPage /></div>}
-            {visitedPages.has("profiles") && <div hidden={page !== "profiles"}><ProfilesPage /></div>}
-            {visitedPages.has("browser") && <div hidden={page !== "browser"}><BrowserPage /></div>}
-            {visitedPages.has("logs") && <div hidden={page !== "logs"}><TerminalLogs embedded /></div>}
+            {visitedPages.has("tracking") && (
+              <div hidden={page !== "tracking"}>
+                <TrackingPage />
+              </div>
+            )}
+            {visitedPages.has("publish") && (
+              <div hidden={page !== "publish"}>
+                <PublishCenterPage />
+              </div>
+            )}
+            {visitedPages.has("calendar") && (
+              <div hidden={page !== "calendar"}>
+                <CalendarPage />
+              </div>
+            )}
+            {visitedPages.has("profiles") && (
+              <div hidden={page !== "profiles"}>
+                <ProfilesPage />
+              </div>
+            )}
+            {visitedPages.has("browser") && (
+              <div hidden={page !== "browser"}>
+                <BrowserPage />
+              </div>
+            )}
+            {visitedPages.has("logs") && (
+              <div hidden={page !== "logs"}>
+                <TerminalLogs embedded />
+              </div>
+            )}
             {visitedPages.has("settings") && (
               <div hidden={page !== "settings"}>
                 <SettingsPage theme={theme} language={language} onTheme={onTheme} onLanguage={onLanguage} />
