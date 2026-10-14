@@ -129,8 +129,8 @@ input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; padding: 0; a
 .platform-marks span.result-uploading { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); animation: platform-upload-blink 900ms ease-in-out infinite; }
 .queue-platform-status.previous-attempt .platform-marks { opacity: 0.55; }
 /* Queue: cover image and in-app player */
-.queue-thumb { position: relative; width: 44px; height: 78px; padding: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--surface-3); cursor: pointer; }
-.queue-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.queue-thumb { position: relative; display: inline-flex; min-width: 44px; min-height: 78px; padding: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--surface-3); cursor: pointer; }
+.queue-thumb img { width: auto; height: auto; max-width: 116px; max-height: 78px; object-fit: contain; display: block; }
 .queue-thumb-empty { position: absolute; inset: 0; background: var(--surface-3); }
 .queue-thumb-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .22); opacity: .9; transition: background .12s; }
 .queue-thumb:hover .queue-thumb-play { background: rgba(0, 0, 0, .45); }

@@ -109,7 +109,7 @@
 }
 .calendar-unscheduled-card {
   display: grid;
-  grid-template-columns: 16px 34px minmax(0, 1fr);
+  grid-template-columns: 16px auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 6px;
@@ -127,9 +127,11 @@
   opacity: 0.45;
 }
 .calendar-unscheduled-cover {
-  width: 34px;
-  height: 60px;
-  object-fit: cover;
+  width: auto;
+  height: auto;
+  max-width: 66px;
+  max-height: 60px;
+  object-fit: contain;
   border-radius: 4px;
   background: var(--surface-3);
   display: block;
@@ -137,6 +139,18 @@
 .calendar-cover-empty {
   display: block;
   background: var(--surface-3);
+}
+.calendar-unscheduled-cover.calendar-cover-empty {
+  width: 34px;
+  height: 60px;
+}
+.calendar-card-cover.calendar-cover-empty {
+  width: 22px;
+  height: 38px;
+}
+.calendar-day-cover-img.calendar-cover-empty {
+  width: 48px;
+  height: 84px;
 }
 .calendar-unscheduled-text {
   display: grid;
@@ -285,7 +299,7 @@
 
 .calendar-card {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 5px;
   padding: 3px;
@@ -312,9 +326,11 @@
   opacity: 0.8;
 }
 .calendar-card-cover {
-  width: 22px;
-  height: 38px;
-  object-fit: cover;
+  width: auto;
+  height: auto;
+  max-width: 30px;
+  max-height: 38px;
+  object-fit: contain;
   border-radius: 3px;
   background: var(--surface-3);
   display: block;
@@ -361,7 +377,7 @@
 }
 .calendar-day-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 10px;
   padding: 8px;
   border: 1px solid var(--border);
@@ -370,8 +386,10 @@
 }
 .calendar-day-cover {
   position: relative;
-  width: 48px;
-  height: 84px;
+  display: inline-flex;
+  align-self: start;
+  min-width: 48px;
+  min-height: 48px;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -383,9 +401,11 @@
   cursor: default;
 }
 .calendar-day-cover-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  width: auto;
+  height: auto;
+  max-width: 110px;
+  max-height: 84px;
+  object-fit: contain;
   display: block;
 }
 .calendar-day-play {
