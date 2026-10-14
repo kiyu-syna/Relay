@@ -8,7 +8,12 @@ from pathlib import Path
 import core.config as config
 from core.utils import logger
 from profile_automation.browser_utils import set_video_file_background
-from profile_automation.uploaders.base_uploader import BaseUploader, UploadSkipped, UploadUnconfirmed
+from profile_automation.uploaders.base_uploader import (
+    BaseUploader,
+    UploadLimitReached,
+    UploadSkipped,
+    UploadUnconfirmed,
+)
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
 from services.browser.shared_browser_pump import sleep as pump_sleep
@@ -32,6 +37,23 @@ YOUTUBE_CHECK_PENDING = "pending"
 YOUTUBE_CHECK_COMPLETE = "complete"
 YOUTUBE_CHECK_COPYRIGHT = "copyright"
 YOUTUBE_CHECK_TIMEOUT = "timeout"
+YOUTUBE_CHECK_LIMIT = "limit"
+YOUTUBE_LIMIT_MESSAGE = (
+    "YouTube báo kênh đã đạt giới hạn đăng video hằng ngày; thử lại sau khoảng 24 giờ "
+    "hoặc xác minh kênh trong YouTube Studio."
+)
+YOUTUBE_UPLOAD_LIMIT_PATTERN = re.compile(
+    r"giới hạn tải (?:video )?lên hằng ngày|daily upload limit|upload limit reached",
+    re.IGNORECASE,
+)
+
+
+def youtube_upload_limit_visible(page) -> bool:
+    """True when Studio shows the "daily upload limit reached" banner."""
+    try:
+        return page.get_by_text(YOUTUBE_UPLOAD_LIMIT_PATTERN).count() > 0
+    except Exception:
+        return False
 YOUTUBE_PUBLISH_SUCCESS_TEXTS = (
     "Video published",
     "Published",
@@ -227,6 +249,13 @@ def _wait_for_youtube_checks_complete(
             )
             labels = []
 
+        if youtube_upload_limit_visible(page):
+            logger.warning(
+                "[Đăng YouTube][Profile %s][Video %s][Bước 6/7] YouTube báo đã đạt giới hạn đăng hằng ngày.",
+                profile_id,
+                video_id or "-",
+            )
+            return YOUTUBE_CHECK_LIMIT
         normalized_labels = [" ".join(label.split()) for label in labels]
         check_status = _classify_youtube_check_status(normalized_labels)
         if check_status == YOUTUBE_CHECK_COPYRIGHT:
@@ -493,6 +522,8 @@ class YouTubeUploader(BaseUploader):
                     raise UploadSkipped(
                         "YouTube phát hiện nội dung được xác nhận quyền sở hữu."
                     )
+                if check_result == YOUTUBE_CHECK_LIMIT:
+                    raise UploadLimitReached(YOUTUBE_LIMIT_MESSAGE)
                 if check_result != YOUTUBE_CHECK_COMPLETE:
                     raise RuntimeError("YouTube không hoàn tất kiểm tra nội dung trong thời gian chờ.")
 
@@ -548,6 +579,18 @@ class YouTubeUploader(BaseUploader):
             )
             log_upload_section(
                 "YouTube", profile_id, video_id, "Kết thúc", status="Bỏ qua", level="warning"
+            )
+            raise
+        except UploadLimitReached as exc:
+            logger.warning(
+                "[Đăng YouTube][Profile %s][Video %s] ĐẠT GIỚI HẠN ĐĂNG sau %.1f giây | %s",
+                profile_id,
+                video_id,
+                time.monotonic() - started_at,
+                exc,
+            )
+            log_upload_section(
+                "YouTube", profile_id, video_id, "Kết thúc", status="Đạt giới hạn", level="warning"
             )
             raise
         except Exception as exc:

@@ -6,7 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 from profile_automation.uploaders.tiktok_uploader import TikTokUploader
 from profile_automation.uploaders.facebook_uploader import FacebookUploader
 from profile_automation.uploaders.youtube_uploader import YouTubeUploader
-from profile_automation.uploaders.base_uploader import UploadSkipped, UploadUnconfirmed
+from profile_automation.uploaders.base_uploader import (
+    UploadLimitReached,
+    UploadSkipped,
+    UploadUnconfirmed,
+)
+from profile_automation.uploaders.platform_pause import pause_platform, pause_status
 from profile_automation.uploaders.tiktok_cooldown import (
     get_tiktok_remaining_cooldown,
     wait_for_tiktok_cooldown,
@@ -128,6 +133,12 @@ class UploadPipeline:
             platform_profile = dict(profile)  # uploaders must not share mutable state
             started = time.monotonic()
             try:
+                paused_for, paused_reason = pause_status(str(profile.get("id") or ""), platform)
+                if paused_for > 0:
+                    raise UploadLimitReached(
+                        f"{platform_labels[platform]} đang tạm dừng cho hồ sơ này, còn khoảng "
+                        f"{int(paused_for // 3600) + 1} giờ. {paused_reason}".strip()
+                    )
                 if platform == "tiktok":
                     min_interval_min = (profile.get("tiktok") or {}).get("min_interval_minutes", 10)
                     try:
@@ -182,6 +193,19 @@ class UploadPipeline:
                 report(platform, "skipped", reason)
                 record(platform, "bỏ qua", started, reason)
                 return "skipped"
+            except UploadLimitReached as exc:
+                reason = str(exc)
+                if pause_status(str(profile.get("id") or ""), platform)[0] <= 0:
+                    pause_platform(str(profile.get("id") or ""), platform, reason=reason)
+                logger.warning(
+                    "[Tiến trình đăng] %s đã đạt giới hạn đăng, tạm dừng cho hồ sơ %s: %s",
+                    platform,
+                    profile.get("id"),
+                    reason,
+                )
+                report(platform, "failed", reason)
+                record(platform, "chưa xác nhận", started, reason)
+                return False
             except UploadUnconfirmed as exc:
                 reason = str(exc)
                 logger.warning(

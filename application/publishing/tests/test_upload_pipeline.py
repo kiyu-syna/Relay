@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from application.publishing.upload_pipeline import UploadPipeline
-from profile_automation.uploaders.base_uploader import UploadSkipped, UploadUnconfirmed
+from profile_automation.uploaders.base_uploader import UploadLimitReached, UploadSkipped, UploadUnconfirmed
 from services.runtime.workload_coordinator import WorkloadCancelled
 
 
@@ -58,6 +58,9 @@ _PATCHES = (
     patch("application.publishing.upload_pipeline.workload_slot", side_effect=lambda *a, **k: nullcontext()),
     patch("application.publishing.upload_pipeline.get_tiktok_remaining_cooldown", return_value=0),
     patch("application.publishing.upload_pipeline.PLATFORM_START_STAGGER_SECONDS", 0),
+    # Never read the real pause file: a real YouTube pause for profile 3 would skip the uploader.
+    patch("application.publishing.upload_pipeline.pause_status", return_value=(0.0, "")),
+    patch("application.publishing.upload_pipeline.pause_platform"),
 )
 
 
@@ -124,6 +127,43 @@ class UploadPipelineTests(unittest.TestCase):
         self.assertEqual(results, {"tiktok": False, "facebook": True, "youtube": "skipped"})
         final = {platform: status for platform, status, _ in statuses}
         self.assertEqual(final, {"tiktok": "failed", "facebook": "success", "youtube": "skipped"})
+
+    def test_daily_limit_pauses_that_platform_and_skips_it_next_time(self):
+        pauses = {}
+        youtube = _ResultUploader(error=UploadLimitReached("YouTube đạt giới hạn hằng ngày."))
+        pipeline = _fast_pipeline(
+            tiktok=_ResultUploader(True), facebook=_ResultUploader(True), youtube=youtube
+        )
+        statuses = []
+
+        def fake_status(profile_id, platform):
+            return (3600.0, "đã dừng") if (profile_id, platform) in pauses else (0.0, "")
+
+        def fake_pause(profile_id, platform, seconds=0, reason="", now=None):
+            pauses[(profile_id, platform)] = reason
+
+        with (
+            patch("application.publishing.upload_pipeline.pause_status", side_effect=fake_status),
+            patch("application.publishing.upload_pipeline.pause_platform", side_effect=fake_pause),
+        ):
+            first = pipeline.run(
+                "video.mp4",
+                SimpleNamespace(aweme_id="v1"),
+                _all_platforms_profile(),
+                on_platform_status=lambda *args: statuses.append(args),
+            )
+            second = pipeline.run(
+                "video.mp4", SimpleNamespace(aweme_id="v2"), _all_platforms_profile()
+            )
+
+        self.assertEqual(first, {"tiktok": True, "facebook": True, "youtube": False})
+        self.assertEqual(pauses, {("3", "youtube"): "YouTube đạt giới hạn hằng ngày."})
+        self.assertEqual(
+            [s for s in statuses if s[0] == "youtube"][-1][1], "failed"
+        )
+        # While paused the platform fails fast without opening the browser again.
+        self.assertEqual(second["youtube"], False)
+        self.assertEqual(len(youtube.profile_ids), 1)
 
     def test_already_successful_platforms_are_not_published_again(self):
         facebook = _ResultUploader(True)

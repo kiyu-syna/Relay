@@ -9,6 +9,10 @@ class UploadUnconfirmed(RuntimeError):
     """The publish action was sent, but the platform never confirmed completion."""
 
 
+class UploadLimitReached(UploadUnconfirmed):
+    """The platform refuses more uploads for now (daily limit); the video stays retryable."""
+
+
 class BaseUploader:
     def upload(self, video_path: str, video: DouyinVideo, profile: dict) -> bool:
         """
