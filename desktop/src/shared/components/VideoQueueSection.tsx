@@ -1,5 +1,5 @@
-import { ArrowRight, Ban, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, Ban, ExternalLink, Play, RotateCcw, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { formatDateTime, request } from "../api/client";
 import { usePolling } from "../hooks/usePolling";
 import { useI18n } from "../i18n";
@@ -8,6 +8,30 @@ import { EmptyState, PlatformMarks, Section, SkeletonRows, StatusPill } from "./
 
 const PLATFORM_KEYS: PlatformKey[] = ["tiktok", "youtube", "facebook"];
 const TERMINAL_STATUSES = new Set(["completed", "cancelled", "ignored"]);
+const RUNNING_STATUSES = new Set(["uploading", "downloading"]);
+
+export type QueueGroup = "running" | "waiting" | "finished";
+
+export function queueGroup(job: Pick<Job, "status">): QueueGroup {
+  if (RUNNING_STATUSES.has(job.status)) return "running";
+  if (job.status.startsWith("failed") || TERMINAL_STATUSES.has(job.status)) return "finished";
+  return "waiting";
+}
+
+/** Running first, then waiting in the order they were queued, then finished (newest first). */
+export function orderQueueRows<T extends Pick<Job, "status" | "updated_at">>(jobs: T[]): T[] {
+  const rank: Record<QueueGroup, number> = { running: 0, waiting: 1, finished: 2 };
+  return [...jobs].sort((a, b) => {
+    const groupA = queueGroup(a);
+    const groupB = queueGroup(b);
+    if (groupA !== groupB) return rank[groupA] - rank[groupB];
+    const timeA = String(a.updated_at || "");
+    const timeB = String(b.updated_at || "");
+    if (timeA === timeB) return 0;
+    const older = timeA < timeB ? -1 : 1;
+    return groupA === "waiting" ? older : -older;
+  });
+}
 
 export type QueueFilter = "all" | "processing" | "success" | "failed";
 
@@ -25,6 +49,30 @@ type VideoQueueSectionProps = {
 function failedPlatforms(job: Job): PlatformKey[] {
   if (!job.status.startsWith("failed")) return [];
   return PLATFORM_KEYS.filter((platform) => job.platforms?.[platform]?.status === "failed");
+}
+
+const PLATFORM_NAMES: Record<PlatformKey, string> = {
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  facebook: "Facebook",
+};
+
+/** A failed upload where some platform did publish: only the others need attention. */
+export function partialFailure(job: Pick<Job, "status" | "platforms" | "enabled_platforms">) {
+  if (job.status !== "failed_upload") return null;
+  const enabled = (job.enabled_platforms || []).filter((platform) => PLATFORM_KEYS.includes(platform));
+  const failed = enabled.filter((platform) => job.platforms?.[platform]?.status === "failed");
+  const published = enabled.filter((platform) => job.platforms?.[platform]?.status === "success");
+  if (!failed.length || !published.length) return null;
+  return { failed, total: enabled.length };
+}
+
+/** Waiting to be published again: some platform already has a result from the last attempt. */
+export function isRetryWaiting(job: Pick<Job, "status" | "platforms">) {
+  if (queueGroup(job) !== "waiting") return false;
+  return Object.values(job.platforms || {}).some((platform) =>
+    ["success", "failed", "skipped"].includes(String(platform?.status || "")),
+  );
 }
 
 function uploadingPlatforms(job: Job): PlatformKey[] {
@@ -48,19 +96,39 @@ function videoUrl(job: Job): string {
     : `https://www.douyin.com/video/${encodeURIComponent(videoId)}`;
 }
 
-function jobTone(status: string) {
+function jobTone(status: string, partial = false) {
   if (status === "completed") return "success" as const;
+  if (partial) return "warning" as const;
   if (status.startsWith("failed")) return "danger" as const;
   if (["uploading", "downloading"].includes(status)) return "info" as const;
   if (status === "cancelled") return "neutral" as const;
   return "warning" as const;
 }
 
-function jobLabel(status: string, l: (vi: string, en: string, zh: string) => string) {
-  return (
+function jobLabel(
+  status: string,
+  l: (vi: string, en: string, zh: string) => string,
+  waitingPosition = 0,
+  partial: ReturnType<typeof partialFailure> = null,
+  retrying = false,
+) {
+  if (partial) {
+    const names = partial.failed.map((platform) => PLATFORM_NAMES[platform]);
+    return partial.failed.length === 1
+      ? l(`Lỗi ${names[0]}`, `${names[0]} failed`, `${names[0]} 失败`)
+      : l(
+          `Lỗi ${partial.failed.length}/${partial.total} nền tảng`,
+          `${partial.failed.length}/${partial.total} platforms failed`,
+          `${partial.failed.length}/${partial.total} 个平台失败`,
+        );
+  }
+  const retryLabel = retrying && status === "detected";
+  const label =
     (
       {
-        detected: l("Mới phát hiện", "Detected", "新发现"),
+        detected: retryLabel
+          ? l("Chờ đăng lại", "Waiting to retry", "等待重试")
+          : l("Chờ tới lượt", "Waiting for its turn", "排队等待"),
         waiting_caption: l("Chờ mô tả", "Waiting for caption", "等待文案"),
         caption_ready: l("Đã có mô tả", "Caption ready", "文案已就绪"),
         downloading: l("Đang tải", "Downloading", "正在下载"),
@@ -73,7 +141,87 @@ function jobLabel(status: string, l: (vi: string, en: string, zh: string) => str
         failed_download: l("Lỗi tải", "Download failed", "下载失败"),
         failed_upload: l("Lỗi đăng", "Publish failed", "发布失败"),
       } as Record<string, string>
-    )[status] || status
+    )[status] || status;
+  return waitingPosition > 0 ? `${label} · #${waitingPosition}` : label;
+}
+
+function useMediaUrl(job: Job, kind: "thumbnail" | "video", enabled: boolean) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    if (!enabled || !job.media_available || !window.dyna?.jobMediaUrl) {
+      setUrl("");
+      return;
+    }
+    window.dyna
+      .jobMediaUrl(job.profile_id, job.video_id, kind)
+      .then((next) => {
+        if (!cancelled) setUrl(next);
+      })
+      .catch(() => {
+        if (!cancelled) setUrl("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, job.media_available, job.profile_id, job.video_id, kind]);
+  return url;
+}
+
+function VideoPlayerDialog({ job, onClose, onOpenLink }: { job: Job; onClose(): void; onOpenLink(): void }) {
+  const { l } = useI18n();
+  const src = useMediaUrl(job, "video", true);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <section
+        className="video-player-dialog"
+        role="dialog"
+        aria-modal="true"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header>
+          <strong>{l("Xem video", "Watch video", "观看视频")}</strong>
+          <div className="video-player-actions">
+            <button className="small-button" onClick={onOpenLink}>
+              <ExternalLink size={13} />
+              {l("Mở link gốc", "Open source link", "打开原链接")}
+            </button>
+            <button className="icon-button" onClick={onClose} title={l("Đóng", "Close", "关闭")}>
+              <X size={18} />
+            </button>
+          </div>
+        </header>
+        {src ? <video src={src} controls autoPlay playsInline /> : <div className="video-player-loading" />}
+      </section>
+    </div>
+  );
+}
+
+function QueueVideoCell({ job, onPlay, onOpenLink }: { job: Job; onPlay(): void; onOpenLink(): void }) {
+  const { l } = useI18n();
+  const cover = useMediaUrl(job, "thumbnail", true);
+  if (!job.media_available || !window.dyna?.jobMediaUrl) {
+    return (
+      <button className="queue-video-link" onClick={onOpenLink}>
+        <ExternalLink size={13} />
+        {l("Xem video", "View video", "查看视频")}
+      </button>
+    );
+  }
+  return (
+    <button className="queue-thumb" onClick={onPlay} title={l("Phát video", "Play video", "播放视频")}>
+      {cover ? <img src={cover} alt="" loading="lazy" /> : <span className="queue-thumb-empty" />}
+      <span className="queue-thumb-play">
+        <Play size={14} fill="currentColor" />
+      </span>
+    </button>
   );
 }
 
@@ -94,10 +242,16 @@ export default function VideoQueueSection({
   );
   const [busyAction, setBusyAction] = useState("");
   const [error, setError] = useState("");
+  const [playing, setPlaying] = useState<Job | null>(null);
   const [localFilter, setLocalFilter] = useState<QueueFilter>("all");
   const activeFilter = controlledFilter ?? localFilter;
 
-  const queueRows = (jobs.data?.jobs || []).map((job, index) => ({ job, ordinal: (jobs.data?.total || 0) - index }));
+  let waitingCount = 0;
+  const queueRows = orderQueueRows(jobs.data?.jobs || []).map((job, index) => ({
+    job,
+    ordinal: index + 1,
+    waitingPosition: queueGroup(job) === "waiting" ? ++waitingCount : 0,
+  }));
   const filteredRows = queueRows.filter(({ job }) => {
     if (activeFilter === "failed") return job.status.startsWith("failed");
     if (activeFilter === "success") return job.status === "completed";
@@ -259,7 +413,6 @@ export default function VideoQueueSection({
                 <th className="queue-index-column">STT</th>
                 <th>{l("Hồ sơ", "Profile", "配置文件")}</th>
                 <th>Video</th>
-                <th>{l("Nguồn", "Source", "来源")}</th>
                 <th>{l("Nền tảng", "Platforms", "平台")}</th>
                 <th>{l("Trạng thái", "Status", "状态")}</th>
                 <th>{l("Cập nhật", "Updated", "更新时间")}</th>
@@ -267,51 +420,52 @@ export default function VideoQueueSection({
               </tr>
             </thead>
             <tbody>
-              {visibleRows.map(({ job, ordinal }) => (
+              {visibleRows.map(({ job, ordinal, waitingPosition }) => (
                 <tr key={`${job.profile_id}:${job.video_id}`}>
                   <td className="queue-index-column">{ordinal}</td>
                   <td>P{job.profile_id}</td>
                   <td>
                     <div className="queue-video-cell">
-                      {videoUrl(job) ? (
-                        <button
-                          className="queue-video-link"
-                          onClick={() => void openVideo(job)}
-                          title={l(
-                            "Mở video bằng trình duyệt mặc định",
-                            "Open the video in your default browser",
-                            "使用默认浏览器打开视频",
-                          )}
-                        >
-                          <ExternalLink size={13} />
-                          {l("Xem video", "View video", "查看视频")}
-                        </button>
+                      {job.media_available || videoUrl(job) ? (
+                        <QueueVideoCell
+                          job={job}
+                          onPlay={() => setPlaying(job)}
+                          onOpenLink={() => void openVideo(job)}
+                        />
                       ) : (
                         <span>—</span>
                       )}
                     </div>
                   </td>
                   <td>
-                    <div className="queue-source-cell">
-                      {job.source_platform && (
-                        <span className={`source-platform-badge ${job.source_platform}`}>
-                          {job.source_platform === "tiktok" ? "TikTok" : "Douyin"}
-                        </span>
-                      )}
-                      <span>{job.source_label || "-"}</span>
-                    </div>
-                  </td>
-                  <td>
                     <div
-                      className={`queue-platform-status ${uploadingPlatforms(job)
+                      title={
+                        isRetryWaiting(job)
+                          ? l(
+                              "Kết quả của lần đăng trước. Lần đăng lại chưa bắt đầu.",
+                              "Results of the previous attempt. The retry has not started yet.",
+                              "上次发布的结果。重试尚未开始。",
+                            )
+                          : undefined
+                      }
+                      className={`queue-platform-status ${isRetryWaiting(job) ? "previous-attempt " : ""}${uploadingPlatforms(
+                        job,
+                      )
                         .map((platform) => `uploading-${platform}`)
                         .join(" ")}`}
                     >
-                      <PlatformMarks platforms={job.enabled_platforms || []} failedPlatforms={failedPlatforms(job)} />
+                      <PlatformMarks
+                        platforms={job.enabled_platforms || []}
+                        failedPlatforms={failedPlatforms(job)}
+                        results={job.platforms || {}}
+                      />
                     </div>
                   </td>
                   <td>
-                    <StatusPill text={jobLabel(job.status, l)} tone={jobTone(job.status)} />
+                    <StatusPill
+                      text={jobLabel(job.status, l, waitingPosition, partialFailure(job), isRetryWaiting(job))}
+                      tone={jobTone(job.status, Boolean(partialFailure(job)))}
+                    />
                   </td>
                   <td>{formatDateTime(job.updated_at)}</td>
                   <td>
@@ -344,6 +498,9 @@ export default function VideoQueueSection({
             </tbody>
           </table>
         </div>
+      )}
+      {playing && (
+        <VideoPlayerDialog job={playing} onClose={() => setPlaying(null)} onOpenLink={() => void openVideo(playing)} />
       )}
     </Section>
   );

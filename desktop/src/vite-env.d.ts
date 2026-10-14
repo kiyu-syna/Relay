@@ -15,6 +15,7 @@ interface Window {
   dyna?: {
     request<T>(request: DynaRequest): Promise<T>;
     backendInfo(): Promise<Record<string, unknown>>;
+    jobMediaUrl?(profileId: string, videoId: string, kind: "thumbnail" | "video"): Promise<string>;
     selectMedia(): Promise<string[]>;
     selectFolder?(defaultPath?: string): Promise<string | null>;
     revealFile(filePath: string): Promise<{ ok: boolean }>;

@@ -203,6 +203,18 @@ class VideoJobStoreTests(unittest.TestCase):
         self.assertEqual(self.store.list_jobs(), [])
         self.assertEqual(len(self.store.list_jobs(include_dismissed=True)), 2)
 
+    def test_reset_can_keep_publish_center_batches(self):
+        second_video = make_video("456")
+        self.store.ensure_job("1", self.video, self.profile)
+        self.store.ensure_job("2", second_video, self.profile)
+        self.store.set_batch("2", second_video.aweme_id, batch_id="batch-1", batch_name="Lô")
+
+        result = self.store.dismiss_jobs(reason="Reset test", keep_batches=True)
+
+        self.assertEqual(result["reset_count"], 1)
+        remaining = self.store.list_jobs()
+        self.assertEqual([job["batch_id"] for job in remaining], ["batch-1"])
+
     def test_reset_queue_refuses_to_partially_clear_when_a_job_is_active(self):
         second_video = make_video("456")
         self.store.ensure_job("1", self.video, self.profile)

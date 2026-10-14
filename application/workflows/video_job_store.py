@@ -731,8 +731,17 @@ class VideoJobStore:
         )
         return result
 
-    def dismiss_jobs(self, *, source_key: str | None = None, reason: str = "") -> dict:
-        """Hide an entire queue atomically; active jobs must be stopped first."""
+    def dismiss_jobs(
+        self,
+        *,
+        source_key: str | None = None,
+        reason: str = "",
+        keep_batches: bool = False,
+    ) -> dict:
+        """Hide an entire queue atomically; active jobs must be stopped first.
+
+        ``keep_batches`` leaves Publish Center batch jobs alone: they have their own reset.
+        """
         with _STORE_LOCK:
             data = self._load_unlocked()
             jobs = [
@@ -740,6 +749,7 @@ class VideoJobStore:
                 for job in data["jobs"].values()
                 if not job.get("dismissed_at")
                 and (source_key is None or str(job.get("source_key") or "") == str(source_key))
+                and not (keep_batches and job.get("batch_id"))
             ]
             active_jobs = [job for job in jobs if job.get("active")]
             if active_jobs:

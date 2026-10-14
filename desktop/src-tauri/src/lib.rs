@@ -537,6 +537,45 @@ fn checked_id(value: &str, message: &str) -> Result<String, String> {
     Ok(normalized)
 }
 
+fn checked_job_part(value: &str, message: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    let valid = !trimmed.is_empty()
+        && trimmed.len() <= 64
+        && trimmed
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+    if valid {
+        Ok(trimmed.to_string())
+    } else {
+        Err(message.into())
+    }
+}
+
+/// URL of a queue job's cover image or video served by the local backend. The access token is
+/// added here so the web page never has to hold it.
+#[tauri::command]
+fn job_media_url(
+    state: tauri::State<'_, BackendState>,
+    profile_id: String,
+    video_id: String,
+    kind: String,
+) -> Result<String, String> {
+    if kind != "thumbnail" && kind != "video" {
+        return Err("Loại tệp không hợp lệ".into());
+    }
+    let profile_id = checked_job_part(&profile_id, "Mã hồ sơ không hợp lệ")?;
+    let video_id = checked_job_part(&video_id, "Mã video không hợp lệ")?;
+    let info = state.info().ok_or("Backend chưa sẵn sàng")?;
+    let base_url = info
+        .get("baseUrl")
+        .and_then(Value::as_str)
+        .ok_or("Backend URL is unavailable")?;
+    Ok(format!(
+        "{base_url}/api/jobs/media/{profile_id}/{video_id}/{kind}?access_token={}",
+        state.token
+    ))
+}
+
 fn media_url(
     state: &BackendState,
     id: String,
@@ -681,6 +720,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             backend_info,
             dyna_api,
+            job_media_url,
             open_log_window
         ])
         .on_window_event(|window, event| {
@@ -805,6 +845,16 @@ mod tests {
             ..valid
         };
         assert!(validate_request(&invalid_method).is_err());
+    }
+
+    #[test]
+    fn validates_job_media_parts() {
+        assert_eq!(checked_job_part(" 7693864055131549819 ", "bad").unwrap(), "7693864055131549819");
+        assert_eq!(checked_job_part("video-1_a", "bad").unwrap(), "video-1_a");
+        assert!(checked_job_part("", "bad").is_err());
+        assert!(checked_job_part("../secret", "bad").is_err());
+        assert!(checked_job_part("a/b", "bad").is_err());
+        assert!(checked_job_part(&"1".repeat(65), "bad").is_err());
     }
 
     #[test]

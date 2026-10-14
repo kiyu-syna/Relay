@@ -258,6 +258,18 @@ def create_app(
 
     protected = [Depends(authorize)]
 
+    def authorize_media(
+        x_dyna_token: str = Header(default=""),
+        access_token: str = Query(default=""),
+    ) -> None:
+        # <img>/<video> elements cannot send headers, so the media routes also take the token
+        # in the query string. Only the desktop shell knows it.
+        supplied = x_dyna_token or access_token
+        if not context.token or supplied != context.token:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+
+    media_protected = [Depends(authorize_media)]
+
     def authorize_extension(
         origin: str = Header(default=""),
         x_dyna_extension_id: str = Header(default=""),
@@ -306,6 +318,7 @@ def create_app(
         context,
         protected,
         _apply_job_source_display_names=_apply_job_source_display_names,
+        media_protected=media_protected,
     )
     settings.register_routes(
         app,

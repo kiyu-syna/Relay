@@ -148,6 +148,51 @@ class DesktopApiTests(unittest.TestCase):
             video_label="76620001",
         )
 
+    def test_downloaded_video_has_a_cover_and_plays_with_a_query_token(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            video = Path(directory) / "clip.mp4"
+            video.write_bytes(b"fake-video-bytes")
+            cover = Path(directory) / "cover.jpg"
+            cover.write_bytes(b"fake-jpeg")
+            self.job_store.get_job.return_value = {"download_path": str(video)}
+            self.job_store.list_jobs.return_value = [
+                {"profile_id": "3", "video_id": "123", "status": "completed", "download_path": str(video)},
+                {"profile_id": "3", "video_id": "456", "status": "detected", "download_path": ""},
+            ]
+            self.job_store.get_job.side_effect = lambda profile_id, video_id: (
+                {"download_path": str(video)} if video_id == "123" else {"download_path": ""}
+            )
+
+            listed = self.client.get("/api/jobs", headers=self.headers).json()["jobs"]
+            availability = {row["video_id"]: row["media_available"] for row in listed}
+            self.assertEqual(availability, {"123": True, "456": False})
+
+            with patch("desktop_backend.routers.jobs.thumbnail_for", return_value=cover):
+                thumb = self.client.get("/api/jobs/media/3/123/thumbnail?access_token=test-token")
+            self.assertEqual(thumb.status_code, 200)
+            self.assertEqual(thumb.content, b"fake-jpeg")
+            self.assertEqual(thumb.headers["content-type"], "image/jpeg")
+
+            played = self.client.get("/api/jobs/media/3/123/video?access_token=test-token")
+            self.assertEqual(played.status_code, 200)
+            self.assertEqual(played.content, b"fake-video-bytes")
+
+            self.assertEqual(
+                self.client.get("/api/jobs/media/3/123/video").status_code, 401
+            )
+            self.assertEqual(
+                self.client.get("/api/jobs/media/3/123/video?access_token=wrong").status_code, 401
+            )
+            self.assertEqual(
+                self.client.get("/api/jobs/media/3/456/video?access_token=test-token").status_code, 404
+            )
+            self.assertEqual(
+                self.client.get("/api/jobs/media/3/..%2F123/video?access_token=test-token").status_code, 404
+            )
+
     @patch.object(desktop_api, "_apply_runtime_settings")
     @patch.object(desktop_api, "_atomic_json_write")
     @patch.object(desktop_api.config, "load_settings", return_value={"UI_LANGUAGE": "vi"})
@@ -271,6 +316,8 @@ class DesktopApiTests(unittest.TestCase):
         self.assertEqual(publisher.status_code, 200)
         self.assertEqual(publisher.json()["reset_count"], 4)
         self.job_store.dismiss_jobs.assert_called_once()
+        # The tracking queue reset must never wipe scheduled Publish Center batches.
+        self.assertTrue(self.job_store.dismiss_jobs.call_args.kwargs["keep_batches"])
         self.manual_publish.reset_jobs.assert_called_once_with()
 
     @patch.object(desktop_api, "install_browser_runtime")

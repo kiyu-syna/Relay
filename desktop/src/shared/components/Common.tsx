@@ -41,12 +41,19 @@ export function StatusPill({
   );
 }
 
+export type PlatformResult = { status?: string; last_error?: string };
+
+const RESULT_SYMBOL: Record<string, string> = { success: "✓", failed: "✕", skipped: "–" };
+
 export function PlatformMarks({
   platforms,
   failedPlatforms = [],
+  results,
 }: {
   platforms: Partial<Record<PlatformKey, boolean>> | PlatformKey[];
   failedPlatforms?: PlatformKey[];
+  /** When given, each mark shows that platform's own result (done, failed, skipped, waiting). */
+  results?: Partial<Record<string, PlatformResult>>;
 }) {
   const { l } = useI18n();
   const enabled = Array.isArray(platforms)
@@ -57,18 +64,43 @@ export function PlatformMarks({
           .map(([key]) => key),
       );
   const failed = new Set(failedPlatforms);
-  const mark = (platform: PlatformKey, shortLabel: string, title: string) => (
-    <span
-      className={`${enabled.has(platform) ? `active ${platform}` : ""}${failed.has(platform) ? " failed" : ""}`}
-      title={
-        failed.has(platform)
-          ? l(`${title} · Đăng thất bại`, `${title} · Publishing failed`, `${title} · 发布失败`)
-          : title
-      }
-    >
-      {shortLabel}
-    </span>
-  );
+  const resultText = (status: string) =>
+    ({
+      success: l("Đã đăng xong", "Published", "已发布"),
+      failed: l("Đăng thất bại", "Publishing failed", "发布失败"),
+      skipped: l("Đã bỏ qua", "Skipped", "已跳过"),
+      uploading: l("Đang đăng", "Publishing", "正在发布"),
+    })[status] || l("Chưa đăng", "Not published yet", "尚未发布");
+  const resultMark = (platform: PlatformKey, shortLabel: string, title: string) => {
+    if (!enabled.has(platform)) return <span title={title}>{shortLabel}</span>;
+    const result = results?.[platform];
+    const status = String(result?.status || "pending");
+    const detail = String(result?.last_error || "").trim();
+    return (
+      <span
+        className={`result result-${status}`}
+        title={`${title} · ${resultText(status)}${detail ? ` — ${detail}` : ""}`}
+      >
+        {shortLabel}
+        {RESULT_SYMBOL[status] ? <b>{RESULT_SYMBOL[status]}</b> : null}
+      </span>
+    );
+  };
+  const mark = (platform: PlatformKey, shortLabel: string, title: string) =>
+    results ? (
+      resultMark(platform, shortLabel, title)
+    ) : (
+      <span
+        className={`${enabled.has(platform) ? `active ${platform}` : ""}${failed.has(platform) ? " failed" : ""}`}
+        title={
+          failed.has(platform)
+            ? l(`${title} · Đăng thất bại`, `${title} · Publishing failed`, `${title} · 发布失败`)
+            : title
+        }
+      >
+        {shortLabel}
+      </span>
+    );
   return (
     <div className="platform-marks" aria-label={l("Nền tảng đăng", "Publishing platforms", "发布平台")}>
       {mark("tiktok", "TK", "TikTok")}

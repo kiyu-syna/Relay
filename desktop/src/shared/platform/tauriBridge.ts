@@ -25,6 +25,8 @@ export function installTauriBridge(): void {
   window.dyna = {
     request: <T>(request: DynaRequest) => invoke<T>("dyna_api", { request }),
     backendInfo: () => invoke<Record<string, unknown>>("backend_info"),
+    jobMediaUrl: (profileId, videoId, kind) =>
+      invoke<string>("job_media_url", { profileId, videoId, kind }),
     async selectMedia() {
       const selected = await open({
         title: "Chọn video để đăng",

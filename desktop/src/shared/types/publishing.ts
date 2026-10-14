@@ -16,6 +16,8 @@ export type Job = {
   caption?: string;
   scheduled_at?: string;
   enabled_platforms?: PlatformKey[];
+  /** The downloaded file still exists, so a cover and in-app playback are available. */
+  media_available?: boolean;
   platforms?: Record<string, { status?: string; last_error?: string }>;
   active?: boolean;
   last_error?: string;
