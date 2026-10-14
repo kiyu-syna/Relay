@@ -99,6 +99,21 @@ export function formatCountdown(
   return l(`${rest} phút`, `${rest}m`, `${rest}分`);
 }
 
+/** Next scheduled time and how many scheduled videos are already past due. */
+export function scheduleSummary(jobs: Array<Pick<Job, "status" | "scheduled_at" | "active">>, now: number) {
+  const times = jobs
+    .filter((job) => job.status === "scheduled" && !job.active && job.scheduled_at)
+    .map((job) => new Date(job.scheduled_at as string).getTime())
+    .filter((time) => !Number.isNaN(time));
+  const overdue = times.filter((time) => time <= now).length;
+  const upcoming = times.filter((time) => time > now).sort((a, b) => a - b);
+  return {
+    scheduled: times.length,
+    overdue,
+    next: upcoming.length ? new Date(upcoming[0]).toISOString() : "",
+  };
+}
+
 /** Text of the status pill of a scheduled video: "Hẹn giờ · Còn 1 ngày 20 giờ". */
 export function scheduledPillText(
   job: Pick<Job, "scheduled_at">,

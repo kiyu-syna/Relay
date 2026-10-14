@@ -162,6 +162,7 @@ export type ProfileConfig = {
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;
+    daily_limit?: number;
     min_interval_minutes?: number;
     [key: string]: unknown;
   };
@@ -169,6 +170,8 @@ export type ProfileConfig = {
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;
+    daily_limit?: number;
+    min_interval_minutes?: number;
     preset?: string;
     crf?: number;
     [key: string]: unknown;
@@ -177,6 +180,8 @@ export type ProfileConfig = {
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;
+    daily_limit?: number;
+    min_interval_minutes?: number;
     [key: string]: unknown;
   };
   [key: string]: unknown;

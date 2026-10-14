@@ -27,8 +27,10 @@ import {
   CaptionEditDialog,
   failedPlatforms,
   isRetryWaiting,
+  formatCountdown,
   isScheduleEditable,
   scheduledPillText,
+  scheduleSummary,
   ScheduleEditDialog,
   useNow,
   jobLabel,
@@ -143,6 +145,37 @@ export default function PublishCenterPage() {
   const [editing, setEditing] = useState<Job | null>(null);
   const [rescheduling, setRescheduling] = useState<Job | null>(null);
   const now = useNow();
+  const scheduleNote = useMemo(() => {
+    const summary = scheduleSummary(jobs.data?.jobs || [], now);
+    if (!summary.scheduled) return "";
+    const parts: string[] = [];
+    if (summary.overdue) {
+      parts.push(
+        l(
+          `${summary.overdue} video đã quá giờ hẹn, Relay sẽ đăng ngay khi tài khoản sẵn sàng.`,
+          `${summary.overdue} videos are past their time; Relay publishes them as soon as the accounts are ready.`,
+          `${summary.overdue} 个视频已过预定时间，账户就绪后 Relay 会立即发布。`,
+        ),
+      );
+    }
+    if (summary.next) {
+      parts.push(
+        l(
+          `Video kế tiếp đăng lúc ${formatDateTime(summary.next)} (còn ${formatCountdown(summary.next, now, l)}).`,
+          `Next video publishes at ${formatDateTime(summary.next)} (in ${formatCountdown(summary.next, now, l)}).`,
+          `下一个视频发布于 ${formatDateTime(summary.next)}（还有 ${formatCountdown(summary.next, now, l)}）。`,
+        ),
+      );
+    }
+    parts.push(
+      l(
+        'Relay phải đang mở vào giờ đó. Đóng cửa sổ vẫn chạy ngầm ở khay hệ thống; chỉ chọn "Thoát hoàn toàn" mới dừng.',
+        'Relay must be running then. Closing the window keeps it running in the tray; only "Quit completely" stops it.',
+        "届时 Relay 必须保持运行。关闭窗口仍会在托盘后台运行，只有选择“完全退出”才会停止。",
+      ),
+    );
+    return parts.join(" ");
+  }, [jobs.data?.jobs, now, l]);
   const profileNames = useMemo(
     () => Object.fromEntries((profiles.data?.profiles || []).map((profile) => [profile.id, profile.name])),
     [profiles.data?.profiles],
@@ -801,6 +834,12 @@ export default function PublishCenterPage() {
           />
         ) : (
           <div className="publish-batch-list">
+            {scheduleNote && (
+              <div className="publish-schedule-note" role="status">
+                <Clock3 size={15} />
+                <span>{scheduleNote}</span>
+              </div>
+            )}
             {jobBatches.map((batch, batchIndex) => {
               const expanded = Boolean(expandedBatches[batch.key]);
               const uniqueVideos = new Set(batch.jobs.map((job) => job.video_id)).size;

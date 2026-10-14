@@ -19,6 +19,43 @@ import "./profiles.css";
 
 type CaptionMode = "default" | "original" | "translate" | "telegram";
 
+function PlatformNumberSetting({
+  title,
+  hint,
+  unit,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  title: string;
+  hint: string;
+  unit: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange(value: number): void;
+}) {
+  return (
+    <label className="platform-setting">
+      <span>
+        <strong>{title}</strong>
+        <small>{hint}</small>
+      </span>
+      <span className="platform-number">
+        <input
+          type="number"
+          min={min}
+          max={max}
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value) || 0)}
+        />
+        {unit && <em>{unit}</em>}
+      </span>
+    </label>
+  );
+}
+
 export default function ProfilesPage() {
   const {
     l,
@@ -64,8 +101,8 @@ export default function ProfilesPage() {
     ? Array.isArray(profile.default_captions)
       ? profile.default_captions
       : profile.default_caption
-      ? [profile.default_caption]
-      : []
+        ? [profile.default_caption]
+        : []
     : [];
 
   useEffect(() => {
@@ -73,8 +110,8 @@ export default function ProfilesPage() {
       const caps = Array.isArray(profile.default_captions)
         ? profile.default_captions
         : profile.default_caption
-        ? [profile.default_caption]
-        : [];
+          ? [profile.default_caption]
+          : [];
       setBulkText(caps.join("\n"));
     } else {
       setBulkText("");
@@ -138,7 +175,11 @@ export default function ProfilesPage() {
     {
       id: "translate",
       title: l("Tự dịch bằng AI", "AI translation", "AI 自动翻译"),
-      hint: l("Dịch mô tả gốc theo prompt của bạn", "Translate the original caption with your prompt", "按您的提示词翻译原始文案"),
+      hint: l(
+        "Dịch mô tả gốc theo prompt của bạn",
+        "Translate the original caption with your prompt",
+        "按您的提示词翻译原始文案",
+      ),
     },
     {
       id: "telegram",
@@ -335,13 +376,12 @@ export default function ProfilesPage() {
                   </div>
                 </label>
                 <div className="full caption-source-options">
-                  <span className="caption-source-title">{l("Nguồn mô tả khi đăng", "Caption source", "发布文案来源")}</span>
+                  <span className="caption-source-title">
+                    {l("Nguồn mô tả khi đăng", "Caption source", "发布文案来源")}
+                  </span>
                   <div className="caption-mode-grid" role="radiogroup">
                     {captionModes.map((mode) => (
-                      <label
-                        key={mode.id}
-                        className={`caption-mode ${captionMode === mode.id ? "selected" : ""}`}
-                      >
+                      <label key={mode.id} className={`caption-mode ${captionMode === mode.id ? "selected" : ""}`}>
                         <input
                           type="radio"
                           name={`caption-mode-${profile.id}`}
@@ -399,7 +439,10 @@ export default function ProfilesPage() {
                         <input
                           type="checkbox"
                           checked={profile.caption_options?.tiktok_use_original_desc === true}
-                          disabled={profile.caption_options?.tiktok_use_original_desc === true && profile.caption_options?.douyin_use_original_desc !== true}
+                          disabled={
+                            profile.caption_options?.tiktok_use_original_desc === true &&
+                            profile.caption_options?.douyin_use_original_desc !== true
+                          }
                           onChange={(event) => setCaptionOption({ tiktok_use_original_desc: event.target.checked })}
                         />
                         <span>{l("Video từ TikTok", "Videos from TikTok", "来自 TikTok 的视频")}</span>
@@ -408,10 +451,15 @@ export default function ProfilesPage() {
                         <input
                           type="checkbox"
                           checked={profile.caption_options?.douyin_use_original_desc === true}
-                          disabled={profile.caption_options?.douyin_use_original_desc === true && profile.caption_options?.tiktok_use_original_desc !== true}
+                          disabled={
+                            profile.caption_options?.douyin_use_original_desc === true &&
+                            profile.caption_options?.tiktok_use_original_desc !== true
+                          }
                           onChange={(event) => setCaptionOption({ douyin_use_original_desc: event.target.checked })}
                         />
-                        <span>{l("Video từ Douyin (tiếng Trung)", "Videos from Douyin (Chinese)", "来自抖音的视频（中文）")}</span>
+                        <span>
+                          {l("Video từ Douyin (tiếng Trung)", "Videos from Douyin (Chinese)", "来自抖音的视频（中文）")}
+                        </span>
                       </label>
                     </div>
                   )}
@@ -632,60 +680,63 @@ export default function ProfilesPage() {
                         <span>{l("Bật", "On", "开启")}</span>
                       </label>
                     </header>
-                    {key === "tiktok" && (
-                      <label>
-                        <span>
-                          {l(
-                            "Giãn cách giữa mỗi lần đăng (phút)",
-                            "Delay between posts (minutes)",
-                            "每次发布间隔时间（分钟）",
-                          )}
-                        </span>
-                        <input
-                          type="number"
-                          min="1"
-                          max="1440"
-                          value={profile.tiktok?.min_interval_minutes ?? 10}
-                          onChange={(event) =>
-                            updatePlatform(
-                              "tiktok",
-                              "min_interval_minutes",
-                              Math.max(1, Number(event.target.value) || 1),
-                            )
-                          }
-                        />
-                      </label>
-                    )}
+                    <div className="platform-settings">
+                      <PlatformNumberSetting
+                        title={l("Tối đa mỗi ngày", "Daily maximum", "每日上限")}
+                        hint={l("0 = không giới hạn", "0 = no limit", "0 = 不限制")}
+                        unit={l("video", "videos", "个视频")}
+                        value={profile[key]?.daily_limit ?? 0}
+                        min={0}
+                        max={200}
+                        onChange={(value) => updatePlatform(key, "daily_limit", Math.max(0, value))}
+                      />
+                      <PlatformNumberSetting
+                        title={l("Cách nhau tối thiểu", "Minimum gap", "最小间隔")}
+                        hint={
+                          key === "tiktok"
+                            ? l("giữa hai lần đăng", "between two posts", "两次发布之间")
+                            : l("0 = không giãn cách", "0 = no gap", "0 = 不间隔")
+                        }
+                        unit={l("phút", "min", "分钟")}
+                        value={profile[key]?.min_interval_minutes ?? (key === "tiktok" ? 10 : 0)}
+                        min={key === "tiktok" ? 1 : 0}
+                        max={1440}
+                        onChange={(value) =>
+                          updatePlatform(key, "min_interval_minutes", Math.max(key === "tiktok" ? 1 : 0, value))
+                        }
+                      />
+                    </div>
                     {key === "youtube" && (
-                      <label>
-                        <span>Preset FFmpeg</span>
-                        <select
-                          value={profile.youtube?.preset || "slow"}
-                          onChange={(event) => updatePlatform("youtube", "preset", event.target.value)}
-                        >
-                          {["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"].map((preset) => (
-                            <option key={preset}>{preset}</option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    {key === "youtube" && (
-                      <label>
-                        <span>
-                          {l(
-                            "CRF (thấp hơn = chất lượng cao hơn)",
-                            "CRF (lower = higher quality)",
-                            "CRF（越低质量越高）",
-                          )}
-                        </span>
-                        <input
-                          type="number"
-                          min="0"
-                          max="51"
-                          value={profile.youtube?.crf ?? 16}
-                          onChange={(event) => updatePlatform("youtube", "crf", Number(event.target.value))}
-                        />
-                      </label>
+                      <details className="platform-advanced">
+                        <summary>
+                          {l("Chất lượng video (nâng cao)", "Video quality (advanced)", "视频质量（高级）")}
+                        </summary>
+                        <div className="platform-settings">
+                          <label className="platform-setting">
+                            <span>
+                              <strong>Preset FFmpeg</strong>
+                              <small>{l("chậm hơn = đẹp hơn", "slower = better", "越慢越好")}</small>
+                            </span>
+                            <select
+                              value={profile.youtube?.preset || "slow"}
+                              onChange={(event) => updatePlatform("youtube", "preset", event.target.value)}
+                            >
+                              {["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"].map((preset) => (
+                                <option key={preset}>{preset}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <PlatformNumberSetting
+                            title="CRF"
+                            hint={l("thấp hơn = chất lượng cao hơn", "lower = higher quality", "越低质量越高")}
+                            unit=""
+                            value={profile.youtube?.crf ?? 16}
+                            min={0}
+                            max={51}
+                            onChange={(value) => updatePlatform("youtube", "crf", value)}
+                          />
+                        </div>
+                      </details>
                     )}
                   </div>
                 ))}

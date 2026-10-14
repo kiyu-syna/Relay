@@ -9,6 +9,7 @@ import {
   partialFailure,
   queueGroup,
   scheduledPillText,
+  scheduleSummary,
 } from "./JobCells";
 
 const job = (id: string, status: string, updated_at: string) => ({ id, status, updated_at });
@@ -158,5 +159,28 @@ describe("scheduled countdown", () => {
     expect(isScheduleEditable({ status: "failed_upload", active: false })).toBe(true);
     expect(isScheduleEditable({ status: "uploading", active: true })).toBe(false);
     expect(isScheduleEditable({ status: "completed", active: false })).toBe(false);
+  });
+});
+
+describe("schedule summary", () => {
+  const now = Date.parse("2026-10-14T13:00:00Z");
+
+  it("finds the next time and the videos already past due", () => {
+    const summary = scheduleSummary(
+      [
+        { status: "scheduled", scheduled_at: "2026-10-14T10:00:00Z" },
+        { status: "scheduled", scheduled_at: "2026-10-18T10:00:00Z" },
+        { status: "scheduled", scheduled_at: "2026-10-16T10:00:00Z" },
+        { status: "completed", scheduled_at: "2026-10-15T10:00:00Z" },
+        { status: "scheduled", scheduled_at: "2026-10-15T10:00:00Z", active: true },
+      ],
+      now,
+    );
+
+    expect(summary).toEqual({ scheduled: 3, overdue: 1, next: "2026-10-16T10:00:00.000Z" });
+  });
+
+  it("is empty without scheduled videos", () => {
+    expect(scheduleSummary([{ status: "completed" }], now)).toEqual({ scheduled: 0, overdue: 0, next: "" });
   });
 });
