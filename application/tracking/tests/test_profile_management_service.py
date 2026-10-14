@@ -91,6 +91,16 @@ class ProfileManagementServiceTests(unittest.TestCase):
         self.assertEqual(saved["facebook"]["min_interval_minutes"], 0)
         self.assertEqual(saved["tiktok"]["min_interval_minutes"], 10)
 
+    def test_publish_hours_default_and_are_cleaned(self):
+        profile = self._profile("1")
+        self.assertEqual(self.service.save("1", profile)["publish_hours"], ["17:00"])
+
+        profile["publish_hours"] = ["19:30", "7:05", "bad", "19:30", "25:61"]
+        self.assertEqual(self.service.save("1", profile)["publish_hours"], ["07:05", "19:30"])
+
+        profile["publish_hours"] = ["nonsense"]
+        self.assertEqual(self.service.save("1", profile)["publish_hours"], ["17:00"])
+
     def test_initial_scan_mode_defaults_and_validation(self):
         profile = self._profile("1")
         self.assertEqual(profile["initial_scan_mode"], "skip_existing")

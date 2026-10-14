@@ -50,6 +50,7 @@ class ExtensionUploadRequest:
     scheduled_at: str = ""
     batch_id: str = ""
     batch_name: str = ""
+    hold: bool = False  # keep the video in the queue without a time; nothing is published
 
 
 class _ExtensionMonitor:
@@ -251,6 +252,8 @@ class ExtensionUploadService:
                 raise RuntimeError(f"Relay không thể nhận file video: {exc}") from exc
             if request.scheduled_at:
                 self.jobs.set_schedule(profile_id, video_id, request.scheduled_at)
+            elif request.hold:
+                self.jobs.clear_schedule(profile_id, video_id)
             else:
                 self._start_processing(profile_id, profile, video, source, source_path)
         return {"accepted": True, "duplicate": False, "job": self.jobs.get_job(profile_id, video_id)}
@@ -393,7 +396,7 @@ class ExtensionUploadService:
             source_key = str(job.get("source_key") or "")
             if source_key not in INGEST_SOURCE_KEYS:
                 continue
-            if str(job.get("status") or "") == "scheduled":
+            if str(job.get("status") or "") in {"scheduled", "unscheduled"}:
                 continue
             if job.get("active") or str(job.get("status") or "").startswith("failed"):
                 continue

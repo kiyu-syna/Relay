@@ -64,6 +64,31 @@ class JobActionPayload(BaseModel):
     video_id: str = Field(min_length=1)
 
 
+class CalendarVideoPayload(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=32)
+    video_id: str = Field(min_length=1, max_length=128)
+
+
+class CalendarMovePayload(BaseModel):
+    class Move(BaseModel):
+        profile_id: str = Field(min_length=1, max_length=32)
+        video_id: str = Field(min_length=1, max_length=128)
+        scheduled_at: str | None = Field(default=None, max_length=64)
+
+    moves: list[Move] = Field(min_length=1, max_length=200)
+    allow_over_limit: bool = False
+
+
+class CalendarPlanPayload(BaseModel):
+    videos: list[CalendarVideoPayload] = Field(min_length=1, max_length=200)
+    start_day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    per_day: int = Field(default=1, ge=1, le=20)
+    day_step: int = Field(default=1, ge=1, le=30)
+    hours: list[str] = Field(default_factory=list, max_length=20)
+    window_start: str = Field(default="10:00", pattern=r"^\d{1,2}:\d{2}$")
+    window_end: str = Field(default="21:00", pattern=r"^\d{1,2}:\d{2}$")
+
+
 class JobSchedulePayload(BaseModel):
     profile_id: str = Field(min_length=1)
     video_id: str = Field(min_length=1)
@@ -108,6 +133,7 @@ class ManualPublishPayload(BaseModel):
     file_paths: list[str] = Field(default_factory=list, max_length=50)
     caption: str = Field(default="", max_length=10000)
     batch_name: str = Field(default="", max_length=160)
+    hold_unscheduled: bool = False
     items: list[ManualPublishItemPayload] = Field(default_factory=list, max_length=50)
     targets: list[ManualPublishTargetPayload] = Field(min_length=1, max_length=50)
 

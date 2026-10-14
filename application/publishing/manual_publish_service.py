@@ -51,6 +51,8 @@ class ManualPublishRequest:
     batch_name: str = ""
     targets: tuple[ManualPublishTarget, ...] = ()
     items: tuple[ManualPublishItem, ...] = ()
+    # Items without a time go to the calendar's unscheduled list instead of publishing now.
+    hold_unscheduled: bool = False
 
 
 class ManualPublishService:
@@ -129,8 +131,8 @@ class ManualPublishService:
         if current is None or str(current.get("source_key") or "") != LOCAL_SOURCE_KEY:
             raise KeyError(f"{profile_id}:{video_id}")
         status = str(current.get("status") or "")
-        if status != "scheduled" and not status.startswith("failed"):
-            raise RuntimeError("Chỉ đổi được lịch của video đang chờ đến giờ hoặc bị lỗi.")
+        if status not in {"scheduled", "unscheduled"} and not status.startswith("failed"):
+            raise RuntimeError("Chỉ đổi được lịch của video chưa xếp lịch, đang chờ đến giờ hoặc bị lỗi.")
         if not Path(str(current.get("download_path") or "")).is_file():
             raise FileNotFoundError("Không còn bản sao video do Relay quản lý cho lịch đăng này.")
         job = self.ingest.jobs.set_schedule(str(profile_id), str(video_id), scheduled)
@@ -237,6 +239,7 @@ class ManualPublishService:
                         scheduled_at=scheduled_at,
                         batch_id=batch_id,
                         batch_name=batch_name,
+                        hold=bool(request.hold_unscheduled and not scheduled_at),
                     )
                 )
                 accepted.append(
@@ -258,7 +261,8 @@ class ManualPublishService:
             "file_count": len(normalized_items),
             "job_count": len(accepted),
             "scheduled_count": scheduled_count,
-            "immediate_count": len(normalized_items) - scheduled_count,
+            "held_count": (len(normalized_items) - scheduled_count) if request.hold_unscheduled else 0,
+            "immediate_count": 0 if request.hold_unscheduled else len(normalized_items) - scheduled_count,
             "jobs": accepted,
         }
 

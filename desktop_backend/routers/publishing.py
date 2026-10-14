@@ -148,6 +148,7 @@ def register_routes(app, context, protected) -> None:
                     file_paths=tuple(payload.file_paths),
                     caption=payload.caption,
                     batch_name=payload.batch_name,
+                    hold_unscheduled=payload.hold_unscheduled,
                     items=tuple(
                         ManualPublishItem(
                             file_path=item.file_path,

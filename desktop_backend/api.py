@@ -55,6 +55,7 @@ from application.publishing.manual_publish_service import (
     ManualPublishService,
     ManualPublishTarget,
 )
+from application.publishing.calendar_service import CalendarService
 from application.publishing.douyin_selection_service import DouyinSelectionService
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
 from application.workflows.telegram_remote_action_worker import TelegramRemoteActionWorker
@@ -105,6 +106,7 @@ class ApiContext:
             self.profiles,
         )
         self.manual_publish = manual_publish or ManualPublishService(self.extension_uploads)
+        self.calendar = CalendarService(self.manual_publish)
         self.douyin_selections = douyin_selections or DouyinSelectionService(
             self.manual_publish
         )
@@ -284,6 +286,7 @@ def create_app(
     from desktop_backend.routers import (
         assistant,
         browser,
+        calendar as calendar_routes,
         extension,
         jobs,
         logs,
@@ -303,6 +306,7 @@ def create_app(
         APP_VERSION=APP_VERSION,
     )
     publishing.register_routes(app, context, protected)
+    calendar_routes.register_routes(app, context, protected, calendar=context.calendar)
     system.register_routes(app, protected, APP_VERSION=APP_VERSION)
     assistant.register_routes(app, context, protected)
     browser.register_routes(app, context, protected, hooks=hooks)

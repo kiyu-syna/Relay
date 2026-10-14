@@ -609,6 +609,23 @@ class VideoJobStore:
         self._record_history(profile_id, video_id, "status", status=str(result["status"]))
         return result
 
+    def clear_schedule(self, profile_id: str, video_id: str) -> dict:
+        """Take a video off the calendar: it stays in the queue but is not published until scheduled."""
+        key = self.job_key(profile_id, video_id)
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            job = data["jobs"].get(key)
+            if not job:
+                raise KeyError(key)
+            job["scheduled_at"] = ""
+            job["status"] = "unscheduled"
+            job["last_error"] = ""
+            job["updated_at"] = _now()
+            self._save_unlocked(data)
+            result = copy.deepcopy(job)
+        self._record_history(profile_id, video_id, "status", status="unscheduled")
+        return result
+
     def set_download_path(self, profile_id: str, video_id: str, download_path: str) -> None:
         key = self.job_key(profile_id, video_id)
         with _STORE_LOCK:

@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import core.config as config
 from core.runtime_paths import profile_state_dir
+from application.publishing.schedule_planner import format_hours, parse_hours
 from application.tracking.sources import (
     DEFAULT_SOURCE_INTERVAL_MINUTES,
     get_tracking_sources,
@@ -237,6 +238,7 @@ class ProfileManagementService:
                 "translate_prompt": "",
             },
             "check_interval_minutes": 15,
+            "publish_hours": ["17:00"],
             "processing_priority": 100,
             "initial_scan_mode": "skip_existing",
             "browser": self._normalize_browser_config({}),
@@ -418,6 +420,9 @@ class ProfileManagementService:
             section.pop("channel_id", None)
             section.pop("profile_url", None)
             profile[platform] = section
+
+        hours = parse_hours(profile.get("publish_hours") or [])
+        profile["publish_hours"] = format_hours(hours) or ["17:00"]
 
         tiktok = profile["tiktok"]
         try:
