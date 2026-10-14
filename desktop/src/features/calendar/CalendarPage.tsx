@@ -87,6 +87,18 @@ export default function CalendarPage() {
     [unscheduled, selection],
   );
   const covered = daysCovered(data?.items || [], new Date(now));
+  // A profile that has used the calendar but has three days or fewer left (or none) needs videos.
+  const runningOut = useMemo(
+    () =>
+      Object.keys(profiles)
+        .map((id) => {
+          const own = (data?.items || []).filter((item) => item.profile_id === id);
+          return { id, days: daysCovered(own, new Date(now)), used: own.length > 0 };
+        })
+        .filter(({ days, used }) => used && days <= 3)
+        .filter(({ id }) => !profileFilter.length || profileFilter.includes(id)),
+    [profiles, data?.items, now, profileFilter],
+  );
   const days = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor]);
   const monthTitle = new Date(cursor.year, cursor.month, 1).toLocaleDateString(document.documentElement.lang || "vi", {
     month: "long",
@@ -235,16 +247,22 @@ export default function CalendarPage() {
               : l("Chưa có video nào được hẹn giờ.", "Nothing is scheduled yet.", "尚无已定时的视频。")}
           </span>
         </div>
-        {covered > 0 && covered <= 3 && (
-          <div className="calendar-banner warning">
+        {runningOut.map(({ id, days }) => (
+          <div className="calendar-banner warning" key={id}>
             <CircleAlert size={15} />
-            {l(
-              `Lịch sắp hết: chỉ còn ${covered} ngày có video. Thêm video hoặc dùng "Tự xếp lịch".`,
-              `The calendar is running out: only ${covered} days have videos. Add videos or use "Auto-schedule".`,
-              `日历即将用完：仅剩 ${covered} 天有视频。请添加视频或使用“自动排期”。`,
-            )}
+            {days > 0
+              ? l(
+                  `Hồ sơ P${id} · ${profiles[id]?.name} sắp hết lịch: chỉ còn ${days} ngày có video. Thêm video hoặc dùng "Tự xếp lịch".`,
+                  `Profile P${id} · ${profiles[id]?.name} is running out: only ${days} days have videos. Add videos or use "Auto-schedule".`,
+                  `配置文件 P${id} · ${profiles[id]?.name} 即将用完：仅剩 ${days} 天有视频。请添加视频或使用“自动排期”。`,
+                )
+              : l(
+                  `Hồ sơ P${id} · ${profiles[id]?.name} đã hết lịch: không còn video nào hẹn giờ.`,
+                  `Profile P${id} · ${profiles[id]?.name} has nothing scheduled any more.`,
+                  `配置文件 P${id} · ${profiles[id]?.name} 已无定时视频。`,
+                )}
           </div>
-        )}
+        ))}
         {error && (
           <div className="calendar-banner danger" role="alert">
             <CircleAlert size={15} />

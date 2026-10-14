@@ -80,6 +80,7 @@ describe("CalendarPage", () => {
     expect(screen.getByText(/Unscheduled · 1/)).toBeTruthy();
     expect(screen.getByText("Caption u")).toBeTruthy();
     expect(screen.getByText(/Scheduled for the next 3 days/)).toBeTruthy();
+    expect(screen.getByText(/Creator is running out: only 3 days have videos/)).toBeTruthy();
   });
 
   it("moves a scheduled video to another day keeping its time", async () => {

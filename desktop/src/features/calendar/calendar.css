@@ -519,6 +519,15 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+}
+.calendar-plan-mode input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--accent);
 }
 .calendar-plan-note {
   margin: 0;
