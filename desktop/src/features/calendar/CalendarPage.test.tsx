@@ -168,7 +168,7 @@ describe("CalendarPage", () => {
 
     fireEvent.click(cellOf("16"));
 
-    expect(screen.getByText("Publish now")).toBeTruthy();
+    expect(within(document.querySelector(".calendar-day-panel") as HTMLElement).getByText("Publish now")).toBeTruthy();
     expect(screen.getByText("Take off the calendar")).toBeTruthy();
     expect(screen.getByText("Caption a")).toBeTruthy();
   });
@@ -180,5 +180,56 @@ describe("CalendarPage", () => {
 
     expect(screen.getByText("Auto-schedule 1 videos")).toBeTruthy();
     expect(screen.getByText("Preview")).toBeTruthy();
+  });
+
+  it("creates a publish-now job straight from the calendar", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    (window as unknown as { dyna: unknown }).dyna = { selectMedia: vi.fn().mockResolvedValue(["C:/videos/new.mp4"]) };
+    requestMock.mockResolvedValue({ ok: true, job_count: 1 });
+    render(<CalendarPage />);
+
+    fireEvent.click(screen.getByText("New job"));
+    fireEvent.click(await screen.findByText("Choose videos..."));
+    const caption = await screen.findByPlaceholderText("Caption");
+    fireEvent.change(caption, { target: { value: "My caption #fyp" } });
+    fireEvent.click(screen.getByLabelText("TikTok"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Publish now" }));
+
+    await waitFor(() => expect(requestMock).toHaveBeenCalled());
+    const [path, options] = requestMock.mock.calls[0] as [string, { body: Record<string, unknown> }];
+    expect(path).toBe("/api/publisher/jobs");
+    expect(options.body.hold_unscheduled).toBe(false);
+    expect(options.body.items).toEqual([
+      { file_path: "C:/videos/new.mp4", caption: "My caption #fyp", scheduled_at: "" },
+    ]);
+    expect(options.body.targets).toEqual([{ profile_id: "1", platforms: ["tiktok"] }]);
+    expect(confirm).toHaveBeenCalled();
+    confirm.mockRestore();
+    delete (window as unknown as { dyna?: unknown }).dyna;
+  });
+
+  it("opens the new-job dialog for a day with the schedule option selected", () => {
+    render(<CalendarPage />);
+
+    fireEvent.click(within(cellOf("22")).getByTitle("New job for this day"));
+
+    expect((screen.getByLabelText("At a time") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("publishes an unscheduled video right away from its card", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    requestMock.mockResolvedValue({ ok: true });
+    render(<CalendarPage />);
+
+    fireEvent.click(
+      within(document.querySelector(".calendar-unscheduled-card") as HTMLElement).getByText("Publish now"),
+    );
+
+    await waitFor(() => expect(requestMock).toHaveBeenCalled());
+    expect(requestMock).toHaveBeenCalledWith("/api/publisher/jobs/schedule", {
+      method: "POST",
+      body: { profile_id: "1", video_id: "u", publish_now: true },
+    });
+    confirm.mockRestore();
   });
 });

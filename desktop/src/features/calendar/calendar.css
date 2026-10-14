@@ -576,3 +576,115 @@
     max-height: none;
   }
 }
+
+.calendar-new-job {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.calendar-banner.success {
+  background: color-mix(in srgb, var(--success, #2f9e5f) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--success, #2f9e5f) 45%, var(--border));
+}
+.calendar-cell-add {
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  margin: 0 auto 0 4px;
+  padding: 0;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.calendar-cell:hover .calendar-cell-add {
+  opacity: 1;
+}
+.calendar-cell-add:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.calendar-unscheduled-publish {
+  grid-column: 3;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.calendar-unscheduled-publish:hover {
+  background: var(--accent-soft);
+}
+.newjob-section {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.newjob-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.newjob-files {
+  display: grid;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.newjob-file {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.newjob-file > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.newjob-file input {
+  min-height: 32px;
+  padding: 4px 8px;
+}
+.newjob-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+}
+.newjob-profile > span {
+  min-width: 150px;
+  font-weight: 600;
+}
+.newjob-platform {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.newjob-platform input {
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}

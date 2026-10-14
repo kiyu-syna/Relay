@@ -1,4 +1,4 @@
-import { CalendarPlus, ChevronLeft, ChevronRight, CircleAlert, Clock3, X } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, CircleAlert, Clock3, FilePlus2, Plus, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { formatDateTime, request } from "../../shared/api/client";
 import { EmptyState, Section } from "../../shared/components/Common";
@@ -19,6 +19,7 @@ import type {
   PlanAssignment,
 } from "../../shared/types/calendar";
 import AutoPlanDialog from "./AutoPlanDialog";
+import NewJobDialog from "./NewJobDialog";
 import { CalendarCard, DayRow, UnscheduledCard } from "./CalendarCards";
 import {
   daysCovered,
@@ -53,6 +54,8 @@ export default function CalendarPage() {
   const [playing, setPlaying] = useState<CalendarItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [newJob, setNewJob] = useState<{ day: Date | null } | null>(null);
 
   const range = useMemo(() => gridRange(cursor.year, cursor.month), [cursor]);
   const overview = usePolling<CalendarOverview>(
@@ -219,6 +222,10 @@ export default function CalendarPage() {
             >
               {l("Hôm nay", "Today", "今天")}
             </button>
+            <button className="primary-button calendar-new-job" onClick={() => setNewJob({ day: null })}>
+              <FilePlus2 size={14} />
+              {l("Tạo tác vụ", "New job", "新建任务")}
+            </button>
           </div>
         }
       >
@@ -263,6 +270,15 @@ export default function CalendarPage() {
                 )}
           </div>
         ))}
+        {notice && (
+          <div className="calendar-banner success" role="status">
+            <Clock3 size={15} />
+            <span>{notice}</span>
+            <button className="icon-button" onClick={() => setNotice("")} title={l("Đóng", "Close", "关闭")}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
         {error && (
           <div className="calendar-banner danger" role="alert">
             <CircleAlert size={15} />
@@ -349,6 +365,7 @@ export default function CalendarPage() {
                           setDropDay("");
                         }}
                         onEdit={() => setEditingCaption(item)}
+                        onPublishNow={() => void publishNow(item)}
                       />
                     ))}
                   </div>
@@ -407,6 +424,18 @@ export default function CalendarPage() {
                     >
                       <div className="calendar-cell-head">
                         <span className="calendar-day-number">{day.getDate()}</span>
+                        {!isPast && (
+                          <button
+                            className="calendar-cell-add"
+                            title={l("Tạo tác vụ cho ngày này", "New job for this day", "为这一天新建任务")}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setNewJob({ day });
+                            }}
+                          >
+                            <Plus size={12} />
+                          </button>
+                        )}
                         {load.count > 0 && (
                           <span
                             className={`calendar-load ${load.over ? "over" : ""}`}
@@ -519,6 +548,17 @@ export default function CalendarPage() {
           }}
           onApplied={async () => {
             setSelection([]);
+            await overview.refresh();
+          }}
+        />
+      )}
+      {newJob && (
+        <NewJobDialog
+          profiles={profiles}
+          initialDay={newJob.day}
+          onClose={() => setNewJob(null)}
+          onCreated={async (message) => {
+            setNotice(message);
             await overview.refresh();
           }}
         />

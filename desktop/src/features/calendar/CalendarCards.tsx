@@ -86,6 +86,7 @@ export function UnscheduledCard({
   onDragStart,
   onDragEnd,
   onEdit,
+  onPublishNow,
 }: {
   item: CalendarItem;
   selected: boolean;
@@ -94,6 +95,7 @@ export function UnscheduledCard({
   onDragStart(): void;
   onDragEnd(): void;
   onEdit(): void;
+  onPublishNow(): void;
 }) {
   const { l } = useI18n();
   return (
@@ -119,6 +121,14 @@ export function UnscheduledCard({
         <small>
           P{item.profile_id} · {(item.enabled_platforms || []).map((platform) => PLATFORM_LETTER[platform]).join(" ")}
         </small>
+      </button>
+      <button
+        className="calendar-unscheduled-publish"
+        onClick={onPublishNow}
+        title={l("Đăng video này ngay", "Publish this video now", "立即发布此视频")}
+      >
+        <Send size={12} />
+        {l("Đăng ngay", "Publish now", "立即发布")}
       </button>
     </div>
   );

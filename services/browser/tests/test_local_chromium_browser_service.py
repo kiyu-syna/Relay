@@ -297,6 +297,19 @@ class LocalChromiumBrowserServiceTests(unittest.TestCase):
 
             self.assertNotIn("user_agent", options)
 
+    def test_background_window_opens_on_screen(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            profile["browser"].update({"headless": False, "background": True})
+            config = service.resolve_local_chromium_config(profile)
+
+            args = service.local_chromium_launch_options(config)["args"]
+
+            positions = [a for a in args if a.startswith("--window-position=")]
+            self.assertEqual(positions, ["--window-position=80,60"])
+            for value in positions[0].split("=", 1)[1].split(","):
+                self.assertGreaterEqual(int(value), 0)
+
     def test_crash_output_is_summarized_in_vietnamese(self):
         noisy_error = """BrowserType.launch_persistent_context: Target page, context or browser has been closed
 Browser logs:

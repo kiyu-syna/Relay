@@ -266,7 +266,7 @@ def _launch_args(
             )
         )
     if config.background and (safe_mode or not config.headless) and not visible:
-        args.extend(("--window-position=-32000,-32000", "--window-size=1280,720"))
+        args.extend(("--window-position=80,60", "--window-size=1280,720"))
     elif visible:
         args.append("--window-size=1280,900")
     return args
