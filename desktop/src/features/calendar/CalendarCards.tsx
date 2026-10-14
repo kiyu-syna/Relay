@@ -63,7 +63,10 @@ export function CalendarCard({
         onDragStart?.();
       }}
       onDragEnd={onDragEnd}
-      onClick={onOpen}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen?.();
+      }}
       title={item.caption}
     >
       <Cover item={item} className="calendar-card-cover" />

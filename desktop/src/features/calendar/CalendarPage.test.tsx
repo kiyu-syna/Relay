@@ -166,7 +166,7 @@ describe("CalendarPage", () => {
   it("opens the day panel with the video's actions", () => {
     render(<CalendarPage />);
 
-    fireEvent.click(cellOf("16"));
+    fireEvent.click(within(cellOf("16")).getByText("17:00"));
 
     expect(within(document.querySelector(".calendar-day-panel") as HTMLElement).getByText("Publish now")).toBeTruthy();
     expect(screen.getByText("Take off the calendar")).toBeTruthy();
@@ -188,7 +188,8 @@ describe("CalendarPage", () => {
     requestMock.mockResolvedValue({ ok: true, job_count: 1 });
     render(<CalendarPage />);
 
-    fireEvent.click(screen.getByText("New job"));
+    fireEvent.click(cellOf("22"));
+    fireEvent.click(screen.getByLabelText("Publish now"));
     fireEvent.click(await screen.findByText("Choose videos..."));
     const caption = await screen.findByPlaceholderText("Caption");
     fireEvent.change(caption, { target: { value: "My caption #fyp" } });
@@ -208,10 +209,10 @@ describe("CalendarPage", () => {
     delete (window as unknown as { dyna?: unknown }).dyna;
   });
 
-  it("opens the new-job dialog for a day with the schedule option selected", () => {
+  it("clicking a day opens the new-job dialog for that day with the schedule option selected", () => {
     render(<CalendarPage />);
 
-    fireEvent.click(within(cellOf("22")).getByTitle("New job for this day"));
+    fireEvent.click(cellOf("22"));
 
     expect((screen.getByLabelText("At a time") as HTMLInputElement).checked).toBe(true);
   });

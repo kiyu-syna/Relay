@@ -1,4 +1,4 @@
-import { CalendarPlus, ChevronLeft, ChevronRight, CircleAlert, Clock3, FilePlus2, Plus, X } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, CircleAlert, Clock3, FilePlus2, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { formatDateTime, request } from "../../shared/api/client";
 import { EmptyState, Section } from "../../shared/components/Common";
@@ -222,10 +222,6 @@ export default function CalendarPage() {
             >
               {l("Hôm nay", "Today", "今天")}
             </button>
-            <button className="primary-button calendar-new-job" onClick={() => setNewJob({ day: null })}>
-              <FilePlus2 size={14} />
-              {l("Tạo tác vụ", "New job", "新建任务")}
-            </button>
           </div>
         }
       >
@@ -410,7 +406,16 @@ export default function CalendarPage() {
                     <div
                       key={key}
                       className={className}
-                      onClick={() => setSelectedDay(selectedDay === key ? "" : key)}
+                      title={
+                        isPast
+                          ? undefined
+                          : l("Bấm vào ngày để tạo tác vụ", "Click the day to create a job", "点击日期创建任务")
+                      }
+                      onClick={() => {
+                        // A day that is over can only be looked at; any other day creates a job.
+                        if (isPast) setSelectedDay(selectedDay === key && list.length ? "" : list.length ? key : "");
+                        else setNewJob({ day });
+                      }}
                       onDragOver={(event) => {
                         if (!dragKey || isPast) return;
                         event.preventDefault();
@@ -424,18 +429,6 @@ export default function CalendarPage() {
                     >
                       <div className="calendar-cell-head">
                         <span className="calendar-day-number">{day.getDate()}</span>
-                        {!isPast && (
-                          <button
-                            className="calendar-cell-add"
-                            title={l("Tạo tác vụ cho ngày này", "New job for this day", "为这一天新建任务")}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setNewJob({ day });
-                            }}
-                          >
-                            <Plus size={12} />
-                          </button>
-                        )}
                         {load.count > 0 && (
                           <span
                             className={`calendar-load ${load.over ? "over" : ""}`}
@@ -468,7 +461,17 @@ export default function CalendarPage() {
                             onOpen={() => setSelectedDay(key)}
                           />
                         ))}
-                        {more > 0 && <span className="calendar-more">+{more}</span>}
+                        {more > 0 && (
+                          <button
+                            className="calendar-more"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setSelectedDay(key);
+                            }}
+                          >
+                            +{more}
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -499,6 +502,15 @@ export default function CalendarPage() {
                     <X size={16} />
                   </button>
                 </header>
+                {parseDayKey(selectedDay).getTime() >= today.getTime() && (
+                  <button
+                    className="small-button calendar-day-add"
+                    onClick={() => setNewJob({ day: parseDayKey(selectedDay) })}
+                  >
+                    <FilePlus2 size={13} />
+                    {l("Tạo tác vụ cho ngày này", "New job for this day", "为这一天新建任务")}
+                  </button>
+                )}
                 {dayItems.length === 0 ? (
                   <p className="calendar-empty-note">
                     {l("Không có video nào ngày này.", "No videos on this day.", "这天没有视频。")}
