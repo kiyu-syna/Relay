@@ -68,6 +68,8 @@
   .publish-caption-tool-panel { grid-template-columns: 1fr; }.publish-caption-tool-panel > div { flex-wrap: wrap; }
   .publish-queue-batch-header { grid-template-columns: 18px 30px minmax(0, 1fr); }.publish-queue-batch-progress { grid-column: 3; justify-content: flex-start; }
 }
-.publish-park-toggle { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; margin-right: 12px; font-size: 13px; cursor: pointer; }
+.publish-submit-bar > div:first-child { display: grid; gap: 8px; align-content: center; }
+.publish-park-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.publish-park-toggle input { width: 15px; height: 15px; min-height: 0; padding: 0; flex: none; accent-color: var(--accent); }
 .publish-park-toggle span { display: grid; gap: 1px; }
 .publish-park-toggle small { color: var(--muted); font-size: 11px; font-weight: 400; }
