@@ -92,8 +92,9 @@ class TikTokUploaderLoggingTests(unittest.TestCase):
             video_path.write_bytes(b"video")
             video = SimpleNamespace(aweme_id="video-1", desc="caption")
             profile = {
-                "id": "3",
-                "tiktok": {"gemlogin_profile_id": "3", "enabled": True},
+                # Not a real profile id: the test must never read a real TikTok cooldown.
+                "id": "tiktok-test",
+                "tiktok": {"gemlogin_profile_id": "tiktok-test", "enabled": True},
                 "browser": {"provider": "local_chromium"},
             }
             context = Mock()

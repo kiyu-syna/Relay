@@ -12,6 +12,7 @@ from profile_automation.browser_utils import set_video_file_background
 from profile_automation.uploaders.base_uploader import BaseUploader, UploadUnconfirmed
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
+from services.browser.shared_browser_pump import sleep as pump_sleep
 from services.browser.browser_profile_service import (
     browser_profile_label,
     connected_browser_profile as connected_gemlogin_profile,
@@ -85,7 +86,7 @@ def _find_visible_aria_button(page: Page, labels: tuple[str, ...], timeout_ms: i
                         return button
                 except Exception:
                     continue
-        time.sleep(0.5)
+        pump_sleep(0.5)
     raise TimeoutError(f"Không tìm thấy nút đang hoạt động: {', '.join(labels)}")
 
 
@@ -121,7 +122,7 @@ def _click_visible_text_button(
                     return True
                 except Exception:
                     continue
-        time.sleep(0.5)
+        pump_sleep(0.5)
     if required:
         raise TimeoutError(f"Không tìm thấy nút đang hoạt động: {', '.join(labels)}")
     return False
@@ -216,7 +217,7 @@ def _wait_for_facebook_publish_confirmation(
             return signal
         if time.monotonic() >= deadline:
             return ""
-        time.sleep(2)
+        pump_sleep(2)
 
 
 def _wait_for_upload_complete(
@@ -241,7 +242,7 @@ def _wait_for_upload_complete(
             elapsed = int(timeout_seconds - max(0, deadline - now))
             on_progress(elapsed, timeout_seconds)
             last_log_at = now
-        time.sleep(1)
+        pump_sleep(1)
     raise TimeoutError("Facebook không báo tải video xong 100% trong thời gian chờ.")
 
 
@@ -272,7 +273,7 @@ def _wait_for_reel_safe(
             elapsed = int(timeout_seconds - max(0, deadline - now))
             on_progress(elapsed, timeout_seconds)
             last_log_at = now
-        time.sleep(1)
+        pump_sleep(1)
     raise TimeoutError("Facebook không xác nhận thước phim an toàn trong thời gian chờ.")
 
 
@@ -329,6 +330,7 @@ class FacebookUploader(BaseUploader):
         response_trace: dict = {}
         upload_succeeded = False
         publish_confirmation = ""
+        diagnostic_recorded = False
         try:
             progress(2, "Đang kết nối Chromium %s.", browser_label)
             with connected_gemlogin_profile(
@@ -345,6 +347,24 @@ class FacebookUploader(BaseUploader):
                 page = create_background_page(browser, context)
                 page_cleanup.callback(_close_page_quietly, page)
                 response_trace = attach_response_trace(page)
+
+                def record_failure_while_browser_is_open(exc_type, exc, _traceback):
+                    # The screenshot needs the live browser, which closes when this block exits.
+                    nonlocal diagnostic_recorded
+                    if isinstance(exc, Exception):
+                        diagnostic_recorded = True
+                        record_browser_diagnostic(
+                            page=page,
+                            profile_id=profile_id,
+                            video_id=video_id,
+                            platform="facebook",
+                            error=exc,
+                            url=profile_url,
+                            last_response=response_trace,
+                        )
+                    return False
+
+                page_cleanup.push(record_failure_while_browser_is_open)
                 page.goto(profile_url, wait_until="domcontentloaded", timeout=60000)
                 progress(3, "Trang Facebook đã tải xong.")
 
@@ -382,7 +402,7 @@ class FacebookUploader(BaseUploader):
                 for step in range(2):
                     _click_aria_button(page, ("Tiếp", "Next"), timeout_ms=60000)
                     progress(6, "Đã nhấn Tiếp %s/2.", step + 1)
-                    time.sleep(2)
+                    pump_sleep(2)
 
                 caption_box = page.locator(
                     'div[contenteditable="true"][role="textbox"]'
@@ -449,15 +469,16 @@ class FacebookUploader(BaseUploader):
                 time.monotonic() - started_at,
                 exc,
             )
-            record_browser_diagnostic(
-                page=page,
-                profile_id=profile_id,
-                video_id=str(video.aweme_id),
-                platform="facebook",
-                error=exc,
-                url=profile_url,
-                last_response=response_trace,
-            )
+            if not diagnostic_recorded:
+                record_browser_diagnostic(
+                    page=page,
+                    profile_id=profile_id,
+                    video_id=str(video.aweme_id),
+                    platform="facebook",
+                    error=exc,
+                    url=profile_url,
+                    last_response=response_trace,
+                )
         finally:
             if page is not None:
                 _close_page_quietly(page)

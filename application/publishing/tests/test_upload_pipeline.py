@@ -72,7 +72,8 @@ class UploadPipelineTests(unittest.TestCase):
             "video.mp4",
             SimpleNamespace(aweme_id="video-1"),
             {
-                "id": "3",
+                # Not a real profile id: this test must never read a real TikTok cooldown.
+                "id": "unconfirmed-test",
                 "tiktok": {"enabled": True},
                 "facebook": {"enabled": False},
                 "youtube": {"enabled": False},

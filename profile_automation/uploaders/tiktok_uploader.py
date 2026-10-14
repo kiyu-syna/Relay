@@ -12,6 +12,7 @@ from profile_automation.uploaders.tiktok_cooldown import (
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
+from services.browser.shared_browser_pump import sleep as pump_sleep
 from services.integrations.intervention_notifier import notify_intervention
 from profile_automation.browser_utils import is_captcha_present, set_video_file_background
 import core.config as config
@@ -131,7 +132,7 @@ def _confirm_post_while_checking(page, timeout_seconds: float = 6) -> None:
                     return
             except Exception:
                 continue
-        time.sleep(0.5)
+        pump_sleep(0.5)
 
 
 def _wait_for_publish_confirmation(
@@ -146,7 +147,7 @@ def _wait_for_publish_confirmation(
             return signal
         if time.monotonic() >= deadline:
             return ""
-        time.sleep(2)
+        pump_sleep(2)
 
 def _type_caption_with_tiktok_hashtags(page, caption_text: str):
     text = caption_text or ""
@@ -157,13 +158,13 @@ def _type_caption_with_tiktok_hashtags(page, caption_text: str):
         if prefix:
             page.keyboard.type(prefix, delay=50)
         page.keyboard.type(hashtag, delay=50)
-        time.sleep(0.2)
+        pump_sleep(0.2)
         page.keyboard.press("Space")
-        time.sleep(0.2)
+        pump_sleep(0.2)
         page.keyboard.press("Backspace")
-        time.sleep(2.0)
+        pump_sleep(2.0)
         page.keyboard.press("Tab")
-        time.sleep(0.2)
+        pump_sleep(0.2)
         cursor = match.end()
     suffix = text[cursor:]
     if suffix:
@@ -242,7 +243,7 @@ class TikTokUploader(BaseUploader):
                     page_cleanup.callback(_close_page_quietly, page)
                     response_trace = attach_response_trace(page)
                     page.goto(UPLOAD_URL, wait_until="domcontentloaded", timeout=60000)
-                    time.sleep(5)
+                    pump_sleep(5)
                     progress(3, "TikTok Studio đã tải xong.")
 
                     progress(4, "Đang kiểm tra CAPTCHA.")
@@ -254,7 +255,7 @@ class TikTokUploader(BaseUploader):
                         )
                         captcha_wait = 0
                         while is_captcha_present(page):
-                            time.sleep(5)
+                            pump_sleep(5)
                             captcha_wait += 5
                             if captcha_wait % 30 == 0:
                                 progress(4, "Vẫn đang chờ xử lý CAPTCHA (%s giây).", captcha_wait)
@@ -286,7 +287,7 @@ class TikTokUploader(BaseUploader):
                     progress(5, "Đang đưa tệp video vào TikTok Studio.")
                     set_video_file_background(page, video_path, trigger_tiktok_file_chooser)
                     progress(5, "TikTok Studio đã nhận tệp; chờ giao diện xử lý video.")
-                    time.sleep(10)
+                    pump_sleep(10)
 
                     caption_box = None
                     caption_selector = ""
@@ -305,10 +306,10 @@ class TikTokUploader(BaseUploader):
 
                     if caption_box:
                         caption_box.click()
-                        time.sleep(1)
+                        pump_sleep(1)
                         page.keyboard.press("Control+A")
                         page.keyboard.press("Backspace")
-                        time.sleep(1)
+                        pump_sleep(1)
                         use_original = bool(
                             profile.get("_runtime_use_original_desc", False)
                             or tiktok_cfg.get("use_original_desc", False)
@@ -320,7 +321,7 @@ class TikTokUploader(BaseUploader):
                         ).strip()
                         _type_caption_with_tiktok_hashtags(page, desc_text)
                         page.mouse.click(10, 10)
-                        time.sleep(1)
+                        pump_sleep(1)
                         progress(
                             6,
                             "Đã nhập mô tả (%s ký tự, nguồn=%s, ô nhập=%s).",
@@ -333,9 +334,9 @@ class TikTokUploader(BaseUploader):
 
                     progress(6, "Đang chờ TikTok kiểm tra nội dung/bản quyền.")
                     page.mouse.click(475, 579)
-                    time.sleep(1)
+                    pump_sleep(1)
                     page.keyboard.press("End")
-                    time.sleep(8)
+                    pump_sleep(8)
 
                     wait_check = 0
                     while wait_check < CONTENT_CHECK_TIMEOUT_SECONDS:
@@ -361,7 +362,7 @@ class TikTokUploader(BaseUploader):
                                 wait_check,
                                 CONTENT_CHECK_TIMEOUT_SECONDS,
                             )
-                        time.sleep(5)
+                        pump_sleep(5)
                         wait_check += 5
 
                     if restriction_detected:
@@ -385,7 +386,7 @@ class TikTokUploader(BaseUploader):
 
                     wait_post = 0
                     while wait_post < 300 and not post_btn.is_enabled():
-                        time.sleep(2)
+                        pump_sleep(2)
                         wait_post += 2
                         if wait_post % 30 == 0:
                             progress(7, "Nút Đăng chưa sẵn sàng (%s/300 giây).", wait_post)

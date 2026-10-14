@@ -11,6 +11,7 @@ from typing import Any
 import psutil
 from playwright.sync_api import sync_playwright
 
+from services.browser import shared_browser_pump
 from services.browser.local_chromium_config import (
     LocalChromiumConfig,
     LocalChromiumError,
@@ -39,6 +40,14 @@ _PROFILE_HEALTH: dict[str, dict[str, Any]] = {}
 _PROFILE_HEALTH_GUARD = threading.RLock()
 _ACTIVE_SESSION_CONDITION = threading.Condition(threading.RLock())
 _ACTIVE_SESSIONS: dict[str, dict[str, Any]] = {}
+_LAUNCH_GUARDS: dict[str, threading.Lock] = {}
+_LAUNCH_GUARDS_LOCK = threading.Lock()
+
+
+def _launch_guard(key: str) -> threading.Lock:
+    """One lock per browser profile, so tasks asking at the same moment share one launch."""
+    with _LAUNCH_GUARDS_LOCK:
+        return _LAUNCH_GUARDS.setdefault(key, threading.Lock())
 
 
 class LocalPersistentBrowser:
@@ -77,10 +86,10 @@ class AttachedLocalBrowser:
         return bool(self._browser.is_connected())
 
 
-def _register_active_session(config: LocalChromiumConfig) -> None:
+def _register_active_session(config: LocalChromiumConfig, attachments: int = 0) -> None:
     with _ACTIVE_SESSION_CONDITION:
         _ACTIVE_SESSIONS[config.key] = {
-            "attachment_count": 0,
+            "attachment_count": attachments,
             "closing": False,
         }
         _ACTIVE_SESSION_CONDITION.notify_all()
@@ -108,27 +117,32 @@ def _release_active_session(config: LocalChromiumConfig) -> None:
 
 
 def _wait_for_active_session_attachments(config: LocalChromiumConfig) -> None:
-    with _ACTIVE_SESSION_CONDITION:
-        session = _ACTIVE_SESSIONS.get(config.key)
-        if session is None:
-            return
-        attachment_count = int(session.get("attachment_count") or 0)
-        if attachment_count > 0:
-            LOGGER.info(
-                "Giữ Chromium mở để chờ %s tác vụ đang dùng chung hoàn tất: %s",
-                attachment_count,
-                config.key,
-            )
-        while int(session.get("attachment_count") or 0) > 0:
-            _ACTIVE_SESSION_CONDITION.wait(timeout=0.5)
-        session["closing"] = True
-        _ACTIVE_SESSIONS.pop(config.key, None)
-        _ACTIVE_SESSION_CONDITION.notify_all()
-        if attachment_count > 0:
-            LOGGER.info(
-                "Các tác vụ dùng chung Chromium đã hoàn tất; có thể đóng phiên: %s",
-                config.key,
-            )
+    logged = False
+    while True:
+        with _ACTIVE_SESSION_CONDITION:
+            session = _ACTIVE_SESSIONS.get(config.key)
+            if session is None:
+                return
+            attachment_count = int(session.get("attachment_count") or 0)
+            if attachment_count == 0:
+                session["closing"] = True
+                _ACTIVE_SESSIONS.pop(config.key, None)
+                _ACTIVE_SESSION_CONDITION.notify_all()
+                if logged:
+                    LOGGER.info(
+                        "Các tác vụ dùng chung Chromium đã hoàn tất; có thể đóng phiên: %s",
+                        config.key,
+                    )
+                return
+            if not logged:
+                logged = True
+                LOGGER.info(
+                    "Giữ Chromium mở để chờ %s tác vụ đang dùng chung hoàn tất: %s",
+                    attachment_count,
+                    config.key,
+                )
+        # Outside the lock and through Playwright, so every attached task stays serviced.
+        shared_browser_pump.sleep(0.3)
 
 
 def _chrome_user_agent(executable_path: Path) -> str:
@@ -393,12 +407,42 @@ def _running_browser_cdp_endpoint(config: LocalChromiumConfig) -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def _attach_to_running_browser(config: LocalChromiumConfig):
-    if not _reserve_active_session(config):
+def _wait_on_any_page(context, milliseconds: int) -> None:
+    pages = [page for page in context.pages if not page.is_closed()]
+    if not pages:
+        raise LocalChromiumError("Không có tab để chờ.")
+    pages[0].wait_for_timeout(milliseconds)
+
+
+def _pump_attachment(browser, milliseconds: int) -> None:
+    """Wait through this thread's own Playwright connection (see shared_browser_pump)."""
+    for context in browser.contexts:
+        _wait_on_any_page(context, milliseconds)
+        return
+    raise LocalChromiumError("Không có context để chờ.")
+
+
+def _attach_to_running_browser(
+    config: LocalChromiumConfig,
+    *,
+    reserve: bool = True,
+    endpoint_wait_seconds: float = 0,
+):
+    """Attach a new Playwright client to the running Chromium.
+
+    ``reserve=False`` is for a caller whose session slot was already counted; that caller then
+    releases the slot itself when this returns None.
+    """
+    if reserve and not _reserve_active_session(config):
         return None
+    deadline = time.monotonic() + max(0.0, endpoint_wait_seconds)
     endpoint = _running_browser_cdp_endpoint(config)
+    while not endpoint and time.monotonic() < deadline:
+        time.sleep(0.2)
+        endpoint = _running_browser_cdp_endpoint(config)
     if not endpoint:
-        _release_active_session(config)
+        if reserve:
+            _release_active_session(config)
         return None
     manager = sync_playwright()
     playwright = None
@@ -417,9 +461,92 @@ def _attach_to_running_browser(config: LocalChromiumConfig):
                 playwright.stop()
         except Exception:
             pass
-        _release_active_session(config)
+        if reserve:
+            _release_active_session(config)
         LOGGER.warning("Không thể dùng chung Chromium đang chạy qua CDP: %s", exc)
         return None
+
+
+class _BrowserKeeper(threading.Thread):
+    """Launches Chromium and keeps it open until every attached task has finished.
+
+    Playwright's sync API only services a connection while its own thread is inside a Playwright
+    call. This thread does nothing but wait through Playwright, so the tasks attached to the
+    browser (scan, TikTok, Facebook, YouTube...) never hang on a busy launching thread.
+    """
+
+    def __init__(
+        self,
+        config: LocalChromiumConfig,
+        *,
+        max_attempts: int,
+        delay: float,
+        resource_saving: bool,
+    ):
+        super().__init__(name=f"chromium-keeper-{config.key}", daemon=True)
+        self.config = config
+        self.max_attempts = max_attempts
+        self.delay = delay
+        self.resource_saving = resource_saving
+        self.ready = threading.Event()
+        self.error: BaseException | None = None
+
+    def run(self) -> None:
+        config = self.config
+        try:
+            with _profile_lock(config.key), _cross_process_profile_lock(config.key):
+                if not wait_for_local_profile_unlocked(config):
+                    if _browser_processes_using(config.user_data_dir):
+                        ensure_local_profile_unlocked(config)
+                    else:
+                        LOGGER.info(
+                            "Dọn file khóa tồn đọng trước khi mở Chromium: %s",
+                            config.key,
+                        )
+                        quarantine_stale_profile_locks(config)
+                manager, playwright, context, browser = _launch_persistent_browser(
+                    config,
+                    max_attempts=self.max_attempts,
+                    delay=self.delay,
+                    resource_saving=self.resource_saving,
+                )
+                # One slot for the task that asked for this browser, released when it is done.
+                _register_active_session(config, attachments=1)
+                shared_browser_pump.register(lambda ms: _wait_on_any_page(context, ms))
+                self.ready.set()
+                try:
+                    _wait_for_active_session_attachments(config)
+                finally:
+                    shared_browser_pump.unregister()
+                    browser.mark_closed()
+                    try:
+                        context.close()
+                    except Exception:
+                        pass
+                    try:
+                        playwright.stop()
+                    except Exception:
+                        pass
+                    if not wait_for_local_profile_unlocked(config, timeout_seconds=10):
+                        remaining_processes = _browser_processes_using(config.user_data_dir)
+                        if remaining_processes:
+                            LOGGER.warning(
+                                "Chromium chưa đóng hoàn toàn; còn %s tiến trình đang dùng Profile %s.",
+                                len(remaining_processes),
+                                config.key,
+                            )
+                        else:
+                            LOGGER.debug(
+                                "Chromium đã đóng; file khóa tạm sẽ được dọn ở lần mở tiếp theo: %s",
+                                config.key,
+                            )
+        except BaseException as exc:
+            if self.ready.is_set():
+                LOGGER.warning("Lỗi khi đóng Chromium %s: %s", config.key, exc)
+            else:
+                self.error = exc
+        finally:
+            self.ready.set()
 
 
 @contextmanager
@@ -431,19 +558,36 @@ def connected_local_chromium_profile(
     resource_saving: bool = False,
 ):
     config = resolve_local_chromium_config(profile_config)
-    inspection = inspect_local_chromium_profile(
-        profile_config,
-        repair_stale_locks=True,
-    )
-    if not inspection.get("ready"):
+    keeper = None
+    # Decide and launch under one lock: a task arriving while the browser is still starting waits
+    # here, then finds it running and attaches instead of opening a second browser.
+    with _launch_guard(config.key):
+        inspection = inspect_local_chromium_profile(
+            profile_config,
+            repair_stale_locks=True,
+        )
+        if inspection.get("ready"):
+            keeper = _BrowserKeeper(
+                config,
+                max_attempts=max(1, int(attempts)),
+                delay=max(0.0, float(retry_delay_seconds)),
+                resource_saving=resource_saving,
+            )
+            keeper.start()
+            keeper.ready.wait()
+            if keeper.error is not None:
+                raise keeper.error
+    if keeper is None:
         if inspection.get("code") == "profile_in_use":
             attached = _attach_to_running_browser(config)
             if attached is not None:
                 _manager, playwright, browser = attached
                 _record_health(config.key, "healthy", attached=True)
+                shared_browser_pump.register(lambda ms: _pump_attachment(browser, ms))
                 try:
                     yield browser
                 finally:
+                    shared_browser_pump.unregister()
                     try:
                         playwright.stop()
                     except Exception:
@@ -453,52 +597,25 @@ def connected_local_chromium_profile(
         raise LocalChromiumError(
             f"{inspection.get('message')} {inspection.get('suggested_action')}".strip()
         )
-    max_attempts = max(1, int(attempts))
-    delay = max(0.0, float(retry_delay_seconds))
-
-    with _profile_lock(config.key), _cross_process_profile_lock(config.key):
-        if not wait_for_local_profile_unlocked(config):
-            if _browser_processes_using(config.user_data_dir):
-                ensure_local_profile_unlocked(config)
-            else:
-                LOGGER.info(
-                    "Dọn file khóa tồn đọng trước khi mở Chromium: %s",
-                    config.key,
-                )
-                quarantine_stale_profile_locks(config)
-        manager, playwright, context, browser = _launch_persistent_browser(
-            config,
-            max_attempts=max_attempts,
-            delay=delay,
-            resource_saving=resource_saving,
-        )
-        _register_active_session(config)
+    # The keeper only holds the browser. Every task, this one included, attaches over CDP, so
+    # nobody depends on the launching thread being busy inside Playwright.
+    attached = _attach_to_running_browser(config, reserve=False, endpoint_wait_seconds=10)
+    if attached is None:
+        _release_active_session(config)
+        keeper.join(timeout=60)
+        raise LocalChromiumError("Không kết nối được Chromium vừa mở qua CDP.")
+    _manager, playwright, browser = attached
+    shared_browser_pump.register(lambda ms: _pump_attachment(browser, ms))
+    try:
+        yield browser
+    finally:
+        shared_browser_pump.unregister()
         try:
-            yield browser
-        finally:
-            _wait_for_active_session_attachments(config)
-            browser.mark_closed()
-            try:
-                context.close()
-            except Exception:
-                pass
-            try:
-                playwright.stop()
-            except Exception:
-                pass
-            if not wait_for_local_profile_unlocked(config, timeout_seconds=10):
-                remaining_processes = _browser_processes_using(config.user_data_dir)
-                if remaining_processes:
-                    LOGGER.warning(
-                        "Chromium chưa đóng hoàn toàn; còn %s tiến trình đang dùng Profile %s.",
-                        len(remaining_processes),
-                        config.key,
-                    )
-                else:
-                    LOGGER.debug(
-                        "Chromium đã đóng; file khóa tạm sẽ được dọn ở lần mở tiếp theo: %s",
-                        config.key,
-                    )
+            playwright.stop()
+        except Exception:
+            pass
+        _release_active_session(config)
+        keeper.join(timeout=60)
 
 
 def close_local_chromium_profile(profile_config: dict[str, Any]) -> None:

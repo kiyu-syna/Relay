@@ -17,6 +17,7 @@ from application.tracking.sources import (
     get_tracking_sources,
     tracking_source_label,
 )
+from services.browser import shared_browser_pump
 from services.browser.browser_profile_service import (
     browser_provider,
     close_browser_profile as close_gemlogin_profile,
@@ -683,7 +684,7 @@ class TrackingRuntimeService:
                             self._states.get(profile_id, {}).get("status") or "starting"
                         )
                     self._set_state(profile_id, status=current_status, current_source="")
-                    stop_event.wait(1)
+                    shared_browser_pump.wait_event(stop_event, 1)
                     continue
 
                 worker = ProfileWorker(profile)
@@ -701,7 +702,7 @@ class TrackingRuntimeService:
                     if stop_event.is_set():
                         break
                     if index > 0:
-                        if stop_event.wait(3.0):
+                        if shared_browser_pump.wait_event(stop_event, 3.0):
                             break
                     source_key = source["source_key"]
                     order = source_orders.get(str(source_key), index + 1)
@@ -873,7 +874,7 @@ class TrackingRuntimeService:
                         )
 
                 if not stop_event.is_set():
-                    stop_event.wait(1)
+                    shared_browser_pump.wait_event(stop_event, 1)
         finally:
             stop_event.set()
             if watcher_session is not None:

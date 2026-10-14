@@ -49,6 +49,19 @@ class _FakeManager:
         return None
 
 
+def _fake_attach(*_args, **_kwargs):
+    """Stand-in for attaching the requesting task to the browser the keeper just launched."""
+    return Mock(), _FakeAttachClient(), Mock(contexts=[_FakeContext()])
+
+
+class _FakeAttachClient:
+    def __init__(self):
+        self.stopped = False
+
+    def stop(self):
+        self.stopped = True
+
+
 class LocalChromiumBrowserServiceTests(unittest.TestCase):
     def _profile_copy(self, root: Path) -> tuple[dict, Path, Path]:
         user_data_dir = root / "profile-copy"
@@ -424,6 +437,7 @@ Browser logs:
             with (
                 patch.object(service, "_cross_process_profile_lock", side_effect=lambda *_: nullcontext()),
                 patch.object(service, "sync_playwright", side_effect=[first_manager, second_manager]),
+                patch.object(service, "_attach_to_running_browser", side_effect=_fake_attach),
                 service.connected_local_chromium_profile(profile, attempts=2, retry_delay_seconds=0),
             ):
                 pass
@@ -468,6 +482,7 @@ Browser logs:
                 patch.object(service, "_cross_process_profile_lock", side_effect=lambda *_: nullcontext()),
                 patch.object(service, "ensure_local_profile_unlocked"),
                 patch.object(service, "sync_playwright", return_value=manager),
+                patch.object(service, "_attach_to_running_browser", side_effect=_fake_attach),
             ):
                 with self.assertRaisesRegex(RuntimeError, "inside operation"):
                     with service.connected_local_chromium_profile(profile, attempts=2):
@@ -496,11 +511,99 @@ Browser logs:
                 patch.object(service, "ensure_local_profile_unlocked"),
                 patch.object(service, "wait_for_local_profile_unlocked", side_effect=wait_until_unlocked),
                 patch.object(service, "sync_playwright", return_value=manager),
+                patch.object(service, "_attach_to_running_browser", side_effect=_fake_attach),
                 service.connected_local_chromium_profile(profile),
             ):
                 pass
 
             self.assertEqual(close_checks, [False, True])
+
+
+    def test_requesting_task_attaches_to_the_browser_held_by_the_keeper(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            config = service.resolve_local_chromium_config(profile)
+            context = _FakeContext()
+            playwright = _FakePlaywright(context)
+            manager = _FakeManager(playwright)
+            attach_calls = []
+
+            def attach(cfg, **kwargs):
+                attach_calls.append(kwargs)
+                # The keeper counted a slot for the requesting task before it attached.
+                self.assertEqual(service._ACTIVE_SESSIONS[cfg.key]["attachment_count"], 1)
+                return _fake_attach()
+
+            with (
+                patch.object(service, "resolve_local_chromium_config", return_value=config),
+                patch.object(service, "_cross_process_profile_lock", side_effect=lambda *_: nullcontext()),
+                patch.object(service, "ensure_local_profile_unlocked"),
+                patch.object(service, "sync_playwright", return_value=manager),
+                patch.object(service, "_attach_to_running_browser", side_effect=attach),
+                service.connected_local_chromium_profile(profile) as browser,
+            ):
+                self.assertFalse(getattr(browser, "_context", None) is context)
+                self.assertFalse(context.closed)
+
+            self.assertEqual(attach_calls[0]["reserve"], False)
+            self.assertTrue(context.closed)
+            self.assertTrue(playwright.stopped)
+            self.assertNotIn(config.key, service._ACTIVE_SESSIONS)
+
+    def test_keeper_waits_for_other_attached_tasks_before_closing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            config = service.resolve_local_chromium_config(profile)
+            context = _FakeContext()
+            playwright = _FakePlaywright(context)
+            manager = _FakeManager(playwright)
+            second_task_attached = threading.Event()
+            release_second_task = threading.Event()
+            closed_while_second_task_ran = []
+
+            def second_task():
+                self.assertTrue(service._reserve_active_session(config))
+                second_task_attached.set()
+                release_second_task.wait(5)
+                closed_while_second_task_ran.append(context.closed)
+                service._release_active_session(config)
+
+            with (
+                patch.object(service, "resolve_local_chromium_config", return_value=config),
+                patch.object(service, "_cross_process_profile_lock", side_effect=lambda *_: nullcontext()),
+                patch.object(service, "ensure_local_profile_unlocked"),
+                patch.object(service, "sync_playwright", return_value=manager),
+                patch.object(service, "_attach_to_running_browser", side_effect=_fake_attach),
+            ):
+                worker = threading.Thread(target=second_task, daemon=True)
+                with service.connected_local_chromium_profile(profile):
+                    worker.start()
+                    self.assertTrue(second_task_attached.wait(2))
+                    # The requesting task finishes first; the second one is still using the browser.
+                    threading.Timer(0.3, release_second_task.set).start()
+                worker.join(timeout=5)
+
+            self.assertEqual(closed_while_second_task_ran, [False])
+            self.assertTrue(context.closed)
+
+    def test_launch_failure_is_raised_to_the_requesting_task(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            config = service.resolve_local_chromium_config(profile)
+            manager = MagicMock()
+            manager.start.side_effect = RuntimeError("driver closed during startup")
+
+            with (
+                patch.object(service, "resolve_local_chromium_config", return_value=config),
+                patch.object(service, "_cross_process_profile_lock", side_effect=lambda *_: nullcontext()),
+                patch.object(service, "ensure_local_profile_unlocked"),
+                patch.object(service, "sync_playwright", return_value=manager),
+                self.assertRaisesRegex(service.LocalChromiumError, "driver closed during startup"),
+                service.connected_local_chromium_profile(profile, attempts=1),
+            ):
+                pass
+
+            self.assertNotIn(config.key, service._ACTIVE_SESSIONS)
 
 
 if __name__ == "__main__":

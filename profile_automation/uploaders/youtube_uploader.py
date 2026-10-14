@@ -11,6 +11,7 @@ from profile_automation.browser_utils import set_video_file_background
 from profile_automation.uploaders.base_uploader import BaseUploader, UploadSkipped, UploadUnconfirmed
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
+from services.browser.shared_browser_pump import sleep as pump_sleep
 from services.publishing.youtube_shorts_converter import (
     DEFAULT_CRF,
     DEFAULT_PRESET,
@@ -181,7 +182,7 @@ def _wait_for_youtube_publish_confirmation(page, timeout_seconds: float = 45) ->
             return signal
         if time.monotonic() >= deadline:
             return ""
-        time.sleep(2)
+        pump_sleep(2)
 
 
 def _build_youtube_text(video_path: str, video: DouyinVideo, profile: dict) -> tuple[str, str]:
@@ -266,7 +267,7 @@ def _wait_for_youtube_checks_complete(
             )
             last_log_at = now
 
-        time.sleep(2)
+        pump_sleep(2)
 
     logger.error(
         "[Đăng YouTube][Profile %s][Video %s][Bước 6/7] Hết thời gian chờ kiểm tra. Trạng thái cuối=%s",
@@ -294,7 +295,7 @@ def _select_public_visibility(page, timeout_seconds: int = 30) -> None:
             except Exception:
                 continue
         if selected_radio is None:
-            time.sleep(0.5)
+            pump_sleep(0.5)
 
     if selected_radio is None:
         raise TimeoutError('Không tìm thấy lựa chọn YouTube name="PUBLIC".')
@@ -310,7 +311,7 @@ def _select_public_visibility(page, timeout_seconds: int = 30) -> None:
     while time.monotonic() < confirmation_deadline:
         if selected_radio.get_attribute("aria-checked") == "true":
             return
-        time.sleep(0.25)
+        pump_sleep(0.25)
 
     raise TimeoutError("YouTube không xác nhận quyền hiển thị Công khai.")
 
@@ -460,7 +461,7 @@ class YouTubeUploader(BaseUploader):
                 )
                 progress(4, "YouTube Studio đã nhận tệp; chờ biểu mẫu chi tiết.")
 
-                time.sleep(5)
+                pump_sleep(5)
                 title, hashtags = _build_youtube_text(str(converted_path), video, profile)
 
                 title_box = _youtube_upload_textbox(page, required=True)
@@ -503,7 +504,7 @@ class YouTubeUploader(BaseUploader):
                     next_button.wait_for(state="visible", timeout=60000)
                     next_button.click(force=True)
                     progress(6, "Đã nhấn Tiếp %s/3.", step + 1)
-                    time.sleep(1)
+                    pump_sleep(1)
 
                 _select_public_visibility(page, timeout_seconds=30)
                 progress(6, "Đã chọn quyền hiển thị Công khai.")
