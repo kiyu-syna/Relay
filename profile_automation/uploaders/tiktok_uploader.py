@@ -149,6 +149,63 @@ def _wait_for_publish_confirmation(
             return ""
         pump_sleep(2)
 
+POST_CONFIRM_SECONDS = 45
+# If the upload form is still untouched this long after clicking Post, the click was ignored.
+POST_RESEND_AFTER_SECONDS = 20
+
+
+def _post_click_was_ignored(page, post_btn, ignore: frozenset[str] = frozenset()) -> bool:
+    """True when TikTok still shows the same upload form with an active Post button.
+
+    Anything that suggests the post is under way (a confirmation, a new page, a disabled or
+    hidden button) returns False, so a post that is only slow is never clicked twice.
+    """
+    try:
+        url = str(page.url or "").casefold()
+    except Exception:
+        url = ""
+    if "/upload" not in url:
+        return False
+    if _publish_confirmation_signal(page, ignore):
+        return False
+    try:
+        return bool(post_btn.is_visible(timeout=1000) and post_btn.is_enabled())
+    except Exception:
+        return False
+
+
+def _click_post_and_confirm(page, post_btn, *, ignore, is_safe, progress) -> str:
+    """Click Post and wait for TikTok to confirm; click once more if the first click was ignored."""
+
+    def click() -> None:
+        post_btn.click(force=True)
+        if not is_safe:
+            _confirm_post_while_checking(page)
+
+    click()
+    progress(7, "Đã nhấn Đăng; đang chờ TikTok xác nhận.")
+    confirmation = _wait_for_publish_confirmation(
+        page, timeout_seconds=POST_RESEND_AFTER_SECONDS, ignore=ignore
+    )
+    if confirmation:
+        return confirmation
+    if not _post_click_was_ignored(page, post_btn, ignore):
+        return _wait_for_publish_confirmation(
+            page,
+            timeout_seconds=POST_CONFIRM_SECONDS - POST_RESEND_AFTER_SECONDS,
+            ignore=ignore,
+        )
+    progress(
+        7,
+        "TikTok chưa phản hồi lần nhấn Đăng đầu (nút Đăng vẫn sáng, trang chưa đổi); nhấn lại một lần.",
+        level="warning",
+    )
+    click()
+    return _wait_for_publish_confirmation(
+        page, timeout_seconds=POST_CONFIRM_SECONDS, ignore=ignore
+    )
+
+
 def _type_caption_with_tiktok_hashtags(page, caption_text: str):
     text = caption_text or ""
     cursor = 0
@@ -394,12 +451,12 @@ class TikTokUploader(BaseUploader):
                         raise RuntimeError("Nút Đăng không sẵn sàng sau 300 giây.")
 
                     already_visible = _visible_confirmation_texts(page)
-                    post_btn.click(force=True)
-                    if not is_safe:
-                        _confirm_post_while_checking(page)
-                    progress(7, "Đã nhấn Đăng; đang chờ TikTok xác nhận.")
-                    publish_confirmation = _wait_for_publish_confirmation(
-                        page, ignore=already_visible
+                    publish_confirmation = _click_post_and_confirm(
+                        page,
+                        post_btn,
+                        ignore=already_visible,
+                        is_safe=is_safe,
+                        progress=progress,
                     )
                     if publish_confirmation:
                         progress(
@@ -409,7 +466,7 @@ class TikTokUploader(BaseUploader):
                         )
                     else:
                         raise UploadUnconfirmed(
-                            "TikTok không xác nhận bài đăng sau 45 giây; "
+                            "TikTok không xác nhận bài đăng (đã nhấn Đăng, có thể đã nhấn lại một lần); "
                             "hãy kiểm tra TikTok Studio trước khi đăng lại."
                         )
                     upload_succeeded = True

@@ -232,6 +232,15 @@ class VideoJobStoreTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.store.update_caption("1", "missing", "x")
 
+    def test_counts_platform_successes_since_a_time(self):
+        self.store.ensure_job("1", self.video, self.profile)
+        self.store.set_platform_status("1", self.video.aweme_id, "tiktok", "success")
+
+        self.assertEqual(self.store.count_platform_successes("1", "tiktok", "2000-01-01T00:00:00"), 1)
+        self.assertEqual(self.store.count_platform_successes("1", "tiktok", "2999-01-01T00:00:00"), 0)
+        self.assertEqual(self.store.count_platform_successes("1", "facebook", "2000-01-01T00:00:00"), 0)
+        self.assertEqual(self.store.count_platform_successes("2", "tiktok", "2000-01-01T00:00:00"), 0)
+
     def test_reset_can_keep_publish_center_batches(self):
         second_video = make_video("456")
         self.store.ensure_job("1", self.video, self.profile)

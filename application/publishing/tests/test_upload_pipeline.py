@@ -4,7 +4,9 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from application.publishing.upload_pipeline import UploadPipeline
+from datetime import datetime
+
+from application.publishing.upload_pipeline import UploadPipeline, _daily_cap_reached
 from profile_automation.uploaders.base_uploader import UploadLimitReached, UploadSkipped, UploadUnconfirmed
 from services.runtime.workload_coordinator import WorkloadCancelled
 
@@ -56,7 +58,8 @@ def _fast_pipeline(**uploaders):
 
 _PATCHES = (
     patch("application.publishing.upload_pipeline.workload_slot", side_effect=lambda *a, **k: nullcontext()),
-    patch("application.publishing.upload_pipeline.get_tiktok_remaining_cooldown", return_value=0),
+    patch("application.publishing.upload_pipeline.remaining_cooldown", return_value=0),
+    patch("application.publishing.upload_pipeline.record_upload"),
     patch("application.publishing.upload_pipeline.PLATFORM_START_STAGGER_SECONDS", 0),
     # Never read the real pause file: a real YouTube pause for profile 3 would skip the uploader.
     patch("application.publishing.upload_pipeline.pause_status", return_value=(0.0, "")),
@@ -164,6 +167,76 @@ class UploadPipelineTests(unittest.TestCase):
         # While paused the platform fails fast without opening the browser again.
         self.assertEqual(second["youtube"], False)
         self.assertEqual(len(youtube.profile_ids), 1)
+
+    def test_youtube_waits_for_its_own_gap_and_records_the_upload(self):
+        youtube = _ResultUploader(True)
+        pipeline = _fast_pipeline(tiktok=_ResultUploader(True), facebook=_ResultUploader(True), youtube=youtube)
+        profile = _all_platforms_profile()
+        profile["youtube"]["min_interval_minutes"] = 30
+        waits, records = [], []
+
+        with (
+            patch(
+                "application.publishing.upload_pipeline.remaining_cooldown",
+                side_effect=lambda platform, account, seconds: 120.0 if platform == "youtube" else 0.0,
+            ),
+            patch(
+                "application.publishing.upload_pipeline.wait_for_cooldown",
+                side_effect=lambda platform, account, seconds, **kwargs: waits.append((platform, seconds)),
+            ),
+            patch(
+                "application.publishing.upload_pipeline.record_upload",
+                side_effect=lambda platform, account: records.append(platform),
+            ),
+        ):
+            results = pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), profile)
+
+        self.assertEqual(results, {"tiktok": True, "facebook": True, "youtube": True})
+        self.assertEqual(waits, [("youtube", 1800.0)])
+        # TikTok records its own upload; the pipeline records the others.
+        self.assertEqual(sorted(records), ["facebook", "youtube"])
+
+    def test_daily_cap_counts_todays_posts_and_pauses_until_midnight(self):
+        store = SimpleNamespace(count_platform_successes=lambda profile_id, platform, since: 3)
+        now = datetime(2026, 10, 14, 20, 0, 0)
+        profile = {"id": "3", "youtube": {"daily_limit": 3}, "tiktok": {"daily_limit": 0}}
+
+        capped = _daily_cap_reached(profile, "youtube", now=now, store=store)
+
+        self.assertIsNotNone(capped)
+        self.assertIn("3/3", str(capped))
+        # 4 hours until midnight, plus a minute of margin.
+        self.assertEqual(capped.resume_after_seconds, 4 * 3600 + 60)
+        self.assertIsNone(_daily_cap_reached(profile, "tiktok", now=now, store=store))
+        self.assertIsNone(
+            _daily_cap_reached(profile, "youtube", now=now, store=SimpleNamespace(count_platform_successes=lambda *a: 2))
+        )
+
+    def test_a_platform_over_its_daily_cap_is_not_published_to(self):
+        youtube = _ResultUploader(True)
+        pipeline = _fast_pipeline(tiktok=_ResultUploader(True), facebook=_ResultUploader(True), youtube=youtube)
+        pauses = []
+        capped = _daily_cap_reached(
+            {"id": "3", "youtube": {"daily_limit": 1}},
+            "youtube",
+            store=SimpleNamespace(count_platform_successes=lambda *a: 1),
+        )
+
+        def fake_cap(profile, platform, **_kwargs):
+            return capped if platform == "youtube" else None
+
+        with (
+            patch("application.publishing.upload_pipeline._daily_cap_reached", side_effect=fake_cap),
+            patch(
+                "application.publishing.upload_pipeline.pause_platform",
+                side_effect=lambda *a, **k: pauses.append(k),
+            ),
+        ):
+            results = pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile())
+
+        self.assertEqual(results, {"tiktok": True, "facebook": True, "youtube": False})
+        self.assertEqual(youtube.profile_ids, [])
+        self.assertEqual(pauses[0]["seconds"], capped.resume_after_seconds)
 
     def test_already_successful_platforms_are_not_published_again(self):
         facebook = _ResultUploader(True)

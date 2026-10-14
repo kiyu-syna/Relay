@@ -13,6 +13,14 @@ class UploadLimitReached(UploadUnconfirmed):
     """The platform refuses more uploads for now (daily limit); the video stays retryable."""
 
 
+class DailyCapReached(UploadLimitReached):
+    """The profile reached the daily video cap set for this platform; resume after midnight."""
+
+    def __init__(self, message: str, resume_after_seconds: float):
+        super().__init__(message)
+        self.resume_after_seconds = float(resume_after_seconds)
+
+
 class BaseUploader:
     def upload(self, video_path: str, video: DouyinVideo, profile: dict) -> bool:
         """

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from profile_automation.uploaders import tiktok_cooldown
+from profile_automation.uploaders import tiktok_cooldown, upload_cooldown
 from services.runtime.workload_coordinator import WorkloadCancelled
 
 
@@ -16,9 +16,9 @@ class TikTokCooldownTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         patcher = patch.object(
-            tiktok_cooldown,
-            "_cooldown_file_path",
-            return_value=Path(self._tmp.name) / "tiktok_upload_cooldown.json",
+            upload_cooldown,
+            "_file_path",
+            side_effect=lambda platform: Path(self._tmp.name) / f"{platform}_upload_cooldown.json",
         )
         patcher.start()
         self.addCleanup(patcher.stop)

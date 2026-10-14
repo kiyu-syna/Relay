@@ -804,6 +804,17 @@ class VideoJobStore:
             )
         return {"reset_count": len(jobs)}
 
+    def count_platform_successes(self, profile_id: str, platform: str, since_iso: str) -> int:
+        """Videos this profile published to ``platform`` at or after ``since_iso`` (local time)."""
+        total = 0
+        for job in self.list_jobs(include_dismissed=True):
+            if str(job.get("profile_id") or "") != str(profile_id):
+                continue
+            state = (job.get("platforms") or {}).get(platform) or {}
+            if state.get("status") == "success" and str(state.get("updated_at") or "") >= since_iso:
+                total += 1
+        return total
+
     def successful_platforms(self, profile_id: str, video_id: str) -> set[str]:
         job = self.get_job(profile_id, video_id) or {}
         return {

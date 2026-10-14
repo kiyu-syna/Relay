@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 import gc
 import threading
 import time
@@ -6,15 +7,23 @@ from concurrent.futures import ThreadPoolExecutor
 from profile_automation.uploaders.tiktok_uploader import TikTokUploader
 from profile_automation.uploaders.facebook_uploader import FacebookUploader
 from profile_automation.uploaders.youtube_uploader import YouTubeUploader
+from application.workflows.video_job_store import VideoJobStore
 from profile_automation.uploaders.base_uploader import (
+    DailyCapReached,
     UploadLimitReached,
     UploadSkipped,
     UploadUnconfirmed,
 )
-from profile_automation.uploaders.platform_pause import pause_platform, pause_status
-from profile_automation.uploaders.tiktok_cooldown import (
-    get_tiktok_remaining_cooldown,
-    wait_for_tiktok_cooldown,
+from profile_automation.uploaders.platform_pause import (
+    DEFAULT_PAUSE_SECONDS,
+    pause_platform,
+    pause_status,
+)
+from profile_automation.uploaders.upload_cooldown import (
+    interval_seconds,
+    record_upload,
+    remaining_cooldown,
+    wait_for_cooldown,
 )
 from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
@@ -51,6 +60,30 @@ def all_enabled_uploads_succeeded(
     return bool(enabled) and all(
         results.get(platform, False) is True or results.get(platform) == "skipped"
         for platform in enabled
+    )
+
+
+def _daily_cap_reached(profile: dict, platform: str, *, now: datetime | None = None, store=None):
+    """A DailyCapReached error when the profile already posted its daily cap to ``platform``."""
+    try:
+        cap = int((profile.get(platform) or {}).get("daily_limit") or 0)
+    except (TypeError, ValueError):
+        return None
+    if cap <= 0:
+        return None
+    current = now or datetime.now()
+    midnight = current.replace(hour=0, minute=0, second=0, microsecond=0)
+    published = (store or VideoJobStore()).count_platform_successes(
+        str(profile.get("id") or ""), platform, midnight.isoformat(timespec="seconds")
+    )
+    if published < cap:
+        return None
+    seconds_left = (midnight + timedelta(days=1) - current).total_seconds()
+    names = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube"}
+    return DailyCapReached(
+        f"Hôm nay đã đăng {published}/{cap} video lên {names.get(platform, platform)}; "
+        "tiếp tục từ 00:00 ngày mai (hoặc tăng giới hạn trong cài đặt hồ sơ).",
+        resume_after_seconds=seconds_left + 60,
     )
 
 
@@ -139,22 +172,21 @@ class UploadPipeline:
                         f"{platform_labels[platform]} đang tạm dừng cho hồ sơ này, còn khoảng "
                         f"{int(paused_for // 3600) + 1} giờ. {paused_reason}".strip()
                     )
-                if platform == "tiktok":
-                    min_interval_min = (profile.get("tiktok") or {}).get("min_interval_minutes", 10)
-                    try:
-                        min_interval_sec = max(10.0, float(min_interval_min) * 60.0)
-                    except (TypeError, ValueError):
-                        min_interval_sec = 600.0
-
+                daily_cap = _daily_cap_reached(profile, platform)
+                if daily_cap is not None:
+                    raise daily_cap
+                min_interval_sec = interval_seconds(profile, platform)
+                if min_interval_sec > 0:
                     account_key = str(profile.get("id") or "1")
-                    rem = get_tiktok_remaining_cooldown(account_key, min_interval_sec)
+                    rem = remaining_cooldown(platform, account_key, min_interval_sec)
                     if rem > 0:
                         report(
-                            "tiktok",
+                            platform,
                             "waiting_cooldown",
-                            f"Chờ giãn cách TikTok {int(rem // 60) + 1} phút (tránh shadow ban)...",
+                            f"Chờ giãn cách {platform_labels[platform]} {int(rem // 60) + 1} phút...",
                         )
-                        wait_for_tiktok_cooldown(
+                        wait_for_cooldown(
+                            platform,
                             account_key,
                             min_interval_sec,
                             cancel_event=cancel_event,
@@ -170,6 +202,8 @@ class UploadPipeline:
                 ):
                     report(platform, "uploading")
                     succeeded = bool(uploaders[platform].upload(video_path, video, platform_profile))
+                if succeeded is True and platform != "tiktok":  # TikTok records its own upload
+                    record_upload(platform, str(profile.get("id") or "1"))
                 report(
                     platform,
                     "success" if succeeded else "failed",
@@ -196,7 +230,12 @@ class UploadPipeline:
             except UploadLimitReached as exc:
                 reason = str(exc)
                 if pause_status(str(profile.get("id") or ""), platform)[0] <= 0:
-                    pause_platform(str(profile.get("id") or ""), platform, reason=reason)
+                    pause_platform(
+                        str(profile.get("id") or ""),
+                        platform,
+                        seconds=getattr(exc, "resume_after_seconds", DEFAULT_PAUSE_SECONDS),
+                        reason=reason,
+                    )
                 logger.warning(
                     "[Tiến trình đăng] %s đã đạt giới hạn đăng, tạm dừng cho hồ sơ %s: %s",
                     platform,

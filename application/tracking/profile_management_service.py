@@ -407,6 +407,10 @@ class ProfileManagementService:
             section = dict(profile.get(platform) or {})
             section["enabled"] = bool(section.get("enabled", False))
             section["use_original_desc"] = bool(section.get("use_original_desc", False))
+            try:
+                section["daily_limit"] = max(0, int(section.get("daily_limit") or 0))
+            except (TypeError, ValueError):
+                section["daily_limit"] = 0
             section["gemlogin_profile_id"] = str(
                 section.get("gemlogin_profile_id") or profile_id
             ).strip()
@@ -420,6 +424,13 @@ class ProfileManagementService:
             tiktok["min_interval_minutes"] = max(1, int(tiktok.get("min_interval_minutes") or 10))
         except (TypeError, ValueError):
             tiktok["min_interval_minutes"] = 10
+        for platform in ("facebook", "youtube"):  # no gap unless the user sets one
+            try:
+                profile[platform]["min_interval_minutes"] = max(
+                    0, int(profile[platform].get("min_interval_minutes") or 0)
+                )
+            except (TypeError, ValueError):
+                profile[platform]["min_interval_minutes"] = 0
 
         youtube = profile["youtube"]
         youtube["preset"] = str(youtube.get("preset") or "slow")

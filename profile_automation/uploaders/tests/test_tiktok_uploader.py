@@ -86,6 +86,66 @@ class TikTokUploaderLoggingTests(unittest.TestCase):
         self.assertEqual(confirmation.call_count, 2)
         sleep.assert_called_once_with(2)
 
+    def _post_page(self, url=None, button_enabled=True, button_visible=True):
+        page = Mock()
+        page.url = url or tiktok_uploader.UPLOAD_URL
+        button = Mock()
+        button.is_visible.return_value = button_visible
+        button.is_enabled.return_value = button_enabled
+        return page, button
+
+    def test_a_post_click_that_changed_nothing_is_clicked_once_more(self):
+        page, button = self._post_page()
+        progress = Mock()
+        with patch.object(
+            tiktok_uploader,
+            "_wait_for_publish_confirmation",
+            side_effect=["", 'url="https://www.tiktok.com/tiktokstudio/content"'],
+        ), patch.object(tiktok_uploader, "_publish_confirmation_signal", return_value=""):
+            confirmation = tiktok_uploader._click_post_and_confirm(
+                page, button, ignore=frozenset(), is_safe=True, progress=progress
+            )
+
+        self.assertIn("tiktokstudio/content", confirmation)
+        self.assertEqual(button.click.call_count, 2)
+
+    def test_a_slow_post_is_not_clicked_twice(self):
+        for kwargs in ({"button_enabled": False}, {"button_visible": False}, {"url": "https://www.tiktok.com/tiktokstudio/content"}):
+            page, button = self._post_page(**kwargs)
+            with patch.object(
+                tiktok_uploader, "_wait_for_publish_confirmation", side_effect=["", ""]
+            ), patch.object(tiktok_uploader, "_publish_confirmation_signal", return_value=""):
+                confirmation = tiktok_uploader._click_post_and_confirm(
+                    page, button, ignore=frozenset(), is_safe=True, progress=Mock()
+                )
+
+            self.assertEqual(confirmation, "")
+            self.assertEqual(button.click.call_count, 1, kwargs)
+
+    def test_a_confirmed_post_is_clicked_once(self):
+        page, button = self._post_page()
+        with patch.object(
+            tiktok_uploader, "_wait_for_publish_confirmation", return_value='text="Manage posts"'
+        ):
+            confirmation = tiktok_uploader._click_post_and_confirm(
+                page, button, ignore=frozenset(), is_safe=True, progress=Mock()
+            )
+
+        self.assertEqual(confirmation, 'text="Manage posts"')
+        self.assertEqual(button.click.call_count, 1)
+
+    def test_a_confirmation_that_appears_after_the_first_wait_prevents_the_second_click(self):
+        page, button = self._post_page()
+        with patch.object(
+            tiktok_uploader, "_wait_for_publish_confirmation", side_effect=["", 'text="Manage posts"']
+        ), patch.object(tiktok_uploader, "_publish_confirmation_signal", return_value='text="Manage posts"'):
+            confirmation = tiktok_uploader._click_post_and_confirm(
+                page, button, ignore=frozenset(), is_safe=True, progress=Mock()
+            )
+
+        self.assertEqual(confirmation, 'text="Manage posts"')
+        self.assertEqual(button.click.call_count, 1)
+
     def test_post_click_failure_is_not_reported_as_success(self):
         with tempfile.TemporaryDirectory() as directory:
             video_path = Path(directory) / "video.mp4"

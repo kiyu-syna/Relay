@@ -62,6 +62,35 @@ class ProfileManagementServiceTests(unittest.TestCase):
         self.assertFalse(saved["caption_options"]["tiktok_use_original_desc"])
         self.assertFalse(saved["caption_options"]["douyin_use_original_desc"])
 
+    def test_daily_limit_per_platform_defaults_to_zero_and_is_never_negative(self):
+        profile = self._profile("1")
+        self.assertEqual(self.service.save("1", profile)["youtube"]["daily_limit"], 0)
+
+        profile["youtube"]["daily_limit"] = "3"
+        profile["tiktok"]["daily_limit"] = -5
+        profile["facebook"]["daily_limit"] = "abc"
+        saved = self.service.save("1", profile)
+
+        self.assertEqual(saved["youtube"]["daily_limit"], 3)
+        self.assertEqual(saved["tiktok"]["daily_limit"], 0)
+        self.assertEqual(saved["facebook"]["daily_limit"], 0)
+
+    def test_minimum_gap_between_posts_per_platform(self):
+        profile = self._profile("1")
+        saved = self.service.save("1", profile)
+        self.assertEqual(saved["tiktok"]["min_interval_minutes"], 10)
+        self.assertEqual(saved["youtube"]["min_interval_minutes"], 0)
+        self.assertEqual(saved["facebook"]["min_interval_minutes"], 0)
+
+        profile["youtube"]["min_interval_minutes"] = "45"
+        profile["facebook"]["min_interval_minutes"] = -3
+        profile["tiktok"]["min_interval_minutes"] = 0
+        saved = self.service.save("1", profile)
+
+        self.assertEqual(saved["youtube"]["min_interval_minutes"], 45)
+        self.assertEqual(saved["facebook"]["min_interval_minutes"], 0)
+        self.assertEqual(saved["tiktok"]["min_interval_minutes"], 10)
+
     def test_initial_scan_mode_defaults_and_validation(self):
         profile = self._profile("1")
         self.assertEqual(profile["initial_scan_mode"], "skip_existing")
