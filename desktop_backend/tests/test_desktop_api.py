@@ -304,6 +304,56 @@ class DesktopApiTests(unittest.TestCase):
         self.job_store.dismiss_job.assert_called_once()
         self.manual_publish.delete.assert_called_once_with("2", "local-1")
 
+    def test_publisher_job_can_be_rescheduled(self):
+        body = {"profile_id": "1", "video_id": "9", "scheduled_at": "2026-10-20T10:00:00Z"}
+        self.manual_publish.reschedule.return_value = {"status": "scheduled"}
+        ok = self.client.post("/api/publisher/jobs/schedule", headers=self.headers, json=body)
+        self.assertEqual(ok.status_code, 200)
+        self.manual_publish.reschedule.assert_called_once_with(
+            "1", "9", "2026-10-20T10:00:00Z", publish_now=False
+        )
+        self.manual_publish.reschedule.reset_mock()
+        self.client.post(
+            "/api/publisher/jobs/schedule",
+            headers=self.headers,
+            json={"profile_id": "1", "video_id": "9", "publish_now": True},
+        )
+        self.manual_publish.reschedule.assert_called_once_with("1", "9", "", publish_now=True)
+
+        self.manual_publish.reschedule.side_effect = ValueError("Thời gian đặt lịch không hợp lệ.")
+        bad = self.client.post("/api/publisher/jobs/schedule", headers=self.headers, json=body)
+        self.assertEqual(bad.status_code, 409)
+
+        self.manual_publish.reschedule.side_effect = KeyError("1:9")
+        missing = self.client.post("/api/publisher/jobs/schedule", headers=self.headers, json=body)
+        self.assertEqual(missing.status_code, 404)
+
+    def test_job_caption_can_be_edited(self):
+        self.job_store.update_caption.return_value = {"caption": "Mới", "status": "scheduled"}
+        ok = self.client.post(
+            "/api/jobs/caption",
+            headers=self.headers,
+            json={"profile_id": "1", "video_id": "9", "caption": "Mới"},
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.job_store.update_caption.assert_called_once_with("1", "9", "Mới")
+
+        self.job_store.update_caption.side_effect = RuntimeError("đang đăng")
+        busy = self.client.post(
+            "/api/jobs/caption",
+            headers=self.headers,
+            json={"profile_id": "1", "video_id": "9", "caption": "x"},
+        )
+        self.assertEqual(busy.status_code, 409)
+
+        self.job_store.update_caption.side_effect = KeyError("1:9")
+        missing = self.client.post(
+            "/api/jobs/caption",
+            headers=self.headers,
+            json={"profile_id": "1", "video_id": "9", "caption": "x"},
+        )
+        self.assertEqual(missing.status_code, 404)
+
     def test_queue_reset_endpoints_clear_their_respective_queues(self):
         self.job_store.dismiss_jobs.return_value = {"reset_count": 12}
         self.manual_publish.reset_jobs.return_value = {"reset_count": 4}

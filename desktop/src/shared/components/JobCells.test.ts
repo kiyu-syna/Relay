@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { isRetryWaiting, orderQueueRows, partialFailure, queueGroup } from "./VideoQueueSection";
+import {
+  formatCountdown,
+  isCaptionEditable,
+  isRetryWaiting,
+  isScheduleEditable,
+  jobTone,
+  orderQueueRows,
+  partialFailure,
+  queueGroup,
+  scheduledPillText,
+} from "./JobCells";
 
 const job = (id: string, status: string, updated_at: string) => ({ id, status, updated_at });
 
@@ -84,5 +94,69 @@ describe("retry waiting", () => {
     expect(isRetryWaiting({ status: "detected", platforms: { tiktok: { status: "pending" } } })).toBe(false);
     expect(isRetryWaiting({ status: "detected", platforms: {} })).toBe(false);
     expect(isRetryWaiting({ status: "uploading", platforms: { tiktok: { status: "success" } } })).toBe(false);
+  });
+});
+
+describe("scheduled videos and captions", () => {
+  it("lists scheduled videos by their time, after the ones waiting for their turn", () => {
+    const rows = orderQueueRows([
+      { id: "later", status: "scheduled", updated_at: "2026-10-14T20:36:00", scheduled_at: "2026-10-18T10:00:00Z" },
+      { id: "finished", status: "completed", updated_at: "2026-10-14T21:00:00" },
+      { id: "sooner", status: "scheduled", updated_at: "2026-10-14T20:37:00", scheduled_at: "2026-10-16T10:00:00Z" },
+      { id: "waiting", status: "detected", updated_at: "2026-10-14T22:00:00" },
+    ]);
+
+    expect(rows.map((row) => row.id)).toEqual(["waiting", "sooner", "later", "finished"]);
+    expect(queueGroup({ status: "scheduled" })).toBe("scheduled");
+  });
+
+  it("allows caption edits until the video is publishing or finished", () => {
+    expect(isCaptionEditable({ status: "scheduled", active: false })).toBe(true);
+    expect(isCaptionEditable({ status: "failed_upload", active: false })).toBe(true);
+    expect(isCaptionEditable({ status: "uploading", active: true })).toBe(false);
+    expect(isCaptionEditable({ status: "completed", active: false })).toBe(false);
+    expect(isCaptionEditable({ status: "detected", active: true })).toBe(false);
+  });
+});
+
+describe("status tones", () => {
+  it("maps queue states to visual tones", () => {
+    expect(jobTone("completed")).toBe("success");
+    expect(jobTone("failed_upload")).toBe("danger");
+    expect(jobTone("failed_upload", true)).toBe("warning");
+    expect(jobTone("uploading")).toBe("info");
+    expect(jobTone("scheduled")).toBe("info");
+    expect(jobTone("detected")).toBe("warning");
+  });
+});
+
+describe("scheduled countdown", () => {
+  const l = (vi: string) => vi;
+  const now = Date.parse("2026-10-14T13:00:00Z");
+
+  it("counts down in days and hours, hours and minutes, then minutes", () => {
+    expect(formatCountdown("2026-10-16T09:00:00Z", now, l)).toBe("1 ngày 20 giờ");
+    expect(formatCountdown("2026-10-17T13:00:00Z", now, l)).toBe("3 ngày");
+    expect(formatCountdown("2026-10-14T18:12:00Z", now, l)).toBe("5 giờ 12 phút");
+    expect(formatCountdown("2026-10-14T14:00:00Z", now, l)).toBe("1 giờ");
+    expect(formatCountdown("2026-10-14T13:12:30Z", now, l)).toBe("12 phút");
+  });
+
+  it("says it is starting soon when the time has come", () => {
+    expect(formatCountdown("2026-10-14T12:59:00Z", now, l)).toBe("sắp đến giờ");
+    expect(formatCountdown("2026-10-14T13:00:30Z", now, l)).toBe("sắp đến giờ");
+    expect(formatCountdown(undefined, now, l)).toBe("");
+  });
+
+  it("builds the status text", () => {
+    expect(scheduledPillText({ scheduled_at: "2026-10-16T09:00:00Z" }, now, l)).toBe("Hẹn giờ · Còn 1 ngày 20 giờ");
+    expect(scheduledPillText({}, now, l)).toBe("Hẹn giờ");
+  });
+
+  it("lets only waiting or failed videos change their time", () => {
+    expect(isScheduleEditable({ status: "scheduled", active: false })).toBe(true);
+    expect(isScheduleEditable({ status: "failed_upload", active: false })).toBe(true);
+    expect(isScheduleEditable({ status: "uploading", active: true })).toBe(false);
+    expect(isScheduleEditable({ status: "completed", active: false })).toBe(false);
   });
 });

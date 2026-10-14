@@ -49,11 +49,14 @@ export function PlatformMarks({
   platforms,
   failedPlatforms = [],
   results,
+  onlyEnabled = false,
 }: {
   platforms: Partial<Record<PlatformKey, boolean>> | PlatformKey[];
   failedPlatforms?: PlatformKey[];
   /** When given, each mark shows that platform's own result (done, failed, skipped, waiting). */
   results?: Partial<Record<string, PlatformResult>>;
+  /** Hide the platforms this video is not published to. */
+  onlyEnabled?: boolean;
 }) {
   const { l } = useI18n();
   const enabled = Array.isArray(platforms)
@@ -87,7 +90,7 @@ export function PlatformMarks({
     );
   };
   const mark = (platform: PlatformKey, shortLabel: string, title: string) =>
-    results ? (
+    onlyEnabled && !enabled.has(platform) ? null : results ? (
       resultMark(platform, shortLabel, title)
     ) : (
       <span

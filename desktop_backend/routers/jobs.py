@@ -5,14 +5,14 @@ from fastapi import HTTPException, Query
 from fastapi.responses import FileResponse
 
 from core.runtime_paths import profile_state_dir
-from desktop_backend.schemas import JobActionPayload
+from desktop_backend.schemas import JobActionPayload, JobCaptionPayload
 from services.publishing.video_thumbnail import thumbnail_for
 
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _VIDEO_SUFFIXES = {".mp4", ".m4v", ".mov", ".webm"}
 
 
-def _downloaded_video(context, profile_id: str, video_id: str) -> Path | None:
+def downloaded_video(context, profile_id: str, video_id: str) -> Path | None:
     """The downloaded file of a queue job, only when it still exists on disk."""
     if not (_ID_PATTERN.match(profile_id) and _ID_PATTERN.match(video_id)):
         return None
@@ -50,14 +50,14 @@ def register_routes(
         shown = rows[:limit]
         for row in shown:
             row["media_available"] = (
-                _downloaded_video(context, str(row.get("profile_id") or ""), str(row.get("video_id") or ""))
+                downloaded_video(context, str(row.get("profile_id") or ""), str(row.get("video_id") or ""))
                 is not None
             )
         return {"jobs": shown, "total": len(rows)}
 
     @app.get("/api/jobs/media/{profile_id}/{video_id}/thumbnail", dependencies=media_protected)
     def job_thumbnail(profile_id: str, video_id: str):
-        video = _downloaded_video(context, profile_id, video_id)
+        video = downloaded_video(context, profile_id, video_id)
         if video is None:
             raise HTTPException(status_code=404, detail="Video chưa được tải về hoặc đã bị xóa.")
         thumbnail = thumbnail_for(video, profile_state_dir() / "thumbnails")
@@ -67,10 +67,20 @@ def register_routes(
 
     @app.get("/api/jobs/media/{profile_id}/{video_id}/video", dependencies=media_protected)
     def job_video(profile_id: str, video_id: str):
-        video = _downloaded_video(context, profile_id, video_id)
+        video = downloaded_video(context, profile_id, video_id)
         if video is None:
             raise HTTPException(status_code=404, detail="Video chưa được tải về hoặc đã bị xóa.")
         return FileResponse(video, media_type="video/mp4" if video.suffix.lower() != ".webm" else "video/webm")
+
+    @app.post("/api/jobs/caption", dependencies=protected)
+    def update_job_caption(payload: JobCaptionPayload) -> dict:
+        try:
+            job = context.jobs.update_caption(payload.profile_id, payload.video_id, payload.caption)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Không tìm thấy video trong hàng đợi.")
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        return {"ok": True, "job": job}
 
     @app.post("/api/jobs/retry", dependencies=protected)
     def retry_job(payload: JobActionPayload) -> dict:

@@ -540,6 +540,32 @@ class VideoJobStore:
             job["updated_at"] = _now()
             self._save_unlocked(data)
 
+    EDITABLE_CAPTION_BLOCKED = {"uploading", "downloading", "completed", "cancelled", "ignored"}
+
+    def update_caption(self, profile_id: str, video_id: str, caption: str) -> dict:
+        """Change the caption a queued job will be published with.
+
+        Unlike ``set_caption`` this keeps the job's status and queue position, so a scheduled
+        video stays scheduled and a failed one stays failed until it is retried.
+        """
+        key = self.job_key(profile_id, video_id)
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            job = data["jobs"].get(key)
+            if not job or job.get("dismissed_at"):
+                raise KeyError(key)
+            if job.get("active") or job.get("status") in self.EDITABLE_CAPTION_BLOCKED:
+                raise RuntimeError("Không thể sửa mô tả khi video đang đăng hoặc đã xử lý xong.")
+            job["caption"] = str(caption or "").strip()
+            job["caption_resolved"] = True
+            job["caption_request_id"] = ""
+            if job.get("status") in {"detected", "waiting_caption"}:
+                job["status"] = "caption_ready"
+            self._save_unlocked(data)
+            result = copy.deepcopy(job)
+        self._record_history(profile_id, video_id, "caption", status=str(result.get("status") or ""))
+        return result
+
     def set_caption_request(
         self,
         profile_id: str,

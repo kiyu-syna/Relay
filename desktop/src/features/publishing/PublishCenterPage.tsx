@@ -13,6 +13,7 @@ import {
   FolderOpen,
   Globe2,
   Layers3,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Send,
@@ -23,10 +24,25 @@ import { useMemo, useState } from "react";
 import { formatDateTime } from "../../shared/api/client";
 import { EmptyState, PlatformMarks, Section, SkeletonRows, StatusPill } from "../../shared/components/Common";
 import {
-  directoryName,
-  fileName,
+  CaptionEditDialog,
+  failedPlatforms,
+  isRetryWaiting,
+  isScheduleEditable,
+  scheduledPillText,
+  ScheduleEditDialog,
+  useNow,
   jobLabel,
   jobTone,
+  orderQueueRows,
+  partialFailure,
+  QueueCaptionCell,
+  QueueVideoCell,
+  uploadingPlatforms,
+  VideoPlayerDialog,
+} from "../../shared/components/JobCells";
+import {
+  directoryName,
+  fileName,
   localDateValue,
   minimumScheduleValue,
   PLATFORM_LABELS,
@@ -123,6 +139,14 @@ export default function PublishCenterPage() {
   const [sharedCaption, setSharedCaption] = useState("");
   const [aiPrompt, setAiPrompt] = useState("");
   const [expandedBatches, setExpandedBatches] = useState<Record<string, boolean>>({});
+  const [playing, setPlaying] = useState<Job | null>(null);
+  const [editing, setEditing] = useState<Job | null>(null);
+  const [rescheduling, setRescheduling] = useState<Job | null>(null);
+  const now = useNow();
+  const profileNames = useMemo(
+    () => Object.fromEntries((profiles.data?.profiles || []).map((profile) => [profile.id, profile.name])),
+    [profiles.data?.profiles],
+  );
   const jobBatches = useMemo(() => groupJobsByBatch(jobs.data?.jobs || []), [jobs.data?.jobs]);
 
   function toggleBatch(key: string) {
@@ -834,49 +858,94 @@ export default function PublishCenterPage() {
                       <table>
                         <thead>
                           <tr>
+                            <th className="queue-index-column">STT</th>
                             <th>Video</th>
+                            <th>{l("Mô tả", "Caption", "文案")}</th>
                             <th>{l("Hồ sơ", "Profile", "配置文件")}</th>
                             <th>{l("Nền tảng", "Platforms", "平台")}</th>
                             <th>{l("Trạng thái", "Status", "状态")}</th>
                             <th>{l("Lịch đăng", "Schedule", "排期")}</th>
-                            <th>{l("Cập nhật", "Updated", "更新时间")}</th>
                             <th>{l("Thao tác", "Actions", "操作")}</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {batch.jobs.map((job) => {
+                          {orderQueueRows(batch.jobs).map((job, rowIndex) => {
                             const retryKey = `${job.profile_id}:${job.video_id}:retry`;
                             const cancelKey = `${job.profile_id}:${job.video_id}:cancel`;
                             return (
                               <tr key={`${job.profile_id}:${job.video_id}`}>
+                                <td className="queue-index-column">{rowIndex + 1}</td>
                                 <td>
-                                  <div className="publish-video-cell">
-                                    <FileVideo size={15} />
-                                    <span>
-                                      <strong title={sourceFileName(job)}>{sourceFileName(job)}</strong>
-                                      {job.last_error ? (
-                                        <small className="danger-text" title={job.last_error}>
-                                          {job.last_error}
-                                        </small>
-                                      ) : (
-                                        job.caption && <small title={job.caption}>{job.caption}</small>
-                                      )}
-                                    </span>
+                                  <div className="queue-video-cell" title={sourceFileName(job)}>
+                                    {job.media_available ? (
+                                      <QueueVideoCell
+                                        job={job}
+                                        onPlay={() => setPlaying(job)}
+                                        onOpenLink={() => undefined}
+                                      />
+                                    ) : (
+                                      <span className="publish-video-file" title={sourceFileName(job)}>
+                                        <FileVideo size={15} />
+                                        {sourceFileName(job)}
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
-                                <td>P{job.profile_id}</td>
-                                <td>
-                                  <PlatformMarks platforms={job.enabled_platforms || []} />
+                                <td className="queue-caption-column">
+                                  <QueueCaptionCell job={job} onEdit={() => setEditing(job)} />
                                 </td>
                                 <td>
-                                  <StatusPill text={jobLabel(job.status, l)} tone={jobTone(job.status)} />
+                                  <div className="queue-profile-cell">
+                                    <strong>P{job.profile_id}</strong>
+                                    {profileNames[job.profile_id] && <small>{profileNames[job.profile_id]}</small>}
+                                  </div>
                                 </td>
                                 <td>
-                                  {job.scheduled_at
-                                    ? formatDateTime(job.scheduled_at)
-                                    : l("Đăng ngay", "Publish now", "立即发布")}
+                                  <div
+                                    className={`queue-platform-status ${isRetryWaiting(job) ? "previous-attempt " : ""}${uploadingPlatforms(
+                                      job,
+                                    )
+                                      .map((platform) => `uploading-${platform}`)
+                                      .join(" ")}`}
+                                  >
+                                    <PlatformMarks
+                                      platforms={job.enabled_platforms || []}
+                                      failedPlatforms={failedPlatforms(job)}
+                                      results={job.platforms || {}}
+                                      onlyEnabled
+                                    />
+                                  </div>
                                 </td>
-                                <td>{formatDateTime(job.updated_at)}</td>
+                                <td title={job.last_error || undefined}>
+                                  <StatusPill
+                                    text={
+                                      job.status === "scheduled" && job.scheduled_at
+                                        ? scheduledPillText(job, now, l)
+                                        : jobLabel(job.status, l, 0, partialFailure(job), isRetryWaiting(job))
+                                    }
+                                    tone={jobTone(job.status, Boolean(partialFailure(job)))}
+                                  />
+                                </td>
+                                <td>
+                                  {isScheduleEditable(job) ? (
+                                    <button
+                                      className="queue-schedule-cell editable"
+                                      onClick={() => setRescheduling(job)}
+                                      title={l(
+                                        "Bấm để sửa lịch đăng",
+                                        "Click to edit the publish time",
+                                        "点击修改发布时间",
+                                      )}
+                                    >
+                                      {job.scheduled_at ? formatDateTime(job.scheduled_at) : "-"}
+                                      <Pencil size={12} />
+                                    </button>
+                                  ) : job.scheduled_at ? (
+                                    formatDateTime(job.scheduled_at)
+                                  ) : (
+                                    l("Đăng ngay", "Publish now", "立即发布")
+                                  )}
+                                </td>
                                 <td>
                                   <div className="row-actions">
                                     {job.status.startsWith("failed") && (
@@ -914,6 +983,24 @@ export default function PublishCenterPage() {
           </div>
         )}
       </Section>
+
+      {editing && (
+        <CaptionEditDialog
+          job={editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => void (await jobs.refresh())}
+        />
+      )}
+      {rescheduling && (
+        <ScheduleEditDialog
+          job={rescheduling}
+          onClose={() => setRescheduling(null)}
+          onSaved={async () => void (await jobs.refresh())}
+        />
+      )}
+      {playing && (
+        <VideoPlayerDialog job={playing} onClose={() => setPlaying(null)} onOpenLink={() => setPlaying(null)} />
+      )}
 
       {dialogOpen && (
         <div className="publish-dialog-backdrop" role="presentation" onMouseDown={() => setDialogOpen(false)}>

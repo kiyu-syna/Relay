@@ -139,3 +139,29 @@ input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; padding: 0; a
 .video-player-actions { display: flex; align-items: center; gap: 8px; }
 .video-player-dialog video { width: 100%; max-height: calc(100vh - 150px); background: #000; display: block; }
 .video-player-loading { min-height: 240px; background: #000; }
+/* Queue: caption cell and editor */
+.queue-caption-column { width: 34%; min-width: 260px; max-width: 460px; white-space: normal; }
+.queue-caption-cell { display: flex; align-items: flex-start; gap: 6px; width: 100%; padding: 4px 6px; margin: -4px -6px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2, var(--text)); text-align: left; font: inherit; font-size: 12px; line-height: 1.4; }
+.queue-caption-cell.editable { cursor: pointer; }
+.queue-caption-cell.editable:hover { background: var(--surface-3); }
+.queue-caption-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.queue-caption-empty { color: var(--muted); font-style: italic; }
+.queue-caption-pencil { flex: none; margin-top: 2px; color: var(--muted); opacity: 0; transition: opacity .12s; }
+.queue-caption-cell.editable:hover .queue-caption-pencil { opacity: 1; }
+.caption-edit-dialog { width: min(520px, 100%); display: grid; gap: 10px; padding: 14px 16px 16px; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; background: var(--surface); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); }
+.caption-edit-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.caption-edit-dialog textarea { width: 100%; min-height: 140px; resize: vertical; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; }
+.caption-edit-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 11px; }
+.caption-edit-dialog footer > div { display: flex; gap: 8px; }
+.caption-edit-note { margin: 0; color: var(--muted); font-size: 12px; }
+.publish-video-file { display: inline-flex; align-items: center; gap: 6px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.queue-profile-cell { display: grid; gap: 1px; }
+.queue-profile-cell small { color: var(--muted); font-size: 11px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.queue-schedule-cell { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; margin: -4px -8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+.queue-schedule-cell.editable { cursor: pointer; }
+.queue-schedule-cell.editable:hover { background: var(--surface-3); }
+.queue-schedule-cell svg { color: var(--muted); opacity: 0; transition: opacity .12s; }
+.queue-schedule-cell.editable:hover svg { opacity: 1; }
+.schedule-edit-field { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+.schedule-edit-field input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; }
+.publish-now-button { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }

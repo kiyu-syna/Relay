@@ -104,6 +104,38 @@ class ManualPublishService:
         ]
         return {"jobs": rows[:limit], "total": len(rows)}
 
+    def reschedule(
+        self,
+        profile_id: str,
+        video_id: str,
+        scheduled_at: str = "",
+        *,
+        publish_now: bool = False,
+    ) -> dict[str, Any]:
+        """Move a Publish Center video to a new publish time.
+
+        Works for videos still waiting for their time and for failed ones (they are scheduled
+        again). Platforms that already published are skipped when it runs. ``publish_now`` sets
+        the time to this moment, so the scheduler (which checks every couple of seconds) starts
+        it right away after its usual readiness check.
+        """
+        if publish_now:
+            scheduled = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        else:
+            scheduled = self._normalize_scheduled_at(scheduled_at)
+        if not scheduled:
+            raise ValueError("Hãy chọn thời gian đăng.")
+        current = self.ingest.jobs.get_job(str(profile_id), str(video_id))
+        if current is None or str(current.get("source_key") or "") != LOCAL_SOURCE_KEY:
+            raise KeyError(f"{profile_id}:{video_id}")
+        status = str(current.get("status") or "")
+        if status != "scheduled" and not status.startswith("failed"):
+            raise RuntimeError("Chỉ đổi được lịch của video đang chờ đến giờ hoặc bị lỗi.")
+        if not Path(str(current.get("download_path") or "")).is_file():
+            raise FileNotFoundError("Không còn bản sao video do Relay quản lý cho lịch đăng này.")
+        job = self.ingest.jobs.set_schedule(str(profile_id), str(video_id), scheduled)
+        return job
+
     def submit(self, request: ManualPublishRequest) -> dict[str, Any]:
         requested_items = request.items or tuple(
             ManualPublishItem(file_path=file_path, caption=request.caption)

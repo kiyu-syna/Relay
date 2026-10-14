@@ -64,6 +64,19 @@ class JobActionPayload(BaseModel):
     video_id: str = Field(min_length=1)
 
 
+class JobSchedulePayload(BaseModel):
+    profile_id: str = Field(min_length=1)
+    video_id: str = Field(min_length=1)
+    scheduled_at: str = Field(default="", max_length=64)
+    publish_now: bool = False
+
+
+class JobCaptionPayload(BaseModel):
+    profile_id: str = Field(min_length=1)
+    video_id: str = Field(min_length=1)
+    caption: str = Field(default="", max_length=4000)
+
+
 class ExtensionJobPayload(BaseModel):
     profile_id: str = Field(min_length=1, pattern=r"^\d+$")
     video_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")

@@ -28,35 +28,6 @@ export function directoryName(filePath: string) {
   return parts.slice(0, -1).join("\\");
 }
 
-export function jobTone(status: string) {
-  if (status === "completed") return "success" as const;
-  if (status.startsWith("failed")) return "danger" as const;
-  if (["uploading", "downloading", "importing"].includes(status)) return "info" as const;
-  if (["cancelled", "ignored"].includes(status)) return "neutral" as const;
-  return "warning" as const;
-}
-
-export function jobLabel(status: string, l: (vi: string, en: string, zh: string) => string) {
-  return (
-    (
-      {
-        detected: l("Đã nhận", "Received", "已接收"),
-        caption_ready: l("Đã có mô tả", "Caption ready", "文案已就绪"),
-        importing: l("Đang sao chép", "Copying", "正在复制"),
-        scheduled: l("Đã đặt lịch", "Scheduled", "已排期"),
-        downloaded: l("Sẵn sàng đăng", "Ready to publish", "可发布"),
-        uploading: l("Đang đăng", "Publishing", "正在发布"),
-        completed: l("Hoàn tất", "Completed", "已完成"),
-        cancelled: l("Đã hủy", "Cancelled", "已取消"),
-        ignored: l("Đã bỏ qua", "Ignored", "已忽略"),
-        failed: l("Lỗi", "Failed", "失败"),
-        failed_download: l("Lỗi nhận file", "File import failed", "文件导入失败"),
-        failed_upload: l("Lỗi đăng", "Publish failed", "发布失败"),
-      } as Record<string, string>
-    )[status] || status
-  );
-}
-
 export function minimumScheduleValue() {
   const date = new Date(Date.now() + 120_000);
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);

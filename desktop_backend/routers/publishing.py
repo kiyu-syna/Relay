@@ -1,9 +1,11 @@
 from fastapi import HTTPException, Query
 
+from desktop_backend.routers.jobs import downloaded_video
 from desktop_backend.schemas import (
     DouyinSelectionCreatePayload,
     DouyinSelectionPublishPayload,
     JobActionPayload,
+    JobSchedulePayload,
     ManualPublishPayload,
     PublisherReadyCheckPayload,
 )
@@ -91,7 +93,30 @@ def register_routes(app, context, protected) -> None:
 
     @app.get("/api/publisher/jobs", dependencies=protected)
     def publisher_jobs(limit: int = Query(default=100, ge=1, le=500)) -> dict:
-        return context.manual_publish.list_jobs(limit=limit)
+        result = context.manual_publish.list_jobs(limit=limit)
+        for row in result.get("jobs") or []:
+            row["media_available"] = (
+                downloaded_video(context, str(row.get("profile_id") or ""), str(row.get("video_id") or ""))
+                is not None
+            )
+        return result
+
+    @app.post("/api/publisher/jobs/schedule", dependencies=protected)
+    def publisher_reschedule(payload: JobSchedulePayload) -> dict:
+        try:
+            job = context.manual_publish.reschedule(
+                payload.profile_id,
+                payload.video_id,
+                payload.scheduled_at,
+                publish_now=payload.publish_now,
+            )
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Không tìm thấy video trong Trung tâm đăng.")
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        return {"ok": True, "job": job}
 
     @app.get("/api/publisher/readiness", dependencies=protected)
     def publisher_readiness() -> dict:

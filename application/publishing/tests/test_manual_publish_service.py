@@ -133,6 +133,54 @@ class ManualPublishServiceTests(unittest.TestCase):
             )
         start.assert_called_once_with("2", job["video_id"])
 
+    def _submit_scheduled(self, hours=1):
+        future = datetime.now(timezone.utc) + timedelta(hours=hours)
+        destination = self.root / "managed.mp4"
+        request = ManualPublishRequest(
+            items=(ManualPublishItem(str(self.video_a), "Caption", future.isoformat()),),
+            targets=(ManualPublishTarget("2", ("tiktok",)),),
+        )
+        with patch(
+            "application.publishing.extension_upload_service.get_tracking_download_path",
+            return_value=str(destination),
+        ):
+            return self.service.submit(request)["jobs"][0]["job"]
+
+    def test_reschedule_moves_a_waiting_video_to_the_new_time(self):
+        job = self._submit_scheduled()
+        later = datetime.now(timezone.utc) + timedelta(days=3)
+
+        updated = self.service.reschedule("2", job["video_id"], later.isoformat())
+
+        self.assertEqual(updated["status"], "scheduled")
+        self.assertEqual(updated["scheduled_at"], later.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.assertEqual(self.ingest.jobs.get_job("2", job["video_id"])["scheduled_at"], updated["scheduled_at"])
+
+    def test_publish_now_sets_the_time_to_this_moment_and_the_scheduler_starts_it(self):
+        job = self._submit_scheduled(hours=48)
+
+        updated = self.service.reschedule("2", job["video_id"], publish_now=True)
+
+        scheduled = datetime.fromisoformat(updated["scheduled_at"].replace("Z", "+00:00"))
+        self.assertLess(abs((datetime.now(timezone.utc) - scheduled).total_seconds()), 5)
+        with patch.object(self.ingest, "start_scheduled_job", return_value=updated) as start:
+            self.assertEqual(self.service.run_due_jobs(), 1)
+        start.assert_called_once_with("2", job["video_id"])
+
+    def test_reschedule_rejects_a_time_in_the_past_and_finished_videos(self):
+        job = self._submit_scheduled()
+
+        with self.assertRaises(ValueError):
+            self.service.reschedule("2", job["video_id"], (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat())
+        with self.assertRaises(ValueError):
+            self.service.reschedule("2", job["video_id"], "")
+        with self.assertRaises(KeyError):
+            self.service.reschedule("2", "missing", (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat())
+
+        self.ingest.jobs.set_status("2", job["video_id"], "completed")
+        with self.assertRaises(RuntimeError):
+            self.service.reschedule("2", job["video_id"], (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat())
+
     def test_submit_is_blocked_when_ready_check_fails(self):
         self.ready_check.ensure_ready.return_value = {
             "ready": False,

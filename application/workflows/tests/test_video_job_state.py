@@ -203,6 +203,35 @@ class VideoJobStoreTests(unittest.TestCase):
         self.assertEqual(self.store.list_jobs(), [])
         self.assertEqual(len(self.store.list_jobs(include_dismissed=True)), 2)
 
+    def test_editing_a_caption_keeps_the_schedule_and_the_queue_position(self):
+        self.store.ensure_job("1", self.video, self.profile)
+        self.store.set_schedule("1", self.video.aweme_id, "2026-10-16T10:00:00Z")
+        before = self.store.get_job("1", self.video.aweme_id)
+
+        updated = self.store.update_caption("1", self.video.aweme_id, "  Mô tả mới #fyp  ")
+
+        self.assertEqual(updated["caption"], "Mô tả mới #fyp")
+        self.assertTrue(updated["caption_resolved"])
+        self.assertEqual(updated["status"], "scheduled")
+        self.assertEqual(updated["scheduled_at"], "2026-10-16T10:00:00Z")
+        self.assertEqual(updated["updated_at"], before["updated_at"])
+
+    def test_editing_the_caption_of_a_new_video_marks_it_ready(self):
+        self.store.ensure_job("1", self.video, self.profile)
+
+        updated = self.store.update_caption("1", self.video.aweme_id, "Của tôi")
+
+        self.assertEqual(updated["status"], "caption_ready")
+
+    def test_caption_cannot_change_while_publishing_or_after_completion(self):
+        self.store.ensure_job("1", self.video, self.profile)
+        for status in ("uploading", "completed"):
+            self.store.set_status("1", self.video.aweme_id, status)
+            with self.assertRaises(RuntimeError):
+                self.store.update_caption("1", self.video.aweme_id, "x")
+        with self.assertRaises(KeyError):
+            self.store.update_caption("1", "missing", "x")
+
     def test_reset_can_keep_publish_center_batches(self):
         second_video = make_video("456")
         self.store.ensure_job("1", self.video, self.profile)
