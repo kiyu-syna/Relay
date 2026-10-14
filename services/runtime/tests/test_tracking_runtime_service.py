@@ -168,7 +168,7 @@ class TrackingRuntimeServiceTests(unittest.TestCase):
             get_new_videos=Mock(return_value=[new_video]),
             build_start_baseline=Mock(),
         )
-        worker = SimpleNamespace(min_likes=0, max_duration=300)
+        worker = SimpleNamespace(max_duration=300)
 
         videos, succeeded = self.runtime._collect_source_videos({}, worker, monitor)
 
@@ -186,7 +186,7 @@ class TrackingRuntimeServiceTests(unittest.TestCase):
             last_scan_succeeded=True,
             build_start_baseline=Mock(return_value=[SimpleNamespace(aweme_id="old")]),
         )
-        worker = SimpleNamespace(min_likes=0, max_duration=300)
+        worker = SimpleNamespace(max_duration=300)
 
         videos, succeeded = self.runtime._collect_source_videos(
             {"initial_scan_mode": "skip_existing"},
@@ -218,7 +218,7 @@ class TrackingRuntimeServiceTests(unittest.TestCase):
             last_scan_succeeded=True,
             fetch_latest_videos=Mock(return_value=[older, latest]),
         )
-        worker = SimpleNamespace(min_likes=1, max_duration=30)
+        worker = SimpleNamespace(max_duration=30)
 
         videos, succeeded = self.runtime._collect_source_videos(
             {"initial_scan_mode": "process_latest"},

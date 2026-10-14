@@ -149,7 +149,7 @@ export type ProfileConfig = {
     check_interval_minutes?: number;
     [key: string]: unknown;
   }>;
-  filters?: { min_likes?: number; max_duration_seconds?: number };
+  filters?: { max_duration_seconds?: number };
   caption_options?: {
     tiktok_use_original_desc?: boolean;
     douyin_use_original_desc?: boolean;

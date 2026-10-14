@@ -360,7 +360,6 @@ class DouyinProfileMonitorTests(unittest.TestCase):
                 "3",
                 "source",
                 "browser",
-                min_likes=10,
                 max_duration_sec=10,
                 state_dir=state_dir,
             )
@@ -368,7 +367,6 @@ class DouyinProfileMonitorTests(unittest.TestCase):
             monitor.fetch_latest_videos = Mock(
                 return_value=[
                     video("seen"),
-                    video("low-likes", likes=9),
                     video("too-long", duration_ms=11_000),
                     video("new"),
                 ]
@@ -380,8 +378,9 @@ class DouyinProfileMonitorTests(unittest.TestCase):
         self.assertEqual([item.aweme_id for item in new_videos], ["new"])
         result_log = "\n".join(captured_logs.output)
         self.assertIn("KẾT QUẢ QUÉT DOUYIN", result_log)
-        self.assertIn("kiểm tra 4 video | MỚI 1 | đã xử lý 1", result_log)
-        self.assertIn("loại do thiếu lượt thích 1 | loại do quá dài 1", result_log)
+        self.assertIn("kiểm tra 3 video | MỚI 1 | đã xử lý 1", result_log)
+        self.assertIn("loại do quá dài 1", result_log)
+        self.assertNotIn("lượt thích", result_log)
 
 
 if __name__ == "__main__":

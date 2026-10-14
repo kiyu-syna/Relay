@@ -237,7 +237,6 @@ class TikTokProfileMonitor:
         gemlogin_profile_id: str,
         sec_uid: str = "",
         api_url: str = "http://127.0.0.1:1010",
-        min_likes: int = 0,
         max_duration_sec: float = 300,
         state_dir: Optional[str] = None,
         source_key: Optional[str] = None,
@@ -248,7 +247,6 @@ class TikTokProfileMonitor:
         self.sec_uid = str(sec_uid or "").strip()
         self.gemlogin_profile_id = str(gemlogin_profile_id)
         self.api_url = api_url
-        self.min_likes = int(min_likes or 0)
         self.max_duration_sec = float(max_duration_sec or 0)
         self.profile_config = profile_config or {}
         resolved_source_key = source_key or _default_source_key(self.sec_uid, self.unique_id)
@@ -435,8 +433,6 @@ class TikTokProfileMonitor:
         new_videos = []
         for video in videos:
             if not self.state.is_new_video(video.aweme_id, video.create_time):
-                continue
-            if video.like_count < self.min_likes:
                 continue
             if video.duration_seconds > self.max_duration_sec:
                 continue

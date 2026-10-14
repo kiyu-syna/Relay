@@ -470,17 +470,6 @@ export default function ProfilesPage() {
               </div>
               <div className="form-grid">
                 <label>
-                  <span>{l("Lượt thích tối thiểu", "Minimum likes", "最低点赞数")}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={profile.filters?.min_likes || 0}
-                    onChange={(event) =>
-                      update({ filters: { ...(profile.filters || {}), min_likes: Number(event.target.value) } })
-                    }
-                  />
-                </label>
-                <label>
                   <span>{l("Độ dài tối đa (giây)", "Maximum duration (seconds)", "最长时长（秒）")}</span>
                   <input
                     type="number"

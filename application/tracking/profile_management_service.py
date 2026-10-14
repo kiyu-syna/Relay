@@ -262,7 +262,7 @@ class ProfileManagementService:
                 "preset": "slow",
                 "crf": 16,
             },
-            "filters": {"min_likes": 5000, "max_duration_seconds": 120},
+            "filters": {"max_duration_seconds": 120},
             "save_dir": "",
         }
         self._atomic_write(path, profile)
@@ -370,7 +370,7 @@ class ProfileManagementService:
 
         filters = dict(profile.get("filters") or {})
         try:
-            filters["min_likes"] = max(0, int(filters.get("min_likes") or 0))
+            filters.pop("min_likes", None)  # no longer a setting; old profiles may still carry it
             filters["max_duration_seconds"] = float(
                 filters.get("max_duration_seconds") or 120
             )

@@ -605,8 +605,7 @@ class TrackingRuntimeService:
         eligible_videos = [
             video
             for video in initial_videos
-            if video.like_count >= worker.min_likes
-            and video.duration_seconds <= worker.max_duration
+            if video.duration_seconds <= worker.max_duration
         ]
         selected_video = max(
             eligible_videos,

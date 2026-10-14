@@ -88,7 +88,6 @@ class DouyinProfileMonitor:
         sec_uid: str,
         gemlogin_profile_id: str,
         api_url: str = "http://127.0.0.1:1010",
-        min_likes: int = 0,
         max_duration_sec: float = 300,
         state_dir: str | None = None,
         source_key: str | None = None,
@@ -98,7 +97,6 @@ class DouyinProfileMonitor:
         self.sec_uid = sec_uid
         self.gemlogin_profile_id = gemlogin_profile_id
         self.api_url = api_url
-        self.min_likes = min_likes
         self.max_duration_sec = max_duration_sec
         self.profile_config = profile_config or {}
         resolved_source_key = source_key or tracking_source_key("douyin", sec_uid)
@@ -512,15 +510,11 @@ class DouyinProfileMonitor:
         except TypeError:
             videos = self.fetch_latest_videos(pages_to_fetch=1)
         already_seen_count = 0
-        below_likes_count = 0
         over_duration_count = 0
         new_videos: list[DouyinVideo] = []
         for video in videos:
             if not self.state.is_new_video(video.aweme_id, video.create_time):
                 already_seen_count += 1
-                continue
-            if video.like_count < self.min_likes:
-                below_likes_count += 1
                 continue
             if video.duration_seconds > self.max_duration_sec:
                 over_duration_count += 1
@@ -529,12 +523,11 @@ class DouyinProfileMonitor:
         new_videos.sort(key=lambda video: video.create_time)
         logger.info(
             "[Profile %s] KẾT QUẢ QUÉT DOUYIN: kiểm tra %s video | MỚI %s | "
-            "đã xử lý %s | loại do thiếu lượt thích %s | loại do quá dài %s.",
+            "đã xử lý %s | loại do quá dài %s.",
             self.profile_id,
             len(videos),
             len(new_videos),
             already_seen_count,
-            below_likes_count,
             over_duration_count,
         )
         if new_videos:

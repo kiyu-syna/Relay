@@ -61,7 +61,6 @@ class ProfileWorker:
         douyin_cfg = profile_config.get("douyin", {})
         self.gemlogin_id = str(douyin_cfg.get("gemlogin_profile_id") or self.profile_id)
         filters = profile_config.get("filters", {})
-        self.min_likes = filters.get("min_likes", 0)
         self.max_duration = filters.get("max_duration_seconds", 300)
 
         self.pipeline = UploadPipeline()
@@ -82,7 +81,6 @@ class ProfileWorker:
                 sec_uid=source.get("sec_uid", ""),
                 gemlogin_profile_id=self.gemlogin_id,
                 api_url=config.API_URL,
-                min_likes=self.min_likes,
                 max_duration_sec=self.max_duration,
                 source_key=source["source_key"],
                 profile_config=self.profile,
@@ -92,7 +90,6 @@ class ProfileWorker:
             sec_uid=source["target_sec_uid"],
             gemlogin_profile_id=self.gemlogin_id,
             api_url=config.API_URL,
-            min_likes=self.min_likes,
             max_duration_sec=self.max_duration,
             source_key=source["source_key"],
             profile_config=self.profile,
