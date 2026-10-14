@@ -134,11 +134,11 @@ input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; padding: 0; a
 .queue-thumb-empty { position: absolute; inset: 0; background: var(--surface-3); }
 .queue-thumb-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .22); opacity: .9; transition: background .12s; }
 .queue-thumb:hover .queue-thumb-play { background: rgba(0, 0, 0, .45); }
-.video-player-dialog { width: min(1180px, 94vw); max-height: calc(100vh - 48px); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; background: var(--surface); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); }
+.video-player-dialog { min-width: min(360px, 94vw); width: min(1180px, 94vw); max-height: calc(100vh - 48px); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; background: var(--surface); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); }
 .video-player-dialog > header { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--border); }
 .video-player-actions { display: flex; align-items: center; gap: 8px; }
-.video-player-dialog video { width: 100%; height: min(calc(100vh - 150px), 70vw); object-fit: contain; background: #000; display: block; }
-.video-player-loading { min-height: 360px; background: #000; }
+.video-player-dialog video { width: 100%; height: auto; object-fit: contain; background: #000; display: block; }
+.video-player-loading { aspect-ratio: 16 / 9; background: #000; }
 /* Queue: caption cell and editor */
 .queue-caption-column { width: 34%; min-width: 260px; max-width: 460px; white-space: normal; }
 .queue-caption-cell { display: flex; align-items: flex-start; gap: 6px; width: 100%; padding: 4px 6px; margin: -4px -6px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2, var(--text)); text-align: left; font: inherit; font-size: 12px; line-height: 1.4; }

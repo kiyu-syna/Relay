@@ -335,6 +335,8 @@ export function useMediaUrl(job: Job, kind: "thumbnail" | "video", enabled: bool
 export function VideoPlayerDialog({ job, onClose, onOpenLink }: { job: Job; onClose(): void; onOpenLink(): void }) {
   const { l } = useI18n();
   const src = useMediaUrl(job, "video", true);
+  // The window takes the video's own shape, so there are no black bars around it.
+  const [ratio, setRatio] = useState(16 / 9);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -348,6 +350,7 @@ export function VideoPlayerDialog({ job, onClose, onOpenLink }: { job: Job; onCl
         className="video-player-dialog"
         role="dialog"
         aria-modal="true"
+        style={{ width: `min(94vw, 1500px, calc((100vh - 160px) * ${ratio}))` }}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header>
@@ -362,7 +365,21 @@ export function VideoPlayerDialog({ job, onClose, onOpenLink }: { job: Job; onCl
             </button>
           </div>
         </header>
-        {src ? <video src={src} controls autoPlay playsInline /> : <div className="video-player-loading" />}
+        {src ? (
+          <video
+            src={src}
+            controls
+            autoPlay
+            playsInline
+            style={{ aspectRatio: String(ratio) }}
+            onLoadedMetadata={(event) => {
+              const { videoWidth, videoHeight } = event.currentTarget;
+              if (videoWidth > 0 && videoHeight > 0) setRatio(videoWidth / videoHeight);
+            }}
+          />
+        ) : (
+          <div className="video-player-loading" />
+        )}
       </section>
     </div>
   );
