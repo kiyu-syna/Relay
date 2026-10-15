@@ -35,47 +35,6 @@ $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $linker
 $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
 $env:Path = "$cargoBin;$env:Path"
 
-$telegramProcess = $null
-
-function Test-TelegramServer {
-  try {
-    $status = Invoke-RestMethod -Uri "http://127.0.0.1:8000/health" -TimeoutSec 1
-    return $status.status -eq "healthy"
-  } catch {
-    return $false
-  }
-}
-
-if ($Mode -eq "dev" -and -not (Test-TelegramServer)) {
-  $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
-  $python = Join-Path $projectRoot ".venv\Scripts\python.exe"
-  $telegramDirectory = Join-Path $projectRoot "payment_server"
-  $telegramEnvironment = Join-Path $telegramDirectory ".env"
-
-  if (-not (Test-Path -LiteralPath $python)) {
-    throw "Không tìm thấy Python để chạy Telegram: $python"
-  }
-  if (-not (Test-Path -LiteralPath $telegramEnvironment)) {
-    throw "Không tìm thấy cấu hình Telegram: $telegramEnvironment"
-  }
-
-  $telegramProcess = Start-Process `
-    -FilePath $python `
-    -ArgumentList @("-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000") `
-    -WorkingDirectory $telegramDirectory `
-    -WindowStyle Hidden `
-    -PassThru
-
-  for ($attempt = 0; $attempt -lt 40 -and -not (Test-TelegramServer); $attempt++) {
-    Start-Sleep -Milliseconds 250
-  }
-  if (-not (Test-TelegramServer)) {
-    Stop-Process -Id $telegramProcess.Id -Force -ErrorAction SilentlyContinue
-    throw "Telegram Server không khởi động được trên cổng 8000."
-  }
-  Write-Host "Telegram Server đã sẵn sàng trên http://127.0.0.1:8000"
-}
-
 $desktopDir = Split-Path -Parent $PSScriptRoot
 if ($Mode -eq "build") {
   & powershell.exe -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-backend.ps1")
@@ -91,7 +50,4 @@ try {
   }
 } finally {
   Pop-Location
-  if ($telegramProcess -and -not $telegramProcess.HasExited) {
-    Stop-Process -Id $telegramProcess.Id -Force -ErrorAction SilentlyContinue
-  }
 }

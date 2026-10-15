@@ -19,6 +19,8 @@ from application.publishing.publisher_ready_check_service import PublisherReadyC
 
 
 READY_CHECK_PREFLIGHT = timedelta(minutes=10)
+# A video later than this when Relay finds it overdue is moved to a new slot instead of posted late.
+MISSED_GRACE = timedelta(minutes=30)
 
 
 @dataclass(frozen=True)
@@ -298,9 +300,62 @@ class ManualPublishService:
             parsed = parsed.astimezone()
         return parsed.astimezone(timezone.utc)
 
+    def _reschedule_missed(self, jobs: list[dict[str, Any]], current: datetime) -> None:
+        """Move videos whose time passed while Relay was off to the profile's next free slots."""
+        from application.publishing.calendar_service import CalendarService
+
+        calendar = CalendarService(self)
+        settings = calendar.profile_settings()
+        local_now = current.astimezone()
+        by_profile: dict[str, list[dict[str, Any]]] = {}
+        for job in sorted(jobs, key=lambda item: str(item.get("scheduled_at") or "")):
+            by_profile.setdefault(str(job.get("profile_id") or ""), []).append(job)
+        moved: list[dict[str, str]] = []
+        unplaced = 0
+        for profile_id, items in by_profile.items():
+            hours = (settings.get(profile_id) or {}).get("publish_hours") or ["17:00"]
+            placed: dict[str, str] = {}
+            try:
+                plan = calendar.plan(
+                    [{"profile_id": profile_id, "video_id": str(item["video_id"])} for item in items],
+                    start_day=local_now.date(),
+                    per_day=len(hours),
+                    hours=hours,
+                    now=local_now,
+                )
+                placed = {str(entry["video_id"]): str(entry["scheduled_at"]) for entry in plan["assignments"]}
+            except Exception:
+                logger.exception("[Trung tâm đăng] Không xếp lại được video lỡ lịch của Profile %s", profile_id)
+            for item in items:
+                video_id = str(item["video_id"])
+                try:
+                    target = placed.get(video_id)
+                    if target:
+                        updated = self.ingest.jobs.set_schedule(profile_id, video_id, self._normalize_scheduled_at(target))
+                        moved.append({"profile_id": profile_id, "when": str(updated.get("scheduled_at") or "")})
+                    else:
+                        self.ingest.jobs.clear_schedule(profile_id, video_id)
+                        unplaced += 1
+                except Exception:
+                    logger.exception("[Trung tâm đăng] Không cập nhật được video lỡ lịch %s:%s", profile_id, video_id)
+        logger.warning(
+            "[Trung tâm đăng] %s video lỡ lịch khi Relay không chạy: đã xếp lại %s, chưa xếp được %s.",
+            len(jobs),
+            len(moved),
+            unplaced,
+        )
+        try:
+            from services.integrations.telegram_service import send_missed_schedule_notification
+
+            send_missed_schedule_notification(moved, unplaced)
+        except Exception:
+            logger.exception("[Trung tâm đăng] Không gửi được thông báo lỡ lịch.")
+
     def run_due_jobs(self, *, now: datetime | None = None) -> int:
         current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
         started = 0
+        candidates: list[dict[str, Any]] = []
+        missed: list[dict[str, Any]] = []
         for job in self.ingest.jobs.list_jobs(include_terminal=False):
             if str(job.get("source_key") or "") != LOCAL_SOURCE_KEY:
                 continue
@@ -309,6 +364,11 @@ class ManualPublishService:
             scheduled = self._scheduled_datetime(str(job.get("scheduled_at") or ""))
             if scheduled is None or scheduled > current + READY_CHECK_PREFLIGHT:
                 continue
+            (missed if scheduled < current - MISSED_GRACE else candidates).append(job)
+        if missed:
+            self._reschedule_missed(missed, current)
+        for job in candidates:
+            scheduled = self._scheduled_datetime(str(job.get("scheduled_at") or ""))
             profile_id = str(job.get("profile_id") or "")
             video_id = str(job.get("video_id") or "")
             due_now = scheduled <= current

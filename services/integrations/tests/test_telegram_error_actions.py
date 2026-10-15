@@ -12,8 +12,18 @@ class TelegramRelayTests(unittest.TestCase):
     def setUp(self):
         telegram_service._ERROR_NOTIFICATION_TIMES.clear()
 
-    def test_local_telegram_relay_uses_no_identity_headers(self):
-        self.assertEqual(telegram_service._headers(), {})
+    def test_requests_carry_a_stable_device_identity(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "telegram_device.json"
+            with patch.object(telegram_service, "_device_file", return_value=file), patch.object(
+                telegram_service, "_DEVICE", None
+            ):
+                first = telegram_service._headers()
+                telegram_service._DEVICE = None
+                second = telegram_service._headers()
+        self.assertEqual(first, second)
+        self.assertGreaterEqual(len(first["X-Device-Id"]), 16)
+        self.assertGreaterEqual(len(first["X-Device-Secret"]), 32)
 
     @patch.object(telegram_service, "_request")
     def test_new_video_notification_relays_cancelable_job(self, request):

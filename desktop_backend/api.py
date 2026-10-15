@@ -59,7 +59,6 @@ from application.publishing.calendar_service import CalendarService
 from application.publishing.douyin_selection_service import DouyinSelectionService
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
 from application.workflows.telegram_remote_action_worker import TelegramRemoteActionWorker
-from desktop_backend.telegram_runtime import start_local_telegram_server
 
 
 APP_VERSION = "0.1.0"
@@ -118,8 +117,7 @@ class ApiContext:
         from services.runtime.runtime_maintenance_service import run_runtime_maintenance
         resumed_imported_jobs = self.extension_uploads.resume_pending_jobs()
         self.manual_publish.start_scheduler()
-        if start_local_telegram_server():
-            self.telegram_remote_actions.start()
+        self.telegram_remote_actions.start()
         if resumed_imported_jobs:
             from core.utils import logger
 

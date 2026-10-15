@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import secrets
+import threading
 from pathlib import Path
 import time
 from datetime import datetime
@@ -18,12 +21,44 @@ _ERROR_NOTIFICATION_TIMES: dict[tuple[str, str, str], float] = {}
 logger = logging.getLogger(__name__)
 
 
+DEFAULT_RELAY_URL = "https://relay-telegram.dynacut.workers.dev"
+_DEVICE_LOCK = threading.Lock()
+_DEVICE: dict[str, str] | None = None
+
+
+def _device_file() -> Path:
+    from core.config import BASE_DIR
+
+    return Path(BASE_DIR) / "config" / "telegram_device.json"
+
+
+def _device_credentials() -> dict[str, str]:
+    """This install's id and secret for the Telegram host, created on first use."""
+    global _DEVICE
+    with _DEVICE_LOCK:
+        if _DEVICE is not None:
+            return _DEVICE
+        path = _device_file()
+        try:
+            stored = json.loads(path.read_text(encoding="utf-8"))
+            if len(str(stored.get("device_id", ""))) >= 16 and len(str(stored.get("device_secret", ""))) >= 32:
+                _DEVICE = {"device_id": str(stored["device_id"]), "device_secret": str(stored["device_secret"])}
+                return _DEVICE
+        except (OSError, ValueError):
+            pass
+        _DEVICE = {"device_id": secrets.token_urlsafe(18), "device_secret": secrets.token_urlsafe(36)}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(_DEVICE), encoding="utf-8")
+        return _DEVICE
+
+
 def _headers() -> dict[str, str]:
-    return {}
+    device = _device_credentials()
+    return {"X-Device-Id": device["device_id"], "X-Device-Secret": device["device_secret"]}
 
 
 def _api_base_url() -> str:
-    return os.environ.get("DYNA_TELEGRAM_API_URL", "http://127.0.0.1:8000").strip().rstrip("/")
+    return (os.environ.get("DYNA_TELEGRAM_API_URL") or DEFAULT_RELAY_URL).strip().rstrip("/")
 
 
 def _request(method: str, path: str, *, body: dict[str, Any] | None = None, timeout: float = 12) -> dict[str, Any] | None:
@@ -32,6 +67,7 @@ def _request(method: str, path: str, *, body: dict[str, Any] | None = None, time
             method,
             f"{_api_base_url()}{path}",
             json=body,
+            headers=_headers(),
             timeout=timeout,
         )
         if response.status_code >= 400:
@@ -55,6 +91,7 @@ def _request_file(
         with screenshot.open("rb") as handle:
             response = requests.post(
                 f"{_api_base_url()}{path}",
+                headers=_headers(),
                 data={"text": text[:1024]},
                 files={"image": (screenshot.name, handle, "image/png")},
                 timeout=timeout,
@@ -274,6 +311,25 @@ def send_queue_video_notification(
         + "\n".join(lines)
         + f"\n\nThời gian: {_timestamp()}"
     )
+
+
+def send_missed_schedule_notification(moved: list[dict[str, str]], unplaced: int = 0) -> None:
+    """Tell the operator that videos missed their time because Relay was not running."""
+    lines = [f"RELAY LỠ LỊCH ĐĂNG {len(moved) + unplaced} VIDEO (ứng dụng không chạy đúng giờ).", ""]
+    if moved:
+        lines.append("Đã tự xếp lại:")
+        for item in moved[:20]:
+            try:
+                when = datetime.fromisoformat(str(item["when"]).replace("Z", "+00:00")).astimezone()
+                label = when.strftime("%d/%m %H:%M")
+            except ValueError:
+                label = str(item.get("when") or "-")
+            lines.append(f"• Hồ sơ {item.get('profile_id')}: {label}")
+        if len(moved) > 20:
+            lines.append(f"… và {len(moved) - 20} video khác")
+    if unplaced:
+        lines.append(f"{unplaced} video chưa xếp được (đã chuyển về danh sách chưa xếp lịch).")
+    _notify(chr(10).join(lines))
 
 
 def send_error_notification(error_message: str, profile_id: str | None = None, video_id: str | None = None) -> None:

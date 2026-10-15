@@ -181,6 +181,46 @@ class ManualPublishServiceTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.service.reschedule("2", job["video_id"], (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat())
 
+    def test_overdue_video_is_moved_to_a_new_slot_instead_of_posted_late(self):
+        job = self._submit_scheduled(hours=1)
+        original = datetime.fromisoformat(job["scheduled_at"].replace("Z", "+00:00"))
+
+        with patch.object(self.ingest, "start_scheduled_job") as start, patch(
+            "services.integrations.telegram_service.send_missed_schedule_notification"
+        ) as notify:
+            self.assertEqual(self.service.run_due_jobs(now=original + timedelta(hours=5)), 0)
+
+        start.assert_not_called()
+        moved = self.ingest.jobs.get_job("2", job["video_id"])
+        self.assertEqual(moved["status"], "scheduled")
+        self.assertGreater(
+            datetime.fromisoformat(moved["scheduled_at"].replace("Z", "+00:00")),
+            original + timedelta(hours=5),
+        )
+        notify.assert_called_once()
+        self.assertEqual(len(notify.call_args.args[0]), 1)
+
+    def test_slightly_late_video_still_starts_now(self):
+        job = self._submit_scheduled(hours=1)
+        original = datetime.fromisoformat(job["scheduled_at"].replace("Z", "+00:00"))
+
+        with patch.object(self.ingest, "start_scheduled_job", return_value=job) as start:
+            self.assertEqual(self.service.run_due_jobs(now=original + timedelta(minutes=20)), 1)
+
+        start.assert_called_once()
+
+    def test_overdue_video_with_no_room_goes_back_to_unscheduled(self):
+        job = self._submit_scheduled(hours=1)
+        original = datetime.fromisoformat(job["scheduled_at"].replace("Z", "+00:00"))
+
+        with patch("application.publishing.calendar_service.CalendarService.plan", return_value={
+            "assignments": [], "unplaced": [], "warnings": [],
+        }), patch("services.integrations.telegram_service.send_missed_schedule_notification") as notify:
+            self.service.run_due_jobs(now=original + timedelta(hours=5))
+
+        self.assertEqual(self.ingest.jobs.get_job("2", job["video_id"])["status"], "unscheduled")
+        self.assertEqual(notify.call_args.args, ([], 1))
+
     def test_submit_is_blocked_when_ready_check_fails(self):
         self.ready_check.ensure_ready.return_value = {
             "ready": False,

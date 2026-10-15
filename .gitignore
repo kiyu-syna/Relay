@@ -1,5 +1,6 @@
 # Local secrets / user settings
 settings.json
+telegram_device.json
 auth.json
 license.json
 license_*.json

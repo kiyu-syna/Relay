@@ -1,4 +1,4 @@
-import { Link2, Unlink } from "lucide-react";
+import { Check, Copy, Link2, Unlink } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "../../shared/api/client";
 import { EmptyState, SkeletonRows } from "../../shared/components/Common";
@@ -31,6 +31,16 @@ export default function SettingsPage({
   } | null>(null);
   const [linkCode, setLinkCode] = useState("");
   const [linking, setLinking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  function copyLinkCommand() {
+    void navigator.clipboard
+      .writeText(`/start ${linkCode}`)
+      .then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => undefined);
+  }
   const telegramTarget = telegram?.bot_username ? `@${telegram.bot_username}` : "bot Relay";
   useEffect(() => {
     void request<{ settings: AppSettings }>("/api/settings")
@@ -193,13 +203,6 @@ export default function SettingsPage({
                 {l("Đã liên kết", "Connected", "已关联")}
                 {telegram.chat_name ? ` · ${telegram.chat_name}` : ""}
               </strong>
-              <span>
-                {l(
-                  "Thông báo từ Relay sẽ gửi qua bot chung. Không có Bot Token trên máy này.",
-                  "Relay notifications use the shared bot. No bot token is stored on this device.",
-                  "Relay 通知通过共享机器人发送；此设备不存储机器人令牌。",
-                )}
-              </span>
             </div>
             <button className="secondary-button" disabled={linking} onClick={() => void unlinkTelegram()}>
               <Unlink size={16} />
@@ -223,6 +226,12 @@ export default function SettingsPage({
                       "创建一次性代码，然后发送给 Relay 机器人以安全关联。",
                     )}
               </span>
+              {linkCode && (
+                <button className="secondary-button" onClick={copyLinkCommand}>
+                  {copied ? <Check size={16} /> : <Copy size={16} />}
+                  {copied ? l("Đã sao chép", "Copied", "已复制") : l("Sao chép lệnh", "Copy command", "复制命令")}
+                </button>
+              )}
             </div>
             <button className="primary-button" disabled={linking} onClick={() => void createLinkCode()}>
               <Link2 size={16} />
