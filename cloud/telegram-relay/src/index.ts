@@ -114,15 +114,15 @@ interface Device {
   linked_at: number | null;
 }
 
-async function authenticate(request: Request, env: Env): Promise<Device | Response> {
+async function authenticate(request: Request, env: Env, path: string): Promise<Device | Response> {
   const id = (request.headers.get("x-device-id") || "").trim();
   const secret = (request.headers.get("x-device-secret") || "").trim();
   if (!DEVICE_ID.test(id) || !DEVICE_SECRET.test(secret)) return fail(401, "Thiếu hoặc sai thông tin thiết bị");
   const hash = await sha256(secret);
   const now = Date.now();
-  const row = await env.DB.prepare("SELECT device_id, secret_hash, chat_id, chat_name, linked_at FROM devices WHERE device_id = ?")
+  const row = await env.DB.prepare("SELECT device_id, secret_hash, last_seen, chat_id, chat_name, linked_at FROM devices WHERE device_id = ?")
     .bind(id)
-    .first<Device & { secret_hash: string }>();
+    .first<Device & { secret_hash: string; last_seen: number }>();
   if (!row) {
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
     if (!(await hit(env, `register:${ip}`, 20, 3600_000))) return fail(429, "Quá nhiều thiết bị mới từ địa chỉ này");
@@ -132,8 +132,14 @@ async function authenticate(request: Request, env: Env): Promise<Device | Respon
     return { device_id: id, chat_id: null, chat_name: null, linked_at: null };
   }
   if (!safeEqual(row.secret_hash, hash)) return fail(401, "Thiếu hoặc sai thông tin thiết bị");
-  if (!(await hit(env, `device:${id}`, 120, 60_000))) return fail(429, "Quá nhiều yêu cầu, thử lại sau");
-  await env.DB.prepare("UPDATE devices SET last_seen = ? WHERE device_id = ?").bind(now, id).run();
+  // The desktop polls /remote-actions/claim all day: keep that path free of D1 writes
+  // (the free plan allows only 100k row writes a day).
+  if (path !== "/api/telegram/remote-actions/claim" && !(await hit(env, `device:${id}`, 120, 60_000))) {
+    return fail(429, "Quá nhiều yêu cầu, thử lại sau");
+  }
+  if (now - row.last_seen > 5 * 60_000) {
+    await env.DB.prepare("UPDATE devices SET last_seen = ? WHERE device_id = ?").bind(now, id).run();
+  }
   return row;
 }
 
@@ -255,7 +261,7 @@ async function notify(env: Env, device: Device, text: string, cancelJob?: Json |
 
 async function api(request: Request, env: Env, path: string): Promise<Response> {
   if (path === "/api/health") return json({ ok: true });
-  const auth = await authenticate(request, env);
+  const auth = await authenticate(request, env, path);
   if (auth instanceof Response) return auth;
   const device = auth;
   const method = request.method;

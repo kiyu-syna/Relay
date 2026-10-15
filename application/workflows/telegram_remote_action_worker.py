@@ -12,7 +12,7 @@ from services.runtime.tracking_runtime_service import TrackingRuntimeService
 from application.workflows.video_job_store import VideoJobStore
 
 logger = logging.getLogger(__name__)
-POLL_SECONDS = 3
+POLL_SECONDS = 10
 
 
 class TelegramRemoteActionWorker:
