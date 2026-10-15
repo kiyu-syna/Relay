@@ -22,7 +22,6 @@ logs/
 .env.*
 !.env.example
 !**/.env.example
-payment_server/.env
 *.pem
 *.key
 *.p12
@@ -33,8 +32,6 @@ payment_server/.env
 *.log
 
 # Local tools / generated binaries
-payment_server/ngrok.exe
-payment_server/python
 
 # Build / env
 .venv/
@@ -54,5 +51,4 @@ __pycache__/
 *.py[cod]
 .idea/
 *.iml
-payment_server/telegram.sqlite3
 config/ai_translation.json

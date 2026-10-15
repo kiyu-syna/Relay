@@ -58,7 +58,7 @@ Relay/
 │   ├── src/                     # React UI components, virtual tables, and hooks
 │   └── src-tauri/               # Rust desktop shell, system tray, and native bridge
 ├── desktop_backend/             # Python IPC/REST server serving desktop UI requests
-├── payment_server/              # Telegram command listener and webhook integrations
+├── cloud/telegram-relay/        # Cloudflare Worker hosting the shared Telegram bot
 ├── runtime/                     # Working directories, SQLite history, and temp cache (untracked)
 └── tests/                       # Cross-domain unit and integration test suites
 ```
