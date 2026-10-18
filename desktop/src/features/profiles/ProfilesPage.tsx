@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { EmptyState, Modal, PlatformMarks, SkeletonRows } from "../../shared/components/Common";
 import { profilePlatforms as platforms } from "./constants";
+import { ProcessingSection } from "./ProcessingSection";
 import { useProfilesController } from "./hooks/useProfilesController";
 import { tiktokInputValue } from "./utils";
 import "./profiles.css";
@@ -538,6 +539,8 @@ export default function ProfilesPage() {
                 </div>
               </div>
             </section>
+
+            <ProcessingSection profile={profile} onChange={update} />
 
             <section className="form-section">
               <div className="profile-section-heading">

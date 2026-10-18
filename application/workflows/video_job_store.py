@@ -652,6 +652,139 @@ class VideoJobStore:
             job["updated_at"] = _now()
             self._save_unlocked(data)
 
+    def request_processing(self, profile_id: str, video_id: str, request: dict) -> dict:
+        """Queue the downloaded video for an outside processor; the job waits in "processing"."""
+        key = self.job_key(profile_id, video_id)
+        timestamp = _now()
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            job = data["jobs"].get(key)
+            if not job:
+                raise KeyError(key)
+            job["processing"] = {
+                **copy.deepcopy(request),
+                "state": "queued",
+                "step": "",
+                "progress": 0,
+                "message": "",
+                "output_path": "",
+                "processor_id": "",
+                "created_at": timestamp,
+                "updated_at": timestamp,
+            }
+            job["status"] = "processing"
+            job["last_error"] = ""
+            job["updated_at"] = timestamp
+            self._save_unlocked(data)
+            result = copy.deepcopy(job["processing"])
+        self._record_history(profile_id, video_id, "status", status="processing")
+        return result
+
+    def update_processing(self, profile_id: str, video_id: str, request_id: str, **fields) -> Optional[dict]:
+        """Change the live request; nothing happens when it was replaced or the job is gone."""
+        key = self.job_key(profile_id, video_id)
+        allowed = {"state", "step", "progress", "message", "output_path", "processor_id", "batch_id"}
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            job = data["jobs"].get(key)
+            processing = (job or {}).get("processing") or {}
+            if not job or processing.get("request_id") != str(request_id):
+                return None
+            for name, value in fields.items():
+                if name in allowed:
+                    processing[name] = value
+            processing["updated_at"] = _now()
+            self._save_unlocked(data)
+            return copy.deepcopy(processing)
+
+    def claim_processing(self, processor_id: str) -> Optional[dict]:
+        """Hand the oldest queued request to a processor and mark it running."""
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            waiting = [
+                job for job in data["jobs"].values()
+                if not job.get("dismissed_at")
+                and job.get("status") == "processing"
+                and (job.get("processing") or {}).get("state") == "queued"
+            ]
+            if not waiting:
+                return None
+            job = min(waiting, key=lambda item: str(item["processing"].get("created_at") or ""))
+            processing = job["processing"]
+            processing["state"] = "running"
+            processing["processor_id"] = str(processor_id or "")
+            processing["updated_at"] = _now()
+            self._save_unlocked(data)
+            return {
+                **copy.deepcopy(processing),
+                "profile_id": str(job.get("profile_id") or ""),
+                "video_id": str(job.get("video_id") or ""),
+            }
+
+    def touch_processing(self, request_ids: list[str]) -> list[str]:
+        """Keep running requests alive; return the ones the processor should abandon."""
+        wanted = {str(request_id) for request_id in request_ids}
+        if not wanted:
+            return []
+        abandon = set(wanted)
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            changed = False
+            for job in data["jobs"].values():
+                processing = job.get("processing") or {}
+                request_id = str(processing.get("request_id") or "")
+                if request_id not in wanted:
+                    continue
+                if (
+                    processing.get("state") == "running"
+                    and job.get("status") == "processing"
+                    and not job.get("dismissed_at")
+                ):
+                    processing["updated_at"] = _now()
+                    abandon.discard(request_id)
+                    changed = True
+            if changed:
+                self._save_unlocked(data)
+        return sorted(abandon)
+
+    def requeue_stale_processing(self, stale_after_seconds: float) -> int:
+        """Put requests a vanished processor was running back in the queue."""
+        limit = datetime.now() - timedelta(seconds=stale_after_seconds)
+        requeued = 0
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            for job in data["jobs"].values():
+                processing = job.get("processing") or {}
+                if job.get("status") != "processing" or processing.get("state") != "running":
+                    continue
+                try:
+                    last_seen = datetime.fromisoformat(str(processing.get("updated_at") or ""))
+                except ValueError:
+                    last_seen = datetime.min
+                if last_seen >= limit:
+                    continue
+                processing["state"] = "queued"
+                processing["processor_id"] = ""
+                processing["message"] = "Bộ xử lý ngừng phản hồi; video được xếp lại."
+                processing["updated_at"] = _now()
+                requeued += 1
+            if requeued:
+                self._save_unlocked(data)
+        return requeued
+
+    def processing_counts(self) -> dict[str, int]:
+        counts = {"queued": 0, "running": 0}
+        for job in self.list_jobs(include_terminal=False):
+            if job.get("status") != "processing":
+                continue
+            state = (job.get("processing") or {}).get("state")
+            if state in counts:
+                counts[state] += 1
+        return counts
+
+    def has_uploading_jobs(self) -> bool:
+        return any(job.get("status") == "uploading" for job in self.list_jobs(include_terminal=False))
+
     def set_platform_status(
         self,
         profile_id: str,
@@ -728,7 +861,7 @@ class VideoJobStore:
             if not job:
                 return None
             status = str(job.get("status", ""))
-            if job.get("active") and status != "uploading" and not status.startswith("failed"):
+            if job.get("active") and status not in {"uploading", "processing"} and not status.startswith("failed"):
                 return None
             if job.get("status") in TERMINAL_STATUSES:
                 return copy.deepcopy(job)

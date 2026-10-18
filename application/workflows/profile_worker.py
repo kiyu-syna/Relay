@@ -10,6 +10,12 @@ from application.publishing.upload_pipeline import (
     all_enabled_uploads_succeeded,
     enabled_platform_names,
 )
+from application.processing.external_processing import (
+    ExternalProcessing,
+    ProcessingCancelled,
+    ProcessingFailed,
+    processing_settings,
+)
 from application.tracking.sources import (
     get_tracking_sources,
     tracking_source_label,
@@ -67,6 +73,9 @@ class ProfileWorker:
         self.job_store = VideoJobStore()
         # Publish Center jobs report to Telegram themselves (with batch progress).
         self.queue_notifier = None
+        # Videos from tracked sources may go through the outside processor first; videos the
+        # user picked themselves are published as they are.
+        self.external_processing = True
         self.save_dir = profile_config.get("save_dir") or os.path.join(
             config.BASE_DIR,
             "Downloads",
@@ -389,6 +398,52 @@ class ProfileWorker:
                 "error": error,
             }
 
+    def process_externally(
+        self,
+        video: DouyinVideo,
+        video_path: str,
+        stop_event=None,
+    ) -> tuple[str, dict | None]:
+        """Send the video through the outside processor when the profile asks for it.
+
+        Returns the path to publish (the original when processing is off) or a result to stop with.
+        """
+        if not self.external_processing or not processing_settings(self.profile)["enabled"]:
+            return video_path, None
+
+        def fail(error: str) -> tuple[str, dict]:
+            self.job_store.set_status(
+                self.profile_id,
+                video.aweme_id,
+                "failed_processing",
+                error=error,
+            )
+            send_error_notification(
+                error,
+                profile_id=self.profile_id,
+                video_id=video.aweme_id,
+            )
+            return "", {"status": "failed_processing", "results": {}, "error": error}
+
+        try:
+            processed_path = ExternalProcessing(self.job_store).run(
+                self.profile_id,
+                video.aweme_id,
+                self.profile,
+                video_path,
+                stop_event,
+            )
+        except ProcessingCancelled:
+            return "", {"status": "cancelled", "results": {}}
+        except ProcessingFailed as exc:
+            return fail(f"Xử lý video thất bại: {exc}")
+
+        try:
+            validate_video_file(processed_path, require_audio=True)
+        except (FFprobeNotFoundError, InvalidVideoFileError) as exc:
+            return fail(f"Video sau khi xử lý không hợp lệ: {exc}")
+        return processed_path, None
+
     def upload_platforms(
         self,
         video: DouyinVideo,
@@ -565,6 +620,17 @@ class ProfileWorker:
             if validation_error is not None:
                 return validation_error
 
+            original_path = video_path
+            video_path, processing_error = self.process_externally(
+                video,
+                original_path,
+                stop_event,
+            )
+            if processing_error is not None:
+                if processing_error.get("status") == "cancelled":
+                    monitor.mark_ignored(video)
+                return processing_error
+
             results = self.upload_platforms(
                 video,
                 video_path,
@@ -573,7 +639,7 @@ class ProfileWorker:
                 work_priority,
                 stop_event,
             )
-            return self.finalize_job(
+            outcome = self.finalize_job(
                 video,
                 source,
                 monitor,
@@ -582,6 +648,11 @@ class ProfileWorker:
                 source_platform,
                 results,
             )
+            if outcome.get("status") == "completed" and original_path != video_path:
+                # Only the processed file was a candidate for cleanup; the download it came from goes too.
+                if cleanup_completed_download(original_path):
+                    self.job_store.set_download_path(self.profile_id, video.aweme_id, "")
+            return outcome
         except WorkloadCancelled:
             current = self.job_store.get_job(self.profile_id, video.aweme_id) or {}
             next_status = next_status_after_cancellation(current)
@@ -594,7 +665,7 @@ class ProfileWorker:
             return {"status": "stopped", "results": {}}
         except InterruptedError:
             logger.info(
-                "[Profile %s] Dừng chờ mô tả Telegram cho video %s.",
+                "[Profile %s] Dừng chờ (mô tả Telegram hoặc xử lý video) cho video %s.",
                 self.profile_id,
                 video.aweme_id,
             )

@@ -12,6 +12,7 @@ import {
   jobTone,
   orderQueueRows,
   partialFailure,
+  processingPillText,
   QueueCaptionCell,
   queueGroup,
   QueueVideoCell,
@@ -285,7 +286,9 @@ export default function VideoQueueSection({
                       text={
                         job.status === "scheduled" && job.scheduled_at
                           ? scheduledPillText(job, now, l)
-                          : jobLabel(job.status, l, waitingPosition, partialFailure(job), isRetryWaiting(job))
+                          : job.status === "processing"
+                            ? processingPillText(job, l)
+                            : jobLabel(job.status, l, waitingPosition, partialFailure(job), isRetryWaiting(job))
                       }
                       tone={jobTone(job.status, Boolean(partialFailure(job)))}
                     />
@@ -303,7 +306,7 @@ export default function VideoQueueSection({
                           {l("Thử lại", "Retry", "重试")}
                         </button>
                       )}
-                      {(!job.active || job.status === "uploading") &&
+                      {(!job.active || job.status === "uploading" || job.status === "processing") &&
                         !["completed", "cancelled", "ignored"].includes(job.status) && (
                           <button
                             className="small-button danger"

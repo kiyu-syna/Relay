@@ -152,6 +152,12 @@ export type ProfileConfig = {
   filters?: { max_duration_seconds?: number };
   /** Default times of day (HH:MM) the Publish calendar uses for this profile. */
   publish_hours?: string[];
+  /** Send downloaded videos through DynaCut (translate, dub, cover the old text) before publishing. */
+  processing?: {
+    enabled?: boolean;
+    preset_id?: string;
+    preset_name?: string;
+  };
   caption_options?: {
     tiktok_use_original_desc?: boolean;
     douyin_use_original_desc?: boolean;

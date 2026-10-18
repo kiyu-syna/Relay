@@ -6,7 +6,7 @@ import type { Job, PlatformKey } from "../types";
 
 export const PLATFORM_KEYS: PlatformKey[] = ["tiktok", "youtube", "facebook"];
 export const TERMINAL_STATUSES = new Set(["completed", "cancelled", "ignored"]);
-export const RUNNING_STATUSES = new Set(["uploading", "downloading"]);
+export const RUNNING_STATUSES = new Set(["uploading", "downloading", "processing"]);
 
 export type QueueGroup = "running" | "waiting" | "scheduled" | "finished";
 
@@ -262,7 +262,7 @@ export function jobTone(status: string, partial = false) {
   if (status === "unscheduled") return "neutral" as const;
   if (partial) return "warning" as const;
   if (status.startsWith("failed")) return "danger" as const;
-  if (["uploading", "downloading"].includes(status)) return "info" as const;
+  if (["uploading", "downloading", "processing"].includes(status)) return "info" as const;
   if (status === "cancelled") return "neutral" as const;
   return "warning" as const;
 }
@@ -298,15 +298,27 @@ export function jobLabel(
         downloading: l("Đang tải", "Downloading", "正在下载"),
         downloaded: l("Đã tải", "Downloaded", "已下载"),
         uploading: l("Đang đăng", "Publishing", "正在发布"),
+        processing: l("Đang xử lý video", "Processing video", "正在处理视频"),
         completed: l("Hoàn tất", "Completed", "已完成"),
         cancelled: l("Đã hủy", "Cancelled", "已取消"),
         ignored: l("Đã bỏ qua", "Ignored", "已忽略"),
         failed: l("Lỗi", "Failed", "失败"),
         failed_download: l("Lỗi tải", "Download failed", "下载失败"),
         failed_upload: l("Lỗi đăng", "Publish failed", "发布失败"),
+        failed_processing: l("Lỗi xử lý", "Processing failed", "处理失败"),
       } as Record<string, string>
     )[status] || status;
   return waitingPosition > 0 ? `${label} · #${waitingPosition}` : label;
+}
+
+/** "Waiting for the processor" until DynaCut takes the video, then how far along it is. */
+export function processingPillText(job: Pick<Job, "processing">, l: (vi: string, en: string, zh: string) => string) {
+  const request = job.processing;
+  if (!request || request.state === "queued") return l("Chờ xử lý video", "Waiting to be processed", "等待处理");
+  const percent = Math.round(Number(request.progress) || 0);
+  return percent > 0
+    ? `${l("Đang xử lý video", "Processing video", "正在处理视频")} · ${percent}%`
+    : l("Đang xử lý video", "Processing video", "正在处理视频");
 }
 
 export function useMediaUrl(job: Job, kind: "thumbnail" | "video", enabled: boolean) {

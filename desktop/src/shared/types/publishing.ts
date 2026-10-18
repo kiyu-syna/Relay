@@ -21,6 +21,14 @@ export type Job = {
   platforms?: Record<string, { status?: string; last_error?: string }>;
   active?: boolean;
   last_error?: string;
+  /** The request to the video processor (DynaCut), present once the profile sends videos through it. */
+  processing?: {
+    state?: "queued" | "running" | "done" | "failed" | "cancelled";
+    step?: string;
+    progress?: number;
+    message?: string;
+    preset_name?: string;
+  };
   created_at?: string;
   updated_at?: string;
 };

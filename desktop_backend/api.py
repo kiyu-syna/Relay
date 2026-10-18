@@ -288,6 +288,7 @@ def create_app(
         extension,
         jobs,
         logs,
+        processing,
         profiles,
         publishing,
         runtime,
@@ -304,6 +305,7 @@ def create_app(
         APP_VERSION=APP_VERSION,
     )
     publishing.register_routes(app, context, protected)
+    processing.register_routes(app, context, protected)
     calendar_routes.register_routes(app, context, protected, calendar=context.calendar)
     system.register_routes(app, protected, APP_VERSION=APP_VERSION)
     assistant.register_routes(app, context, protected)

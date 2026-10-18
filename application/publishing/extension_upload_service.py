@@ -367,6 +367,7 @@ class ExtensionUploadService:
             )
             worker = ProfileWorker(profile)
             worker.job_store = self.jobs
+            worker.external_processing = False
             worker.queue_notifier = lambda **result: self._notify_queue_result(profile, **result)
             worker.process_video(video, source, _ExtensionMonitor())
         except Exception as exc:

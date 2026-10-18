@@ -9,7 +9,7 @@ from services.runtime.activity_history_service import ActivityHistoryStore
 from services.browser.browser_profile_service import get_browser_profile_health
 
 
-PROCESSING_STATUSES = {"downloading", "uploading"}
+PROCESSING_STATUSES = {"downloading", "processing", "uploading"}
 WAITING_STATUSES = {"detected", "waiting_caption", "caption_ready", "downloaded"}
 PLATFORM_LABELS = {
     "tiktok": "TikTok",

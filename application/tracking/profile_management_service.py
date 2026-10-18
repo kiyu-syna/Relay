@@ -237,6 +237,7 @@ class ProfileManagementService:
                 "auto_translate": False,
                 "translate_prompt": "",
             },
+            "processing": {"enabled": False, "preset_id": "", "preset_name": ""},
             "check_interval_minutes": 15,
             "publish_hours": ["17:00"],
             "processing_priority": 100,
@@ -403,6 +404,13 @@ class ProfileManagementService:
             ),
             "auto_translate": bool(caption_options.get("auto_translate", False)),
             "translate_prompt": str(caption_options.get("translate_prompt") or "").strip()[:4000],
+        }
+
+        processing = dict(profile.get("processing") or {})
+        profile["processing"] = {
+            "enabled": bool(processing.get("enabled", False)),
+            "preset_id": str(processing.get("preset_id") or "").strip()[:80],
+            "preset_name": str(processing.get("preset_name") or "").strip()[:80],
         }
 
         for platform in ("tiktok", "facebook", "youtube"):
