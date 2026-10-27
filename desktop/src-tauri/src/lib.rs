@@ -797,8 +797,14 @@ pub fn run() {
                 );
             }
             start_selection_focus_watcher(app.handle().clone(), state.clone());
+            // Launched at login (DYNA_START_HIDDEN=1): stay in the tray until the user opens it.
+            let start_hidden = std::env::var("DYNA_START_HIDDEN").is_ok_and(|v| v == "1");
             if let Some(window) = app.get_webview_window("main") {
-                window.show()?;
+                if start_hidden {
+                    window.hide()?;
+                } else {
+                    window.show()?;
+                }
             }
             Ok(())
         })

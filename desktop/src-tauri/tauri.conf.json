@@ -20,7 +20,7 @@
         "minHeight": 700,
         "decorations": false,
         "backgroundColor": "#161a21",
-        "visible": true,
+        "visible": false,
         "dragDropEnabled": false,
         "resizable": true,
         "fullscreen": false
