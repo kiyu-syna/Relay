@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 from collections import Counter
 import json
 import os
@@ -25,6 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 import core.config as config
+from desktop_backend import link_file
 from core.runtime_paths import logs_dir
 from application.tracking.sources import (
     DEFAULT_SOURCE_INTERVAL_MINUTES,
@@ -345,13 +347,20 @@ def _bound_socket(host: str, port: int) -> socket.socket:
 
 
 class _ReadyServer(uvicorn.Server):
-    def __init__(self, server_config: uvicorn.Config, ready_line: str):
+    def __init__(self, server_config: uvicorn.Config, ready_line: str, token: str = ""):
         super().__init__(server_config)
         self._ready_line = ready_line
+        self._token = token
 
     async def startup(self, sockets: list[socket.socket] | None = None) -> None:
         await super().startup(sockets=sockets)
         if self.started:
+            # DynaCut finds this backend through the file; it is removed again when Relay stops.
+            try:
+                link_file.write_link(self.config.host, self.config.port, self._token)
+                atexit.register(link_file.clear_link)
+            except OSError:
+                pass
             print(self._ready_line, flush=True)
 
 
@@ -379,6 +388,7 @@ def main() -> None:
             access_log=False,
         ),
         f"DYNA_API_READY {ready}",
+        args.token,
     ).run(sockets=[sock])
 
 
