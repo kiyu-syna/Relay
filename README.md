@@ -56,7 +56,7 @@ Giao diện hỗ trợ tiếng Việt, tiếng Anh, tiếng Trung giản thể v
 ### Kiến trúc
 
 ```mermaid
-flowchart LR
+flowchart TD
     UI["Giao diện React"] --> Shell["Vỏ Tauri (Rust)"]
     Shell --> API["Backend Python<br/>127.0.0.1"]
     Ext["Tiện ích Douyin"] --> API

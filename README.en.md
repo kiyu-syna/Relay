@@ -56,7 +56,7 @@ The interface is available in Vietnamese, English, Simplified Chinese and Tradit
 ### Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     UI["React interface"] --> Shell["Tauri shell (Rust)"]
     Shell --> API["Python backend<br/>127.0.0.1"]
     Ext["Douyin extension"] --> API

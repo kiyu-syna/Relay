@@ -56,7 +56,7 @@
 ### 架构
 
 ```mermaid
-flowchart LR
+flowchart TD
     UI["React 界面"] --> Shell["Tauri 外壳 (Rust)"]
     Shell --> API["Python 后端<br/>127.0.0.1"]
     Ext["抖音扩展"] --> API
