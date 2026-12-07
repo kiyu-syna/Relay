@@ -4,7 +4,7 @@
 
 ![Relay](desktop/src-tauri/icons/128x128.png)
 
-### Automated Video Processing and Multi-Platform Publishing
+### Automatically process and publish videos to TikTok, YouTube Shorts and Facebook Reels
 
 [![Release](https://img.shields.io/github/v/release/kiyu-syna/Relay?style=flat-square&color=blue)](https://github.com/kiyu-syna/Relay/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078d7?style=flat-square)](https://www.microsoft.com/windows)
@@ -12,13 +12,11 @@
 
 [Tiếng Việt](README.md) | **English** | [中文](README.zh.md)
 
-**Relay** is a desktop application for finding, preparing and scheduling vertical videos for TikTok, YouTube Shorts and Facebook Reels.
+**Relay** is a desktop application for finding, preparing and scheduling videos for TikTok, YouTube Shorts and Facebook Reels.
 
-Relay publishes by **driving a real browser with Playwright**; it does not use the platforms' publishing APIs.
+How it works: **driving a real browser with Playwright**, no APIs.
 
-The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and a **Python** backend does the work on your own computer.
-
-[Features](#key-features) • [How It Works](#how-it-works) • [Installation](#installation) • [Quick Start](#quick-start) • [24/7 Operation](#247-background-operation) • [Project Structure](#project-structure)
+The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python** runs 100% locally.
 
 ---
 
@@ -43,8 +41,7 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and a **Pyth
   - The installed app tells you when a new version is available.
 
 - **DynaCut integration (optional)**
-  - DynaCut is a separate program that translates videos automatically. Relay does not require it.
-  - When DynaCut is installed, turn the integration on or off under **Settings > Integrations**.
+  - DynaCut is a separate program that translates videos automatically. Download: https://dynacut.site/
 
 The interface is available in Vietnamese, English, Simplified Chinese and Traditional Chinese.
 
@@ -60,38 +57,6 @@ Relay does **not** call the TikTok, YouTube or Facebook publishing APIs. It uses
 - **Sign in once** in the profile's browser; the session is kept for next time.
 - **A separate browser per profile**, so accounts do not share cookies.
 - **The trade-off:** when a platform changes its interface, publishing can break until Relay is updated. When a platform asks for a CAPTCHA or verification, you have to complete it in the browser.
-
-### Architecture
-
-```mermaid
-flowchart TD
-    UI["React interface"] --> Shell["Tauri shell (Rust)"]
-    Shell --> API["Python backend<br/>127.0.0.1"]
-    Ext["Douyin extension"] --> API
-    API --> Browser["A Chromium per profile"]
-    Browser --> Platforms["TikTok / YouTube / Facebook"]
-```
-
-The Tauri shell starts the Python backend on your computer and restarts it if it stops. The interface reaches the backend through the shell, using a token generated each time the app starts.
-
-### Life of a video
-
-1. **Queued.** A video comes from a tracked channel (checked at each source's interval) or is added by you. The queue is saved to disk.
-2. **Caption.** Relay builds the caption from the profile's settings.
-3. **Download and check.** The video is downloaded, then checked to be a valid file with audio.
-4. **Processing (optional).** Profiles that use outside processing send the video through DynaCut first.
-5. **Publish.** The profile's platforms are published in parallel, using the sessions signed in to that profile's Chromium.
-6. **Finish.** Relay records the result for each platform. Once all succeed, the downloaded file is deleted.
-
-### When something goes wrong
-
-- Retrying a failed video skips the platforms that already succeeded.
-- Each platform can have a daily limit; a platform that refuses uploads for exceeding its quota is paused.
-- A scheduled video missed by more than 30 minutes (for example, the computer was off) moves to the next free slot.
-
-### Updates
-
-The installed app reads `latest.json` from the latest GitHub release. When you press update, it downloads the installer, verifies its signature and only then installs it. It will not install while a video is being processed.
 
 ---
 

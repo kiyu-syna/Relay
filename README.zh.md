@@ -4,7 +4,7 @@
 
 ![Relay](desktop/src-tauri/icons/128x128.png)
 
-### 视频自动处理与多平台发布
+### 自动处理视频并发布到 TikTok、YouTube Shorts 和 Facebook Reels
 
 [![Release](https://img.shields.io/github/v/release/kiyu-syna/Relay?style=flat-square&color=blue)](https://github.com/kiyu-syna/Relay/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078d7?style=flat-square)](https://www.microsoft.com/windows)
@@ -12,13 +12,11 @@
 
 [Tiếng Việt](README.md) | [English](README.en.md) | **中文**
 
-**Relay** 是一款桌面应用，用于查找、整理竖屏短视频，并定时发布到 TikTok、YouTube Shorts 和 Facebook Reels。
+**Relay** 是一款桌面应用，用于查找、整理短视频，并定时发布到 TikTok、YouTube Shorts 和 Facebook Reels。
 
-Relay 通过 **Playwright 控制真实浏览器**来发布视频，不使用各平台的发布 API。
+工作原理：**通过 Playwright 控制真实浏览器**，不使用 API。
 
-界面使用 **Tauri v2（Rust + WebView2 + React）**，处理任务由运行在本机的 **Python** 后端完成。
-
-[主要功能](#主要功能) • [工作原理](#工作原理) • [安装](#安装) • [快速开始](#快速开始) • [全天后台运行](#全天后台运行) • [项目结构](#项目结构)
+界面使用 **Tauri v2（Rust + WebView2 + React）** 编写，**Python** 100% 在本地运行。
 
 ---
 
@@ -43,8 +41,7 @@ Relay 通过 **Playwright 控制真实浏览器**来发布视频，不使用各�
   - 安装版会在有新版本时提示更新。
 
 - **DynaCut 集成（可选）**
-  - DynaCut 是用于自动翻译视频的独立软件，Relay 不依赖它。
-  - 安装 DynaCut 后，可在 **设置 > 集成** 中开启或关闭。
+  - DynaCut 是用于自动翻译视频的独立软件。下载地址：https://dynacut.site/
 
 界面支持越南语、英语、简体中文和繁体中文。
 
@@ -60,38 +57,6 @@ Relay **不会**调用 TikTok、YouTube 或 Facebook 的发布 API。它使用 *
 - 在配置文件的浏览器中**登录一次**即可，会话会保留供下次使用。
 - **每个配置文件使用独立浏览器**，账号之间不共享 Cookie。
 - **代价：** 平台界面改版后，发布功能可能失效，需要更新 Relay。平台要求验证码或身份验证时，需要您在浏览器中手动完成。
-
-### 架构
-
-```mermaid
-flowchart TD
-    UI["React 界面"] --> Shell["Tauri 外壳 (Rust)"]
-    Shell --> API["Python 后端<br/>127.0.0.1"]
-    Ext["抖音扩展"] --> API
-    API --> Browser["每个配置文件独立的<br/>Chromium"]
-    Browser --> Platforms["TikTok / YouTube / Facebook"]
-```
-
-Tauri 外壳在本机启动 Python 后端，后端停止时会自动重启。界面通过外壳访问后端，访问令牌在每次启动应用时重新生成。
-
-### 一个视频的处理流程
-
-1. **进入队列。** 视频来自跟踪的账号（按各来源的间隔检查）或由您手动添加。队列保存在磁盘上。
-2. **文案。** Relay 按配置文件的设置生成文案。
-3. **下载与检查。** 下载视频后，检查文件是否有效且包含音频。
-4. **处理（可选）。** 启用了外部处理的配置文件会先把视频交给 DynaCut。
-5. **发布。** 使用该配置文件 Chromium 中已登录的会话，并行发布到各平台。
-6. **结束。** Relay 记录各平台结果。全部成功后删除下载的文件。
-
-### 出现问题时
-
-- 重试失败的视频时，会跳过已发布成功的平台。
-- 每个平台可设置每日发布上限；因超出配额而拒绝上传的平台会暂停。
-- 定时视频错过超过 30 分钟（例如电脑关机）时，会顺延到下一个空闲时段。
-
-### 自动更新
-
-安装版从 GitHub 最新发布中读取 `latest.json`。点击更新后，先下载安装包并校验签名，然后才安装；有视频正在处理时不会安装。
 
 ---
 
