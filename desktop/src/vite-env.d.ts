@@ -30,6 +30,9 @@ interface Window {
     checkUpdate?(): Promise<{ version: string; notes?: string } | null>;
     /** Downloads and installs; the app closes itself, so it only comes back on failure. */
     installUpdate?(): Promise<void>;
+    /** Null where this build cannot start with Windows. */
+    getAutostart?(): Promise<boolean | null>;
+    setAutostart?(enabled: boolean): Promise<void>;
     onBackendStatus(callback: (status: Record<string, unknown>) => void): () => void;
     onBackendLog(callback: (line: string) => void): () => void;
     onNavigate(callback: (page: string) => void): () => void;

@@ -1,3 +1,4 @@
+mod autostart;
 mod update;
 
 use rand::RngCore;
@@ -725,8 +726,10 @@ pub fn run() {
     tauri::Builder::default()
         // This plugin must be registered first so the second process exits before setup.
         .plugin(tauri_plugin_single_instance::init(
-            move |app, _args, _cwd| {
-                if let Some(window) = app.get_webview_window("main") {
+            move |app, args, _cwd| {
+                // A login start that finds Relay already open must not pop its window up.
+                let at_login = args.iter().any(|arg| arg == autostart::HIDDEN_FLAG);
+                if let Some(window) = app.get_webview_window("main").filter(|_| !at_login) {
                     let _ = window.unminimize();
                     let _ = window.show();
                     let _ = window.set_focus();
@@ -741,6 +744,10 @@ pub fn run() {
                 }
             },
         ))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![autostart::HIDDEN_FLAG]),
+        ))
         .manage(state.clone())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -752,7 +759,9 @@ pub fn run() {
             local_upload_url,
             open_log_window,
             update::check_update,
-            update::install_update
+            update::install_update,
+            autostart::get_autostart,
+            autostart::set_autostart
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -828,8 +837,10 @@ pub fn run() {
                 );
             }
             start_selection_focus_watcher(app.handle().clone(), state.clone());
-            // Launched at login (DYNA_START_HIDDEN=1): stay in the tray until the user opens it.
-            let start_hidden = std::env::var("DYNA_START_HIDDEN").is_ok_and(|v| v == "1");
+            autostart::enable_by_default(app.handle());
+            // Launched at login (--hidden, or DYNA_START_HIDDEN=1 from run.bat): stay in the tray.
+            let start_hidden = std::env::var("DYNA_START_HIDDEN").is_ok_and(|v| v == "1")
+                || std::env::args().any(|arg| arg == autostart::HIDDEN_FLAG);
             if let Some(window) = app.get_webview_window("main") {
                 if start_hidden {
                     window.hide()?;

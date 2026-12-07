@@ -75,6 +75,8 @@ export function installTauriBridge(): void {
     },
     checkUpdate: () => invoke<{ version: string; notes?: string } | null>("check_update"),
     installUpdate: () => invoke<void>("install_update"),
+    getAutostart: () => invoke<boolean | null>("get_autostart"),
+    setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
     onBackendStatus: (callback) => subscribe("dyna:backend-status", callback),
     onBackendLog: (callback) => subscribe("dyna:backend-log", callback),
     onNavigate: (callback) => subscribe("dyna:navigate", callback),

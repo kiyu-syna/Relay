@@ -1,6 +1,6 @@
 [package]
 name = "dyna"
-version = "0.1.1"
+version = "0.2.0"
 description = "Tauri desktop shell for Relay"
 authors = ["Relay"]
 license = ""
@@ -23,6 +23,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 tauri = { version = "2.11.3", features = ["tray-icon"] }
+tauri-plugin-autostart = "=2.5.1"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"

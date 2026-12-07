@@ -4,6 +4,7 @@ import { EmptyState, SkeletonRows } from "../../shared/components/Common";
 import type { AppSettings } from "../../shared/types";
 import { useI18n, type Language } from "../../shared/i18n";
 import IntegrationsSection from "./IntegrationsSection";
+import StartupSection from "./StartupSection";
 import TranslationApiSection from "./TranslationApiSection";
 import "./settings.css";
 
@@ -119,6 +120,7 @@ export default function SettingsPage({
         </div>
       </section>
       <TranslationApiSection />
+      <StartupSection />
       <IntegrationsSection />
       <div className="settings-actions">
         {error && <span className="danger-text">{error}</span>}
