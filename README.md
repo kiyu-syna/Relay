@@ -1,126 +1,215 @@
 # Relay
 
-Relay is a Windows desktop application for finding, preparing and publishing short vertical videos to TikTok, YouTube Shorts and Facebook Reels.
+<div align="center">
 
-The interface is built with Tauri 2 and React. A local Python service does the work: it follows sources, downloads videos, drives the browser for uploads and keeps the job queue.
+![Relay](desktop/src-tauri/icons/128x128.png)
 
-## Features
+### Tự động xử lý và đăng video lên nhiều nền tảng
 
-- **Profiles.** Each profile has its own browser session, target platforms, caption settings and schedule.
-- **Douyin tracking.** Watches the sources of a profile and queues new videos.
-- **Discovery.** Searches Douyin, filters and ranks the results, and keeps selected videos for later.
-- **Publishing.** Posts local files, links or videos sent from a phone, immediately or on a calendar, to several platforms in parallel.
-- **Captions.** Translates and writes captions with an AI provider configured in Settings.
-- **Telegram.** Sends job results and alerts, and accepts remote actions.
-- **Background operation.** Closing the window keeps Relay running in the system tray.
-- **Updates.** The installed application checks for new releases and installs them when you ask.
+[![Release](https://img.shields.io/github/v/release/kiyu-syna/Relay?style=flat-square&color=blue)](https://github.com/kiyu-syna/Relay/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078d7?style=flat-square)](https://www.microsoft.com/windows)
+[![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square)](https://tauri.app/)
 
-The interface is available in Vietnamese, English, Simplified Chinese and Traditional Chinese.
+**Tiếng Việt** | [English](README.en.md) | [中文](README.zh.md)
 
-### Optional integration: DynaCut
+**Relay** là ứng dụng desktop giúp tìm, chuẩn bị và lên lịch đăng video dọc lên TikTok, YouTube Shorts và Facebook Reels.
 
-DynaCut is a separate program that translates videos automatically. Relay does not require it. When it is installed on the same computer, the integration can be turned on or off under **Settings > Integrations**, and the translation actions appear in Discovery and Saved.
+Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**, phần xử lý chạy bằng **Python** ngay trên máy bạn.
 
-## Installation
+[Tính năng](#tính-năng-chính) • [Cài đặt](#cài-đặt) • [Chạy nhanh](#chạy-nhanh) • [Chạy nền 24/7](#chạy-nền-247) • [Cấu trúc dự án](#cấu-trúc-dự-án)
 
-Requirements: Windows 10 or 11 (64-bit).
+---
 
-1. Download `Relay_<version>_x64-setup.exe` from the [Releases](https://github.com/kiyu-syna/Relay/releases) page.
-2. Run the installer.
+</div>
 
-Relay downloads its own Chromium runtime from within the application. Some media operations also need `ffmpeg` and `ffprobe`, available on `PATH` or in `C:\ffmpeg\bin`.
+## Tính năng chính
 
-### Browser extension
+- **Đăng lên nhiều nền tảng**
+  - Tự động hóa trình duyệt bằng Playwright, mỗi hồ sơ một phiên đăng nhập riêng.
+  - Đăng lên **TikTok**, **YouTube Shorts** và **Facebook Reels**, ngay hoặc theo lịch.
 
-The extension adds a Relay button to Douyin videos so they can be sent to the application. It is loaded unpacked from `extensions/douyin_downloader_9.0.58`; see [extensions/README.txt](extensions/README.txt) for the steps.
+- **Nguồn video**
+  - Theo dõi kênh Douyin và tự đưa video mới vào hàng đợi.
+  - Tìm, lọc và lưu video ở mục Khám phá.
+  - Nhận video từ tệp trên máy, đường link hoặc điện thoại.
 
-## Development
+- **Caption bằng AI**
+  - Dịch và viết caption bằng dịch vụ AI bạn cấu hình trong Cài đặt.
 
-Requirements:
+- **Ứng dụng desktop gọn nhẹ**
+  - Đóng cửa sổ là thu về khay hệ thống, công việc vẫn chạy.
+  - Bản cài đặt tự báo khi có phiên bản mới.
 
-- Python 3.11 or later
-- Node.js 20 or later
-- Rust (stable)
-- Visual Studio Build Tools with the C++ workload
+- **Telegram**
+  - Thông báo kết quả đăng, cảnh báo lỗi và nhận lệnh từ xa.
+
+- **Tích hợp DynaCut (tùy chọn)**
+  - DynaCut là phần mềm riêng để tự động dịch video. Relay không bắt buộc phải có nó.
+  - Khi máy đã cài DynaCut, bạn bật hoặc tắt ở **Cài đặt > Tích hợp**.
+
+Giao diện hỗ trợ tiếng Việt, tiếng Anh, tiếng Trung giản thể và phồn thể.
+
+---
+
+## Cấu trúc dự án
+
+```text
+Relay/
+├── main.py                      # Khởi động ứng dụng từ mã nguồn
+├── Chay_Dyna_TreoMay.bat        # Chạy bản release để treo máy
+├── Tao_Shortcut_Desktop.bat     # Tạo shortcut ngoài Desktop
+├── application/                 # Nghiệp vụ: theo dõi, khám phá, đăng bài, xử lý
+├── core/                        # Cấu hình và tiện ích dùng chung
+├── services/                    # Trình duyệt, media, tích hợp, runtime
+├── profile_automation/          # Tự động hóa đăng bài và theo dõi nguồn
+│   ├── uploaders/               # YouTube, TikTok, Facebook
+│   └── profiles/                # Cấu hình từng hồ sơ (không đưa lên git)
+├── desktop/                     # Ứng dụng Tauri v2 + React 19
+│   ├── src/                     # Giao diện React
+│   └── src-tauri/               # Vỏ Rust, khay hệ thống, tự cập nhật
+├── desktop_backend/             # API Python phục vụ giao diện
+├── extensions/                  # Tiện ích trình duyệt cho Douyin
+├── cloud/telegram-relay/        # Cloudflare Worker cho bot Telegram
+└── tests/                       # Kiểm thử
+```
+
+---
+
+## Yêu cầu hệ thống
+
+- **Hệ điều hành:** Windows 10 hoặc 11 (64-bit)
+- **FFmpeg:** `ffmpeg` và `ffprobe` trong `PATH` hoặc `C:\ffmpeg\bin` (cần cho một số thao tác video)
+
+Chỉ cần thêm khi chạy từ mã nguồn:
+
+- **Python** 3.11 trở lên
+- **Node.js** 20 trở lên và npm
+- **Rust** (stable)
+- **Visual Studio Build Tools** với workload C++
+
+---
+
+## Cài đặt
+
+### 1. Dùng bản cài sẵn (khuyên dùng)
+
+1. Mở trang **[Releases](https://github.com/kiyu-syna/Relay/releases)**.
+2. Tải bộ cài `Relay_<phiên bản>_x64-setup.exe` mới nhất.
+3. Chạy bộ cài. Relay tự tải Chromium riêng ngay trong ứng dụng.
+
+### 2. Chạy từ mã nguồn
+
+#### Bước 1: Tải mã nguồn
 
 ```powershell
 git clone https://github.com/kiyu-syna/Relay.git
 cd Relay
+```
+
+#### Bước 2: Tạo môi trường Python
+
+```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+#### Bước 3: Cài thư viện giao diện
+
+```powershell
 cd desktop
 npm ci
+cd ..
+```
+
+#### Bước 4: Tạo file cấu hình
+
+```powershell
+Copy-Item config/settings.example.json config/settings.json
+```
+
+> **Lưu ý bảo mật:** không đưa `config/settings.json`, API key hay token Telegram lên git.
+
+### Tiện ích trình duyệt
+
+Tiện ích thêm nút Relay vào video Douyin để gửi sang ứng dụng. Cách cài xem tại [extensions/README.txt](extensions/README.txt).
+
+---
+
+## Chạy nhanh
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+Hoặc chạy bằng npm:
+
+```powershell
+cd desktop
 npm run dev
 ```
 
-Development builds never update themselves.
+---
 
-### Tests
+## Chạy nền 24/7
 
-From the project root:
+1. **Khay hệ thống**
+   - Nút đóng **`[X]`** ẩn cửa sổ xuống khay cạnh đồng hồ.
+   - Bấm chuột trái vào biểu tượng để ẩn hoặc hiện cửa sổ.
+   - Bấm chuột phải để hiện, ẩn hoặc thoát hẳn.
 
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py"
-```
+2. **Chạy bản release trên thư mục mã nguồn**
+   - `Chay_Dyna_TreoMay.bat` mở bản đã build, dùng chung hồ sơ và dữ liệu hiện có.
+   - `Tao_Shortcut_Desktop.bat` tạo shortcut ngoài Desktop.
 
-From `desktop`:
+3. **Tiết kiệm RAM và CPU**
+   - Đặt `MAX_CONCURRENT_UPLOADS` là 1 hoặc 2 trong `config/settings.json`.
+   - Trong cài đặt nguồn của Windows, để máy không Sleep khi đang cắm sạc.
 
-```powershell
-npm test
-```
+---
 
-```powershell
-npm run lint
-```
+## Đóng gói và phát hành
 
-### Building an installer
-
-From `desktop`:
+Tạo bộ cài (chạy trong thư mục `desktop`):
 
 ```powershell
 npm run package:win
 ```
 
-The installer is written to `desktop/src-tauri/target/release/bundle/nsis/`.
+Bộ cài nằm ở `desktop/src-tauri/target/release/bundle/nsis/`.
 
-### Releasing
-
-Installed copies read `latest.json` from the latest GitHub release and accept only installers signed with the release key. The release script expects that key at `%USERPROFILE%\.tauri\relay.key`.
-
-Build a signed installer without publishing it:
+Phát hành một phiên bản để các máy đã cài tự cập nhật (cần GitHub CLI và khóa ký tại `%USERPROFILE%\.tauri\relay.key`):
 
 ```powershell
-npm run release -- -Version 0.2.0
+npm run release -- -Version 0.2.0 -Publish -Notes "Nội dung thay đổi"
 ```
 
-Build and publish it as a GitHub release (requires the GitHub CLI):
+Bỏ `-Publish` nếu chỉ muốn build thử. Không đánh dấu bản phát hành là pre-release, và giữ bản sao lưu của khóa ký: mất khóa thì các máy đã cài không cập nhật được nữa.
+
+---
+
+## Kiểm thử
 
 ```powershell
-npm run release -- -Version 0.2.0 -Publish -Notes "What changed"
+# Backend (chạy ở thư mục gốc)
+.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py" -q
+
+# Giao diện
+cd desktop
+npm run test
 ```
 
-Do not mark a release as a pre-release, or installed copies will not see it. Keep a backup of the key: without it, installed copies cannot receive further updates.
+---
 
-## Project layout
+## Bảo mật và quyền riêng tư
 
-| Path | Contents |
-| --- | --- |
-| `desktop/src` | React interface |
-| `desktop/src-tauri` | Tauri shell, tray icon and updater |
-| `desktop_backend` | Local HTTP API used by the interface |
-| `application` | Use cases: tracking, discovery, publishing, processing |
-| `services` | Browser, media, integration and runtime services |
-| `profile_automation` | Upload automation and source watchers |
-| `core` | Configuration and shared utilities |
-| `cloud/telegram-relay` | Cloudflare Worker behind the Telegram bot |
-| `extensions` | Browser extension |
+- Phiên đăng nhập, lịch sử, hồ sơ và cài đặt đều nằm trên máy bạn.
+- File nhạy cảm và bản build đã được khai báo trong `.gitignore`.
+- Chỉ đăng nội dung bạn có quyền sử dụng và tuân thủ điều khoản của từng nền tảng.
 
-## Data and privacy
+---
 
-Profiles, browser sessions, settings and queue state stay on your computer. Profile configurations and `config/settings.json` are excluded from version control; do not commit credentials.
+## Ghi nhận bên thứ ba
 
-## Third-party code
-
-The Douyin request signing in `services/media_ingest/vendor/douyin` is adapted from [Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API) under the Apache License 2.0. See the notice and license in that folder.
-
-Use Relay only with content you have the right to publish, and follow the terms of each platform.
+- **[Tauri](https://tauri.app/)**: nền tảng ứng dụng desktop.
+- **[Playwright](https://playwright.dev/)**: tự động hóa trình duyệt.
+- **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**: phần ký yêu cầu Douyin (Apache 2.0), xem `services/media_ingest/vendor/douyin`.

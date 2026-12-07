@@ -1,0 +1,215 @@
+# Relay
+
+<div align="center">
+
+![Relay](desktop/src-tauri/icons/128x128.png)
+
+### 视频自动处理与多平台发布
+
+[![Release](https://img.shields.io/github/v/release/kiyu-syna/Relay?style=flat-square&color=blue)](https://github.com/kiyu-syna/Relay/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078d7?style=flat-square)](https://www.microsoft.com/windows)
+[![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square)](https://tauri.app/)
+
+[Tiếng Việt](README.md) | [English](README.en.md) | **中文**
+
+**Relay** 是一款桌面应用，用于查找、整理竖屏短视频，并定时发布到 TikTok、YouTube Shorts 和 Facebook Reels。
+
+界面使用 **Tauri v2（Rust + WebView2 + React）**，处理任务由运行在本机的 **Python** 后端完成。
+
+[主要功能](#主要功能) • [安装](#安装) • [快速开始](#快速开始) • [全天后台运行](#全天后台运行) • [项目结构](#项目结构)
+
+---
+
+</div>
+
+## 主要功能
+
+- **多平台发布**
+  - 基于 Playwright 的浏览器自动化，每个配置文件使用独立的登录会话。
+  - 发布到 **TikTok**、**YouTube Shorts** 和 **Facebook Reels**，可立即发布或按计划发布。
+
+- **视频来源**
+  - 跟踪抖音账号，新视频自动进入队列。
+  - 在“发现”中搜索、筛选和收藏视频。
+  - 支持本地文件、链接和手机上传。
+
+- **AI 文案**
+  - 使用您在设置中配置的 AI 服务翻译和撰写文案。
+
+- **轻量桌面应用**
+  - 关闭窗口后缩小到系统托盘，任务继续运行。
+  - 安装版会在有新版本时提示更新。
+
+- **Telegram**
+  - 推送发布结果和错误提醒，并支持远程指令。
+
+- **DynaCut 集成（可选）**
+  - DynaCut 是用于自动翻译视频的独立软件，Relay 不依赖它。
+  - 安装 DynaCut 后，可在 **设置 > 集成** 中开启或关闭。
+
+界面支持越南语、英语、简体中文和繁体中文。
+
+---
+
+## 项目结构
+
+```text
+Relay/
+├── main.py                      # 从源码启动应用
+├── Chay_Dyna_TreoMay.bat        # 运行发布版以长时间挂机
+├── Tao_Shortcut_Desktop.bat     # 创建桌面快捷方式
+├── application/                 # 业务逻辑：跟踪、发现、发布、处理
+├── core/                        # 配置与通用工具
+├── services/                    # 浏览器、媒体、集成与运行时服务
+├── profile_automation/          # 上传自动化与来源监控
+│   ├── uploaders/               # YouTube、TikTok、Facebook
+│   └── profiles/                # 各配置文件设置（不纳入 git）
+├── desktop/                     # Tauri v2 + React 19 应用
+│   ├── src/                     # React 界面
+│   └── src-tauri/               # Rust 外壳、系统托盘、自动更新
+├── desktop_backend/             # 为界面提供服务的 Python API
+├── extensions/                  # 抖音浏览器扩展
+├── cloud/telegram-relay/        # Telegram 机器人的 Cloudflare Worker
+└── tests/                       # 测试
+```
+
+---
+
+## 系统要求
+
+- **操作系统：** Windows 10 或 11（64 位）
+- **FFmpeg：** `ffmpeg` 和 `ffprobe` 位于 `PATH` 或 `C:\ffmpeg\bin`（部分视频操作需要）
+
+从源码运行还需要：
+
+- **Python** 3.11 或更高版本
+- **Node.js** 20 或更高版本及 npm
+- **Rust**（stable）
+- **Visual Studio Build Tools**（含 C++ 工作负载）
+
+---
+
+## 安装
+
+### 1. 使用安装包（推荐）
+
+1. 打开 **[Releases](https://github.com/kiyu-syna/Relay/releases)** 页面。
+2. 下载最新的安装包 `Relay_<版本号>_x64-setup.exe`。
+3. 运行安装包。Relay 会在应用内自行下载 Chromium。
+
+### 2. 从源码运行
+
+#### 第 1 步：克隆仓库
+
+```powershell
+git clone https://github.com/kiyu-syna/Relay.git
+cd Relay
+```
+
+#### 第 2 步：创建 Python 环境
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+#### 第 3 步：安装界面依赖
+
+```powershell
+cd desktop
+npm ci
+cd ..
+```
+
+#### 第 4 步：创建设置文件
+
+```powershell
+Copy-Item config/settings.example.json config/settings.json
+```
+
+> **安全提示：** 请勿将 `config/settings.json`、API 密钥或 Telegram 令牌提交到 git。
+
+### 浏览器扩展
+
+该扩展会在抖音视频上添加 Relay 按钮，便于把视频发送到应用。安装步骤见 [extensions/README.txt](extensions/README.txt)（越南语）。
+
+---
+
+## 快速开始
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+或使用 npm：
+
+```powershell
+cd desktop
+npm run dev
+```
+
+---
+
+## 全天后台运行
+
+1. **系统托盘**
+   - 点击关闭按钮 **`[X]`** 会把窗口隐藏到时钟旁的托盘。
+   - 左键单击托盘图标可显示或隐藏窗口。
+   - 右键单击可显示、隐藏或完全退出。
+
+2. **在源码目录上运行发布版**
+   - `Chay_Dyna_TreoMay.bat` 打开已构建的应用，沿用现有配置文件和数据。
+   - `Tao_Shortcut_Desktop.bat` 创建桌面快捷方式。
+
+3. **节省内存和 CPU**
+   - 在 `config/settings.json` 中将 `MAX_CONCURRENT_UPLOADS` 设为 1 或 2。
+   - 在 Windows 电源设置中，接通电源时不要进入睡眠。
+
+---
+
+## 打包与发布
+
+构建安装包（在 `desktop` 目录中运行）：
+
+```powershell
+npm run package:win
+```
+
+安装包位于 `desktop/src-tauri/target/release/bundle/nsis/`。
+
+发布可供已安装用户更新的版本（需要 GitHub CLI，以及位于 `%USERPROFILE%\.tauri\relay.key` 的签名密钥）：
+
+```powershell
+npm run release -- -Version 0.2.0 -Publish -Notes "更新内容"
+```
+
+去掉 `-Publish` 则只构建不发布。请勿将版本标记为预发布，并备份签名密钥：密钥丢失后，已安装的应用将无法再更新。
+
+---
+
+## 测试
+
+```powershell
+# 后端（在项目根目录运行）
+.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py" -q
+
+# 界面
+cd desktop
+npm run test
+```
+
+---
+
+## 安全与隐私
+
+- 登录会话、历史记录、配置文件和设置都保存在本机。
+- 敏感文件和构建产物已列入 `.gitignore`。
+- 只发布您有权使用的内容，并遵守各平台的条款。
+
+---
+
+## 第三方致谢
+
+- **[Tauri](https://tauri.app/)**：桌面应用框架。
+- **[Playwright](https://playwright.dev/)**：浏览器自动化。
+- **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**：抖音请求签名（Apache 2.0），见 `services/media_ingest/vendor/douyin`。
