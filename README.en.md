@@ -181,3 +181,10 @@ npm run dev
 - **[Tauri](https://tauri.app/)**: desktop application framework.
 - **[Playwright](https://playwright.dev/)**: browser automation.
 - **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**: Douyin request signing (Apache 2.0), see `services/media_ingest/vendor/douyin`.
+- The extension in `extensions/douyin_downloader_9.0.58` is based on a third-party extension and is not covered by Relay's MIT license.
+
+---
+
+## License
+
+Relay's own code is released under the [MIT license](LICENSE). The third-party parts above keep their own terms.

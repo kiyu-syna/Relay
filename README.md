@@ -181,3 +181,10 @@ npm run dev
 - **[Tauri](https://tauri.app/)**: nền tảng ứng dụng desktop.
 - **[Playwright](https://playwright.dev/)**: tự động hóa trình duyệt.
 - **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**: phần ký yêu cầu Douyin (Apache 2.0), xem `services/media_ingest/vendor/douyin`.
+- Tiện ích `extensions/douyin_downloader_9.0.58` dựa trên tiện ích của bên thứ ba, không thuộc giấy phép MIT của Relay.
+
+---
+
+## Giấy phép
+
+Mã của Relay phát hành theo giấy phép [MIT](LICENSE). Phần của bên thứ ba ở trên giữ giấy phép riêng.
