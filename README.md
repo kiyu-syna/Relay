@@ -72,9 +72,6 @@ Relay **không** gọi bất kỳ API đăng bài chính thức hay không chín
 
 ```text
 Relay/
-├── main.py                      # Khởi động ứng dụng từ mã nguồn
-├── Chay_Dyna_TreoMay.bat        # Chạy bản release để treo máy
-├── Tao_Shortcut_Desktop.bat     # Tạo shortcut ngoài Desktop
 ├── application/                 # Nghiệp vụ: theo dõi, khám phá, đăng bài, xử lý
 ├── core/                        # Cấu hình và tiện ích dùng chung
 ├── services/                    # Trình duyệt, media, tích hợp, runtime
@@ -154,12 +151,6 @@ Tiện ích thêm nút Relay vào video Douyin để gửi sang ứng dụng. C�
 ## Chạy nhanh
 
 ```powershell
-.\.venv\Scripts\python.exe main.py
-```
-
-Hoặc chạy bằng npm:
-
-```powershell
 cd desktop
 npm run dev
 ```
@@ -173,11 +164,7 @@ npm run dev
    - Bấm chuột trái vào biểu tượng để ẩn hoặc hiện cửa sổ.
    - Bấm chuột phải để hiện, ẩn hoặc thoát hẳn.
 
-2. **Chạy bản release trên thư mục mã nguồn**
-   - `Chay_Dyna_TreoMay.bat` mở bản đã build, dùng chung hồ sơ và dữ liệu hiện có.
-   - `Tao_Shortcut_Desktop.bat` tạo shortcut ngoài Desktop.
-
-3. **Tiết kiệm RAM và CPU**
+2. **Tiết kiệm RAM và CPU**
    - Đặt `MAX_CONCURRENT_UPLOADS` là 1 hoặc 2 trong `config/settings.json`.
    - Trong cài đặt nguồn của Windows, để máy không Sleep khi đang cắm sạc.
 

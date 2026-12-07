@@ -72,9 +72,6 @@ Relay does **not** call any TikTok, YouTube or Facebook publishing API, official
 
 ```text
 Relay/
-├── main.py                      # Starts the application from source
-├── Chay_Dyna_TreoMay.bat        # Runs the release build for unattended use
-├── Tao_Shortcut_Desktop.bat     # Creates a desktop shortcut
 ├── application/                 # Use cases: tracking, discovery, publishing, processing
 ├── core/                        # Configuration and shared utilities
 ├── services/                    # Browser, media, integration and runtime services
@@ -154,12 +151,6 @@ The extension adds a Relay button to Douyin videos so they can be sent to the ap
 ## Quick Start
 
 ```powershell
-.\.venv\Scripts\python.exe main.py
-```
-
-Or with npm:
-
-```powershell
 cd desktop
 npm run dev
 ```
@@ -173,11 +164,7 @@ npm run dev
    - Left-click the tray icon to show or hide the window.
    - Right-click it to show, hide or quit completely.
 
-2. **Release build on top of the source folder**
-   - `Chay_Dyna_TreoMay.bat` opens the built app with your existing profiles and data.
-   - `Tao_Shortcut_Desktop.bat` creates a desktop shortcut.
-
-3. **Saving RAM and CPU**
+2. **Saving RAM and CPU**
    - Set `MAX_CONCURRENT_UPLOADS` to 1 or 2 in `config/settings.json`.
    - In Windows power settings, keep the computer from sleeping while plugged in.
 

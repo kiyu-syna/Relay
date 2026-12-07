@@ -72,9 +72,6 @@ Relay **不会**调用 TikTok、YouTube 或 Facebook 的任何发布 API，无�
 
 ```text
 Relay/
-├── main.py                      # 从源码启动应用
-├── Chay_Dyna_TreoMay.bat        # 运行发布版以长时间挂机
-├── Tao_Shortcut_Desktop.bat     # 创建桌面快捷方式
 ├── application/                 # 业务逻辑：跟踪、发现、发布、处理
 ├── core/                        # 配置与通用工具
 ├── services/                    # 浏览器、媒体、集成与运行时服务
@@ -154,12 +151,6 @@ Copy-Item config/settings.example.json config/settings.json
 ## 快速开始
 
 ```powershell
-.\.venv\Scripts\python.exe main.py
-```
-
-或使用 npm：
-
-```powershell
 cd desktop
 npm run dev
 ```
@@ -173,11 +164,7 @@ npm run dev
    - 左键单击托盘图标可显示或隐藏窗口。
    - 右键单击可显示、隐藏或完全退出。
 
-2. **在源码目录上运行发布版**
-   - `Chay_Dyna_TreoMay.bat` 打开已构建的应用，沿用现有配置文件和数据。
-   - `Tao_Shortcut_Desktop.bat` 创建桌面快捷方式。
-
-3. **节省内存和 CPU**
+2. **节省内存和 CPU**
    - 在 `config/settings.json` 中将 `MAX_CONCURRENT_UPLOADS` 设为 1 或 2。
    - 在 Windows 电源设置中，接通电源时不要进入睡眠。
 
