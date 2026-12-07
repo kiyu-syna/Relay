@@ -16,7 +16,7 @@
 
 Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**, phần xử lý chạy bằng **Python** ngay trên máy bạn.
 
-[Tính năng](#tính-năng-chính) • [Cài đặt](#cài-đặt) • [Chạy nhanh](#chạy-nhanh) • [Chạy nền 24/7](#chạy-nền-247) • [Cấu trúc dự án](#cấu-trúc-dự-án)
+[Tính năng](#tính-năng-chính) • [Cơ chế](#cơ-chế-hoạt-động) • [Cài đặt](#cài-đặt) • [Chạy nhanh](#chạy-nhanh) • [Chạy nền 24/7](#chạy-nền-247) • [Cấu trúc dự án](#cấu-trúc-dự-án)
 
 ---
 
@@ -48,6 +48,43 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**, phần xử l�
   - Khi máy đã cài DynaCut, bạn bật hoặc tắt ở **Cài đặt > Tích hợp**.
 
 Giao diện hỗ trợ tiếng Việt, tiếng Anh, tiếng Trung giản thể và phồn thể.
+
+---
+
+## Cơ chế hoạt động
+
+### Kiến trúc
+
+```mermaid
+flowchart LR
+    UI["Giao diện React"] --> Shell["Vỏ Tauri (Rust)"]
+    Shell --> API["Backend Python<br/>127.0.0.1"]
+    Ext["Tiện ích Douyin"] --> API
+    API --> Browser["Chromium riêng<br/>của từng hồ sơ"]
+    Browser --> Platforms["TikTok / YouTube / Facebook"]
+    API <--> Worker["Cloudflare Worker"] <--> Telegram["Bot Telegram"]
+```
+
+Vỏ Tauri khởi động backend Python trên máy và tự khởi động lại nếu backend dừng. Giao diện gọi backend qua vỏ Tauri bằng một token tạo mới mỗi lần mở ứng dụng.
+
+### Vòng đời của một video
+
+1. **Vào hàng đợi.** Video đến từ kênh đang theo dõi (kiểm tra theo chu kỳ của từng nguồn) hoặc do bạn thêm thủ công. Hàng đợi được lưu xuống đĩa.
+2. **Caption.** Relay tạo caption theo cài đặt của hồ sơ; nếu bật, nó chờ bạn gửi caption qua Telegram.
+3. **Tải và kiểm tra.** Video được tải về, rồi kiểm tra tệp có hợp lệ và có âm thanh.
+4. **Xử lý (tùy chọn).** Hồ sơ có bật xử lý ngoài thì video đi qua DynaCut trước.
+5. **Đăng.** Các nền tảng của hồ sơ được đăng song song, dùng phiên đăng nhập sẵn trong Chromium của hồ sơ đó.
+6. **Kết thúc.** Relay ghi lại kết quả từng nền tảng và báo qua Telegram. Đăng thành công hết thì tệp tải về được xóa.
+
+### Khi có sự cố
+
+- Đăng lại một video lỗi sẽ bỏ qua các nền tảng đã đăng thành công.
+- Mỗi nền tảng có thể đặt giới hạn số video mỗi ngày; nền tảng từ chối vì vượt hạn mức sẽ được tạm dừng.
+- Video hẹn giờ bị lỡ quá 30 phút (ví dụ máy tắt) được xếp sang khung giờ trống tiếp theo.
+
+### Tự cập nhật
+
+Bản cài đặt đọc `latest.json` từ bản phát hành mới nhất trên GitHub. Khi bạn bấm cập nhật, Relay tải bộ cài, kiểm tra chữ ký rồi mới cài, và không cài khi đang có video xử lý.
 
 ---
 

@@ -16,7 +16,7 @@
 
 The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and a **Python** backend does the work on your own computer.
 
-[Features](#key-features) • [Installation](#installation) • [Quick Start](#quick-start) • [24/7 Operation](#247-background-operation) • [Project Structure](#project-structure)
+[Features](#key-features) • [How It Works](#how-it-works) • [Installation](#installation) • [Quick Start](#quick-start) • [24/7 Operation](#247-background-operation) • [Project Structure](#project-structure)
 
 ---
 
@@ -48,6 +48,43 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and a **Pyth
   - When DynaCut is installed, turn the integration on or off under **Settings > Integrations**.
 
 The interface is available in Vietnamese, English, Simplified Chinese and Traditional Chinese.
+
+---
+
+## How It Works
+
+### Architecture
+
+```mermaid
+flowchart LR
+    UI["React interface"] --> Shell["Tauri shell (Rust)"]
+    Shell --> API["Python backend<br/>127.0.0.1"]
+    Ext["Douyin extension"] --> API
+    API --> Browser["A Chromium per profile"]
+    Browser --> Platforms["TikTok / YouTube / Facebook"]
+    API <--> Worker["Cloudflare Worker"] <--> Telegram["Telegram bot"]
+```
+
+The Tauri shell starts the Python backend on your computer and restarts it if it stops. The interface reaches the backend through the shell, using a token generated each time the app starts.
+
+### Life of a video
+
+1. **Queued.** A video comes from a tracked channel (checked at each source's interval) or is added by you. The queue is saved to disk.
+2. **Caption.** Relay builds the caption from the profile's settings; if enabled, it waits for you to send one on Telegram.
+3. **Download and check.** The video is downloaded, then checked to be a valid file with audio.
+4. **Processing (optional).** Profiles that use outside processing send the video through DynaCut first.
+5. **Publish.** The profile's platforms are published in parallel, using the sessions signed in to that profile's Chromium.
+6. **Finish.** Relay records the result for each platform and reports on Telegram. Once all succeed, the downloaded file is deleted.
+
+### When something goes wrong
+
+- Retrying a failed video skips the platforms that already succeeded.
+- Each platform can have a daily limit; a platform that refuses uploads for exceeding its quota is paused.
+- A scheduled video missed by more than 30 minutes (for example, the computer was off) moves to the next free slot.
+
+### Updates
+
+The installed app reads `latest.json` from the latest GitHub release. When you press update, it downloads the installer, verifies its signature and only then installs it. It will not install while a video is being processed.
 
 ---
 
