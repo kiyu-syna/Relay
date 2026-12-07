@@ -81,6 +81,8 @@ context.window = {
   postMessage: (message) => posted.push(message),
   __RelayDouyinAutomation: {
     getByAwemeId: () => ({ description: "原文", author_nickname: "tác giả", like_count: 12, play_count: 99 }),
+    // The real bridge also reads the video object the page holds on screen.
+    read: () => ({ like_count: 15, share_count: 3 }),
   },
 };
 
@@ -119,7 +121,9 @@ assert.equal(Boolean(posted[0].payload.translate), false);
 // The page's own words and counts go with the video.
 assert.equal(posted[0].payload.description, "原文");
 assert.equal(posted[0].payload.author_nickname, "tác giả");
-assert.equal(posted[0].payload.like_count, 12);
+// What the page shows now wins over what was heard earlier.
+assert.equal(posted[0].payload.like_count, 15);
+assert.equal(posted[0].payload.share_count, 3);
 assert.equal(posted[0].payload.available_video_qualities, 2);
 assert.equal(
   posted[0].payload.selection_method,
