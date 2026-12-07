@@ -25,7 +25,7 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
 - **Multi-platform publishing**
   - Drives a real browser with Playwright instead of calling APIs, with a separate signed-in session per profile.
   - Publishes to **TikTok**, **YouTube Shorts** and **Facebook Reels**, immediately or on a schedule.
-  - A separate proxy per profile (HTTP, HTTPS, SOCKS5), used for both signing in and publishing. SOCKS5 cannot have a password.
+  - A separate proxy per profile (HTTP, HTTPS, SOCKS5), used for both signing in and publishing
 
 - **Video sources**
   - Tracks Douyin channels and queues new videos.
@@ -40,7 +40,7 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
   - The installed app tells you when a new version is available.
 
 - **DynaCut integration (optional)**
-  - DynaCut is a separate program that translates videos automatically. Download: https://dynacut.site/
+  - DynaCut is a separate program that translates and dubs videos automatically. Download: https://dynacut.site/
 
 The interface is available in Vietnamese, English, Simplified Chinese and Traditional Chinese.
 
@@ -50,16 +50,16 @@ The interface is available in Vietnamese, English, Simplified Chinese and Tradit
 
 ### Browser control, not APIs
 
-Relay does **not** call the TikTok, YouTube or Facebook publishing APIs. It uses **Playwright** to drive a real Chromium and works the website as you would by hand: open the upload page, choose the video file, fill in the caption, press publish and wait for the platform to confirm.
+Relay does **not** call any TikTok, YouTube or Facebook publishing API, official or unofficial. It uses **Playwright** to drive a real Chromium browser and works the website as you would by hand: open the upload page, choose the video file, fill in the caption, press publish and wait for the platform to confirm, like a real person.
 
 - **No API keys**, no developer app to register and no platform review to wait for.
 - **Sign in once** in the profile's browser; the session is kept for next time.
 - **A separate browser per profile**, so accounts do not share cookies.
-- **The trade-off:** when a platform changes its interface, publishing can break until Relay is updated. When a platform asks for a CAPTCHA or verification, you have to complete it in the browser.
+- **The trade-off:** when a platform changes its interface, publishing can break until Relay is updated. Please open a PR or an Issue if that happens.
 
 ### Fingerprint
 
-- **Hardware values are your machine's own** (canvas, WebGL and fonts are not spoofed).
+- **Hardware values are your machine's own** (canvas, WebGL, fonts).
 - **Automation markers are hidden:** the `AutomationControlled` and `--enable-automation` switches are turned off, so sites do not see `navigator.webdriver`.
 - **In headless runs the User-Agent is replaced** with a normal Chrome one, without `HeadlessChrome`.
 - **Sign-in happens in the Chrome or Edge** installed on your computer, opened normally, without Playwright involved.
@@ -180,47 +180,6 @@ npm run dev
 3. **Saving RAM and CPU**
    - Set `MAX_CONCURRENT_UPLOADS` to 1 or 2 in `config/settings.json`.
    - In Windows power settings, keep the computer from sleeping while plugged in.
-
----
-
-## Building and Releasing
-
-Build the installer (from `desktop`):
-
-```powershell
-npm run package:win
-```
-
-The installer is written to `desktop/src-tauri/target/release/bundle/nsis/`.
-
-Publish a version that installed copies can update to (requires the GitHub CLI and the signing key at `%USERPROFILE%\.tauri\relay.key`):
-
-```powershell
-npm run release -- -Version 0.2.0 -Publish -Notes "What changed"
-```
-
-Leave out `-Publish` to build without publishing. Do not mark a release as a pre-release, and keep a backup of the signing key: without it, installed copies cannot be updated.
-
----
-
-## Testing
-
-```powershell
-# Backend (from the project root)
-.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py" -q
-
-# Interface
-cd desktop
-npm run test
-```
-
----
-
-## Security and Privacy
-
-- Sign-in sessions, history, profiles and settings stay on your computer.
-- Sensitive files and build output are listed in `.gitignore`.
-- Publish only content you have the right to use, and follow the terms of each platform.
 
 ---
 

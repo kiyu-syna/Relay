@@ -25,7 +25,7 @@
 - **多平台发布**
   - 使用 Playwright 控制真实浏览器而非调用 API，每个配置文件使用独立的登录会话。
   - 发布到 **TikTok**、**YouTube Shorts** 和 **Facebook Reels**，可立即发布或按计划发布。
-  - 每个配置文件可单独设置代理（HTTP、HTTPS、SOCKS5），登录和发布都经过代理。SOCKS5 不支持密码。
+  - 每个配置文件可单独设置代理（HTTP、HTTPS、SOCKS5），登录和发布都经过代理
 
 - **视频来源**
   - 跟踪抖音账号，新视频自动进入队列。
@@ -40,7 +40,7 @@
   - 安装版会在有新版本时提示更新。
 
 - **DynaCut 集成（可选）**
-  - DynaCut 是用于自动翻译视频的独立软件。下载地址：https://dynacut.site/
+  - DynaCut 是用于自动翻译视频并配音的独立软件。下载地址：https://dynacut.site/
 
 界面支持越南语、英语、简体中文和繁体中文。
 
@@ -50,16 +50,16 @@
 
 ### 控制浏览器，而非调用 API
 
-Relay **不会**调用 TikTok、YouTube 或 Facebook 的发布 API。它使用 **Playwright** 控制真实的 Chromium，像您手动操作一样使用网页：打开上传页面、选择视频文件、填写文案、点击发布，然后等待平台确认。
+Relay **不会**调用 TikTok、YouTube 或 Facebook 的任何发布 API，无论官方还是非官方。它使用 **Playwright** 控制真实的 Chromium 浏览器，像您手动操作一样使用网页：打开上传页面、选择视频文件、填写文案、点击发布，然后像真人一样等待平台确认。
 
 - **无需 API 密钥**，不必注册开发者应用，也不用等待平台审核。
 - 在配置文件的浏览器中**登录一次**即可，会话会保留供下次使用。
 - **每个配置文件使用独立浏览器**，账号之间不共享 Cookie。
-- **代价：** 平台界面改版后，发布功能可能失效，需要更新 Relay。平台要求验证码或身份验证时，需要您在浏览器中手动完成。
+- **代价：** 平台界面改版后，发布功能可能失效，需要更新 Relay。如遇到问题，欢迎提交 PR 或 Issue。
 
 ### 浏览器指纹
 
-- **硬件参数保持本机真实值**（不伪造 canvas、WebGL 和字体）。
+- **硬件参数保持本机真实值**（canvas、WebGL、字体）。
 - **隐藏自动化特征：** 关闭 `AutomationControlled` 和 `--enable-automation`，网站看不到 `navigator.webdriver`。
 - **无头运行时替换 User-Agent** 为普通 Chrome 的标识，不带 `HeadlessChrome`。
 - **登录在本机安装的 Chrome 或 Edge 中完成**，以普通方式打开，登录时 Playwright 不介入。
@@ -180,47 +180,6 @@ npm run dev
 3. **节省内存和 CPU**
    - 在 `config/settings.json` 中将 `MAX_CONCURRENT_UPLOADS` 设为 1 或 2。
    - 在 Windows 电源设置中，接通电源时不要进入睡眠。
-
----
-
-## 打包与发布
-
-构建安装包（在 `desktop` 目录中运行）：
-
-```powershell
-npm run package:win
-```
-
-安装包位于 `desktop/src-tauri/target/release/bundle/nsis/`。
-
-发布可供已安装用户更新的版本（需要 GitHub CLI，以及位于 `%USERPROFILE%\.tauri\relay.key` 的签名密钥）：
-
-```powershell
-npm run release -- -Version 0.2.0 -Publish -Notes "更新内容"
-```
-
-去掉 `-Publish` 则只构建不发布。请勿将版本标记为预发布，并备份签名密钥：密钥丢失后，已安装的应用将无法再更新。
-
----
-
-## 测试
-
-```powershell
-# 后端（在项目根目录运行）
-.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py" -q
-
-# 界面
-cd desktop
-npm run test
-```
-
----
-
-## 安全与隐私
-
-- 登录会话、历史记录、配置文件和设置都保存在本机。
-- 敏感文件和构建产物已列入 `.gitignore`。
-- 只发布您有权使用的内容，并遵守各平台的条款。
 
 ---
 
