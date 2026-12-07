@@ -65,7 +65,7 @@ const sourcePath = path.resolve(
   __dirname,
   "..",
   "extensions",
-  "douyin_downloader_9.0.58",
+  "relay_douyin",
   "content",
   "dyna-batch-selection.js",
 );

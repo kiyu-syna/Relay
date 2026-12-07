@@ -181,7 +181,7 @@ npm run dev
 - **[Tauri](https://tauri.app/)**：桌面应用框架。
 - **[Playwright](https://playwright.dev/)**：浏览器自动化。
 - **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**：抖音请求签名（Apache 2.0），见 `services/media_ingest/vendor/douyin`。
-- `extensions/douyin_downloader_9.0.58` 中的扩展基于第三方扩展，不适用 Relay 的 MIT 许可证。
+- `extensions/relay_douyin` 中的扩展仍使用某第三方扩展的代码，该部分不适用 Relay 的 MIT 许可证。
 
 ---
 

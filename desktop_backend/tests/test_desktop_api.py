@@ -18,7 +18,7 @@ class DesktopBackendStartupTests(unittest.IsolatedAsyncioTestCase):
         manifest_path = (
             Path(desktop_api.PROJECT_ROOT)
             / "extensions"
-            / "douyin_downloader_9.0.58"
+            / "relay_douyin"
             / "manifest.json"
         )
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

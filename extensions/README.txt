@@ -2,7 +2,7 @@ Relay - tiện ích trình duyệt Douyin
 =================================
 
 Thư mục extension:
-  extensions/douyin_downloader_9.0.58
+  extensions/relay_douyin
 
 Quy trình sử dụng:
 1. Mở Relay Desktop. Bridge nội bộ sẽ chạy tại 127.0.0.1:8765.
