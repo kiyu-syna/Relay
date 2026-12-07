@@ -12,8 +12,6 @@
 
 [Tiếng Việt](README.md) | [English](README.en.md) | **中文**
 
-**Relay** 是一款桌面应用，用于查找、整理短视频，并定时发布到 TikTok、YouTube Shorts 和 Facebook Reels。
-
 工作原理：**通过 Playwright 控制真实浏览器**，不使用 API。
 
 界面使用 **Tauri v2（Rust + WebView2 + React）** 编写，**Python** 100% 在本地运行。
@@ -60,7 +58,9 @@ Relay **不会**调用 TikTok、YouTube 或 Facebook 的发布 API。它使用 *
 
 ### 浏览器指纹
 
-- **使用本机的真实指纹**，不伪造硬件或浏览器参数。
+- **硬件参数保持本机真实值**（不伪造 canvas、WebGL 和字体）。
+- **隐藏自动化特征：** 关闭 `AutomationControlled` 和 `--enable-automation`，网站看不到 `navigator.webdriver`。
+- **无头运行时替换 User-Agent** 为普通 Chrome 的标识，不带 `HeadlessChrome`。
 - **登录在本机安装的 Chrome 或 Edge 中完成**，以普通方式打开，登录时 Playwright 不介入。
 - **每个配置文件有独立的数据目录**（Cookie、登录会话），指纹在多次运行间保持稳定。
 - **注意：** 同一台电脑上的各配置文件指纹相同。Relay 不是指纹浏览器（antidetect）。

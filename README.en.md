@@ -12,8 +12,6 @@
 
 [Tiếng Việt](README.md) | **English** | [中文](README.zh.md)
 
-**Relay** is a desktop application for finding, preparing and scheduling videos for TikTok, YouTube Shorts and Facebook Reels.
-
 How it works: **driving a real browser with Playwright**, no APIs.
 
 The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python** runs 100% locally.
@@ -60,7 +58,9 @@ Relay does **not** call the TikTok, YouTube or Facebook publishing APIs. It uses
 
 ### Fingerprint
 
-- **Uses your machine's real fingerprint**; no hardware or browser values are spoofed.
+- **Hardware values are your machine's own** (canvas, WebGL and fonts are not spoofed).
+- **Automation markers are hidden:** the `AutomationControlled` and `--enable-automation` switches are turned off, so sites do not see `navigator.webdriver`.
+- **In headless runs the User-Agent is replaced** with a normal Chrome one, without `HeadlessChrome`.
 - **Sign-in happens in the Chrome or Edge** installed on your computer, opened normally, without Playwright involved.
 - **Each profile has its own data folder** (cookies, sessions), and the fingerprint stays stable between runs.
 - **Note:** profiles on the same computer share one fingerprint. Relay is not an antidetect browser.

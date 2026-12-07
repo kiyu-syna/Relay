@@ -58,7 +58,9 @@ Relay **không** gọi API đăng bài của TikTok, YouTube hay Facebook. Nó d
 
 ### Fingerprint
 
-- **Dùng fingerprint thật của máy**, không giả lập thông số phần cứng hay trình duyệt.
+- **Phần cứng giữ thông số thật của máy** (canvas, WebGL, font không bị giả lập).
+- **Ẩn dấu hiệu tự động hóa:** tắt cờ `AutomationControlled` và `--enable-automation`, trang web không thấy `navigator.webdriver`.
+- **Khi chạy ẩn (headless), User-Agent được thay** bằng của Chrome thường, không còn chữ `HeadlessChrome`.
 - **Đăng nhập trong Chrome hoặc Edge** cài trên máy, mở ở chế độ bình thường, Playwright không can thiệp lúc đăng nhập.
 - **Mỗi hồ sơ một thư mục dữ liệu riêng** (cookie, phiên đăng nhập), fingerprint ổn định qua các lần chạy.
 - **Lưu ý:** các hồ sơ trên cùng một máy có chung fingerprint. Relay không phải trình duyệt antidetect.
