@@ -72,6 +72,7 @@ Relay does **not** call any TikTok, YouTube or Facebook publishing API, official
 
 ```text
 Relay/
+├── run.bat                      # Opens Relay from source, without a terminal
 ├── application/                 # Use cases: tracking, discovery, publishing, processing
 ├── core/                        # Configuration and shared utilities
 ├── services/                    # Browser, media, integration and runtime services
@@ -150,6 +151,8 @@ The extension adds a Relay button to Douyin videos so they can be sent to the ap
 
 ## Quick Start
 
+Double-click `run.bat`, or run it in a terminal to watch the log:
+
 ```powershell
 cd desktop
 npm run dev
@@ -167,6 +170,9 @@ npm run dev
 2. **Saving RAM and CPU**
    - Set `MAX_CONCURRENT_UPLOADS` to 1 or 2 in `config/settings.json`.
    - In Windows power settings, keep the computer from sleeping while plugged in.
+
+3. **Start with Windows**
+   - Press `Win + R`, type `shell:startup`, create a shortcut to `run.bat` in that folder and add `tray` at the end of its Target.
 
 ---
 

@@ -72,6 +72,7 @@ Relay **不会**调用 TikTok、YouTube 或 Facebook 的任何发布 API，无�
 
 ```text
 Relay/
+├── run.bat                      # 从源码启动 Relay，不显示终端
 ├── application/                 # 业务逻辑：跟踪、发现、发布、处理
 ├── core/                        # 配置与通用工具
 ├── services/                    # 浏览器、媒体、集成与运行时服务
@@ -150,6 +151,8 @@ Copy-Item config/settings.example.json config/settings.json
 
 ## 快速开始
 
+双击 `run.bat`，或在终端中运行以查看实时日志：
+
 ```powershell
 cd desktop
 npm run dev
@@ -167,6 +170,9 @@ npm run dev
 2. **节省内存和 CPU**
    - 在 `config/settings.json` 中将 `MAX_CONCURRENT_UPLOADS` 设为 1 或 2。
    - 在 Windows 电源设置中，接通电源时不要进入睡眠。
+
+3. **开机自启**
+   - 按 `Win + R`，输入 `shell:startup`，在该文件夹中为 `run.bat` 创建快捷方式，并在“目标”末尾加上 `tray`。
 
 ---
 

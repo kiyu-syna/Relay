@@ -72,6 +72,7 @@ Relay **không** gọi bất kỳ API đăng bài chính thức hay không chín
 
 ```text
 Relay/
+├── run.bat                      # Mở Relay từ mã nguồn, không hiện terminal
 ├── application/                 # Nghiệp vụ: theo dõi, khám phá, đăng bài, xử lý
 ├── core/                        # Cấu hình và tiện ích dùng chung
 ├── services/                    # Trình duyệt, media, tích hợp, runtime
@@ -150,6 +151,8 @@ Tiện ích thêm nút Relay vào video Douyin để gửi sang ứng dụng. C�
 
 ## Chạy nhanh
 
+Bấm đúp `run.bat`, hoặc chạy trong terminal để xem log trực tiếp:
+
 ```powershell
 cd desktop
 npm run dev
@@ -167,6 +170,9 @@ npm run dev
 2. **Tiết kiệm RAM và CPU**
    - Đặt `MAX_CONCURRENT_UPLOADS` là 1 hoặc 2 trong `config/settings.json`.
    - Trong cài đặt nguồn của Windows, để máy không Sleep khi đang cắm sạc.
+
+3. **Khởi động cùng Windows**
+   - Nhấn `Win + R`, gõ `shell:startup`, tạo shortcut tới `run.bat` trong thư mục đó và thêm `tray` vào cuối ô Target.
 
 ---
 
