@@ -25,7 +25,7 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 - **Đăng lên nhiều nền tảng**
   - Điều khiển trình duyệt thật bằng Playwright thay vì gọi API, mỗi hồ sơ một phiên đăng nhập riêng.
   - Đăng lên **TikTok**, **YouTube Shorts** và **Facebook Reels**, ngay hoặc theo lịch.
-  - Gán proxy riêng cho từng hồ sơ (HTTP, HTTPS, SOCKS5), áp dụng cả lúc đăng nhập lẫn đăng bài. SOCKS5 không dùng được mật khẩu.
+  - Gán proxy riêng cho từng hồ sơ (HTTP, HTTPS, SOCKS5), áp dụng cả lúc đăng nhập lẫn đăng bài
 
 - **Nguồn video**
   - Theo dõi kênh Douyin và tự đưa video mới vào hàng đợi.
@@ -40,7 +40,7 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
   - Bản cài đặt tự báo khi có phiên bản mới.
 
 - **Tích hợp DynaCut (tùy chọn)**
-  - DynaCut là phần mềm riêng để tự động dịch video. Link tải: https://dynacut.site/
+  - DynaCut là phần mềm riêng để tự động dịch video và lồng tiếng. Link tải: https://dynacut.site/
 
 Giao diện hỗ trợ tiếng Việt, tiếng Anh, tiếng Trung giản thể và phồn thể.
 
@@ -50,16 +50,16 @@ Giao diện hỗ trợ tiếng Việt, tiếng Anh, tiếng Trung giản thể v
 
 ### Điều khiển trình duyệt, không dùng API
 
-Relay **không** gọi API đăng bài của TikTok, YouTube hay Facebook. Nó dùng **Playwright** điều khiển một Chromium thật và thao tác trên trang web giống như bạn làm tay: mở trang đăng, chọn tệp video, điền caption, bấm đăng rồi chờ nền tảng xác nhận.
+Relay **không** gọi bất kỳ API đăng bài chính thức hay không chính thức nào của TikTok, YouTube hay Facebook. Nó dùng **Playwright** điều khiển một trình duyệt Chromium thật và thao tác trên trang web giống như bạn làm tay: mở trang đăng, chọn tệp video, điền caption, bấm đăng rồi chờ nền tảng xác nhận như một người thật.
 
 - **Không cần API key**, không phải đăng ký ứng dụng nhà phát triển hay chờ nền tảng xét duyệt.
 - **Đăng nhập một lần** trong trình duyệt của hồ sơ, phiên đăng nhập được giữ lại cho các lần sau.
 - **Mỗi hồ sơ một trình duyệt riêng**, các tài khoản không dùng chung cookie.
-- **Đánh đổi:** khi nền tảng đổi giao diện, phần đăng bài có thể lỗi và cần cập nhật Relay. Khi nền tảng đòi CAPTCHA hoặc xác minh, bạn phải tự xử lý trong trình duyệt.
+- **Đánh đổi:** khi nền tảng đổi giao diện, phần đăng bài có thể lỗi và cần cập nhật Relay. Hãy mở PR hoặc Issue nếu có.
 
 ### Fingerprint
 
-- **Phần cứng giữ thông số thật của máy** (canvas, WebGL, font không bị giả lập).
+- **Phần cứng giữ thông số thật của máy** (canvas, WebGL, font).
 - **Ẩn dấu hiệu tự động hóa:** tắt cờ `AutomationControlled` và `--enable-automation`, trang web không thấy `navigator.webdriver`.
 - **Khi chạy ẩn (headless), User-Agent được thay** bằng của Chrome thường, không còn chữ `HeadlessChrome`.
 - **Đăng nhập trong Chrome hoặc Edge** cài trên máy, mở ở chế độ bình thường, Playwright không can thiệp lúc đăng nhập.
@@ -180,47 +180,6 @@ npm run dev
 3. **Tiết kiệm RAM và CPU**
    - Đặt `MAX_CONCURRENT_UPLOADS` là 1 hoặc 2 trong `config/settings.json`.
    - Trong cài đặt nguồn của Windows, để máy không Sleep khi đang cắm sạc.
-
----
-
-## Đóng gói và phát hành
-
-Tạo bộ cài (chạy trong thư mục `desktop`):
-
-```powershell
-npm run package:win
-```
-
-Bộ cài nằm ở `desktop/src-tauri/target/release/bundle/nsis/`.
-
-Phát hành một phiên bản để các máy đã cài tự cập nhật (cần GitHub CLI và khóa ký tại `%USERPROFILE%\.tauri\relay.key`):
-
-```powershell
-npm run release -- -Version 0.2.0 -Publish -Notes "Nội dung thay đổi"
-```
-
-Bỏ `-Publish` nếu chỉ muốn build thử. Không đánh dấu bản phát hành là pre-release, và giữ bản sao lưu của khóa ký: mất khóa thì các máy đã cài không cập nhật được nữa.
-
----
-
-## Kiểm thử
-
-```powershell
-# Backend (chạy ở thư mục gốc)
-.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py" -q
-
-# Giao diện
-cd desktop
-npm run test
-```
-
----
-
-## Bảo mật và quyền riêng tư
-
-- Phiên đăng nhập, lịch sử, hồ sơ và cài đặt đều nằm trên máy bạn.
-- File nhạy cảm và bản build đã được khai báo trong `.gitignore`.
-- Chỉ đăng nội dung bạn có quyền sử dụng và tuân thủ điều khoản của từng nền tảng.
 
 ---
 
