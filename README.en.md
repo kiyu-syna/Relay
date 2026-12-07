@@ -25,6 +25,7 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
 - **Multi-platform publishing**
   - Drives a real browser with Playwright instead of calling APIs, with a separate signed-in session per profile.
   - Publishes to **TikTok**, **YouTube Shorts** and **Facebook Reels**, immediately or on a schedule.
+  - A separate proxy per profile (HTTP, HTTPS, SOCKS5), used for both signing in and publishing. SOCKS5 cannot have a password.
 
 - **Video sources**
   - Tracks Douyin channels and queues new videos.

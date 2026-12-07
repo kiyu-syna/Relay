@@ -25,6 +25,7 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 - **Đăng lên nhiều nền tảng**
   - Điều khiển trình duyệt thật bằng Playwright thay vì gọi API, mỗi hồ sơ một phiên đăng nhập riêng.
   - Đăng lên **TikTok**, **YouTube Shorts** và **Facebook Reels**, ngay hoặc theo lịch.
+  - Gán proxy riêng cho từng hồ sơ (HTTP, HTTPS, SOCKS5), áp dụng cả lúc đăng nhập lẫn đăng bài. SOCKS5 không dùng được mật khẩu.
 
 - **Nguồn video**
   - Theo dõi kênh Douyin và tự đưa video mới vào hàng đợi.
