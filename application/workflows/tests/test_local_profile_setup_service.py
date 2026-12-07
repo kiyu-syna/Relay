@@ -254,6 +254,15 @@ class LocalProfileSetupServiceTests(unittest.TestCase):
         self._wait_status(service, "completed")
         self.assertTrue(launched)
 
+    def test_native_login_window_uses_the_profile_proxy(self):
+        command = LocalProfileSetupService._native_launch_command
+        args = (self.executable, self.root / "data", "Default")
+        enabled = command(*args, {"enabled": True, "server": "http://10.0.0.1:8080", "bypass": "localhost,*.local"})
+        self.assertIn("--proxy-server=http://10.0.0.1:8080", enabled)
+        self.assertIn("--proxy-bypass-list=localhost;*.local", enabled)
+        disabled = command(*args, {"enabled": False, "server": "http://10.0.0.1:8080"})
+        self.assertFalse([item for item in disabled if item.startswith("--proxy")])
+
     def test_native_login_uses_stock_browser_without_playwright_flags(self):
         launched = []
 

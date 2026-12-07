@@ -414,7 +414,17 @@ class LocalProfileSetupService:
         executable: Path,
         user_data_dir: Path,
         profile_directory: str,
+        proxy: dict[str, Any] | None = None,
     ) -> list[str]:
+        proxy = proxy or {}
+        proxy_args: list[str] = []
+        server = str(proxy.get("server") or "").strip()
+        if proxy.get("enabled") and server:
+            # Sign-in must leave from the same address as publishing. Chrome asks for any password itself.
+            proxy_args.append(f"--proxy-server={server}")
+            bypass = str(proxy.get("bypass") or "").strip()
+            if bypass:
+                proxy_args.append(f"--proxy-bypass-list={bypass.replace(',', ';')}")
         return [
             str(executable),
             f"--user-data-dir={user_data_dir}",
@@ -423,6 +433,7 @@ class LocalProfileSetupService:
             "--no-default-browser-check",
             "--disable-session-crashed-bubble",
             "--new-window",
+            *proxy_args,
             *LOGIN_URLS,
         ]
 
@@ -469,10 +480,12 @@ class LocalProfileSetupService:
         process = None
         try:
             user_data_dir.mkdir(parents=True, exist_ok=True)
+            browser = dict(self.profiles.load(profile_id).get("browser") or {})
             command = self._native_launch_command(
                 executable_path,
                 user_data_dir,
                 profile_directory,
+                browser.get("proxy"),
             )
             process = self._native_launcher(
                 command,

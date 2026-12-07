@@ -7,6 +7,7 @@ import {
   ChevronUp,
   CircleUserRound,
   FolderOpen,
+  Globe,
   ListFilter,
   Plus,
   RadioTower,
@@ -17,6 +18,7 @@ import {
 import { EmptyState, Modal, PlatformMarks, SkeletonRows } from "../../shared/components/Common";
 import { profilePlatforms as platforms } from "./constants";
 import RunModeSwitch from "../browser/components/RunModeSwitch";
+import ProxyDialog from "../browser/components/ProxyDialog";
 import { PlatformLogo } from "../../shared/components/PlatformLogo";
 import AvatarPicker from "./AvatarPicker";
 import CaptionPromptTest from "./CaptionPromptTest";
@@ -106,6 +108,7 @@ export default function ProfilesPage() {
     testSource,
   } = useProfilesController();
   const browser = useBrowserAutomation();
+  const [proxyOpen, setProxyOpen] = useState(false);
   // Sign-in actions and the browser-settings save share one message; show it next to whichever was used last.
   // Changing the run mode saves right away, once the new value is in state (saveDetails reads it from there).
   const runModeSavePending = useRef(false);
@@ -208,6 +211,7 @@ export default function ProfilesPage() {
   if (summaries.loading && !summaries.data) return <SkeletonRows count={8} />;
   if (summaries.error && !summaries.data) return <EmptyState error message={summaries.error} />;
 
+  const proxy = browser.profiles[selectedId]?.browser?.proxy;
   const captionOptions = profile?.caption_options || {};
   const captionMode: CaptionMode = captionOptions.ai_generate
     ? "generate"
@@ -396,6 +400,18 @@ export default function ProfilesPage() {
                       browser.setBrowserRunMode(profile.id, mode);
                     }}
                   />
+                )}
+                {browser.profiles[profile.id] && (
+                  <button
+                    type="button"
+                    className={`secondary-button proxy-button ${proxy?.enabled ? "on" : ""}`}
+                    onClick={() => setProxyOpen(true)}
+                    title={proxy?.enabled ? proxy.server : l("Chưa dùng proxy", "No proxy", "未使用代理")}
+                  >
+                    <Globe size={14} />
+                    Proxy
+                    {proxy?.enabled && <i aria-hidden="true" />}
+                  </button>
                 )}
                 <span
                   className={`autosave-state ${saving ? "saving" : messageError ? "error" : hasChanges ? "pending" : "saved"}`}
@@ -881,6 +897,14 @@ export default function ProfilesPage() {
             </label>
           </div>
         </Modal>
+      )}
+      {proxyOpen && profile && (
+        <ProxyDialog
+          profileName={profile.name}
+          proxy={proxy}
+          onSave={(next) => browser.saveProxy(profile.id, next)}
+          onClose={() => setProxyOpen(false)}
+        />
       )}
       {deleteOpen && profile && (
         <Modal

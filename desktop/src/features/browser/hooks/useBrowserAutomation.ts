@@ -41,9 +41,6 @@ export function useBrowserAutomation() {
   const settings = useBrowserProfileSettings({
     profiles: browserProfiles.profiles,
     setProfiles: browserProfiles.setProfiles,
-    l,
-    setMessage,
-    setMessageError,
   });
   const sessions = useBrowserSessions({
     sessions: setups.data?.sessions || {},

@@ -113,6 +113,13 @@ export function useBrowserProfiles({
     }
   }
 
+  /** Saves one Profile's proxy; throws so the dialog can show why it was refused. */
+  async function saveProxy(profileId: string, proxy: NonNullable<NonNullable<ProfileConfig["browser"]>["proxy"]>) {
+    const profile = profiles[profileId];
+    if (!profile) return;
+    await persistProfile({ ...profile, browser: { ...(profile.browser || {}), proxy } });
+  }
+
   async function saveDetails(profileId: string) {
     const profile = profiles[profileId];
     if (!profile) return;
@@ -151,5 +158,6 @@ export function useBrowserProfiles({
     loadingProfiles,
     reloadProfile,
     saveDetails,
+    saveProxy,
   };
 }

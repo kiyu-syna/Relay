@@ -11,18 +11,10 @@ const profile = {
 } as ProfileConfig;
 
 describe("useBrowserProfileSettings", () => {
-  it("updates run mode and proxy settings without changing unrelated profile data", () => {
+  it("updates the run mode without changing unrelated profile data", () => {
     const { result } = renderHook(() => {
       const [profiles, setProfiles] = useState<Record<string, ProfileConfig>>({ "1": profile });
-      const [, setMessage] = useState("");
-      const [, setMessageError] = useState(false);
-      const settings = useBrowserProfileSettings({
-        profiles,
-        setProfiles,
-        l: (_vi, en) => en,
-        setMessage,
-        setMessageError,
-      });
+      const settings = useBrowserProfileSettings({ profiles, setProfiles });
       return { profiles, ...settings };
     });
 
@@ -31,18 +23,6 @@ describe("useBrowserProfileSettings", () => {
 
     act(() => result.current.setBrowserRunMode("1", "offscreen"));
     expect(result.current.profiles["1"].browser).toMatchObject({ headless: false, background: false });
-
-    act(() =>
-      result.current.updateProxyEndpoint("1", {
-        scheme: "socks5",
-        host: "proxy.example",
-        port: "1080",
-      }),
-    );
-    expect(result.current.profiles["1"].browser?.proxy).toMatchObject({
-      enabled: true,
-      server: "socks5://proxy.example:1080",
-    });
     expect(result.current.profiles["1"].name).toBe("Profile 1");
   });
 });
