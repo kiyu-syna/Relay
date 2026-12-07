@@ -48,17 +48,28 @@ class ProfileManagementServiceTests(unittest.TestCase):
                 "telegram_pin_caption_message": False,
                 "auto_translate": False,
                 "translate_prompt": "",
+                "ai_generate": False,
+                "ai_generate_prompt": "",
             },
         )
 
         profile["caption_options"] = {
             "telegram_use_custom_caption": 1,
-            "telegram_pin_caption_message": "",
+            "telegram_pin_caption_message": 1,
+            "ai_generate": 1,
+            "ai_generate_prompt": "  Viết mô tả vui  ",
+            "auto_translate": True,
+            "tiktok_use_original_desc": True,
         }
         saved = self.service.save("1", profile)
 
-        self.assertTrue(saved["caption_options"]["telegram_use_custom_caption"])
+        # Telegram captions are gone; AI-written caption wins over translate / original.
+        self.assertFalse(saved["caption_options"]["telegram_use_custom_caption"])
         self.assertFalse(saved["caption_options"]["telegram_pin_caption_message"])
+        self.assertTrue(saved["caption_options"]["ai_generate"])
+        self.assertEqual(saved["caption_options"]["ai_generate_prompt"], "Viết mô tả vui")
+        self.assertFalse(saved["caption_options"]["auto_translate"])
+        self.assertFalse(saved["caption_options"]["tiktok_use_original_desc"])
         self.assertFalse(saved["caption_options"]["tiktok_use_original_desc"])
         self.assertFalse(saved["caption_options"]["douyin_use_original_desc"])
 
@@ -324,3 +335,66 @@ class ProfileManagementServiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProfileAvatarTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self.temp.cleanup)
+        self.service = ProfileManagementService(Path(self.temp.name))
+
+    def test_a_small_image_is_kept(self):
+        self.service.create("1", "Kiyu")
+        profile = self.service.load("1")
+        profile["avatar"] = "data:image/jpeg;base64,/9j/4AAQ"
+
+        saved = self.service.save("1", profile)
+
+        self.assertEqual(saved["avatar"], "data:image/jpeg;base64,/9j/4AAQ")
+        self.assertEqual(self.service.load("1")["avatar"], "data:image/jpeg;base64,/9j/4AAQ")
+
+    def test_an_empty_avatar_clears_the_picture(self):
+        self.service.create("1", "Kiyu")
+        profile = self.service.load("1")
+        profile["avatar"] = "data:image/png;base64,AAAA"
+        self.service.save("1", profile)
+        profile["avatar"] = ""
+
+        self.assertEqual(self.service.save("1", profile)["avatar"], "")
+
+    def test_anything_that_is_not_an_image_data_url_is_refused(self):
+        self.service.create("1", "Kiyu")
+        profile = self.service.load("1")
+
+        for bad in ("https://example.com/a.png", "javascript:alert(1)", "data:text/html;base64,AAAA"):
+            profile["avatar"] = bad
+            with self.assertRaises(ValueError):
+                self.service.save("1", profile)
+
+    def test_a_huge_image_is_refused(self):
+        self.service.create("1", "Kiyu")
+        profile = self.service.load("1")
+        profile["avatar"] = "data:image/png;base64," + "A" * 200_000
+
+        with self.assertRaises(ValueError):
+            self.service.save("1", profile)
+
+
+class VideoLengthIsNotFilteredTests(unittest.TestCase):
+    def test_a_saved_length_limit_is_dropped(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            service = ProfileManagementService(Path(directory))
+            service.create("1", "Kiyu")
+            profile = service.load("1")
+            profile["filters"] = {"max_duration_seconds": 120, "min_likes": 5}
+
+            saved = service.save("1", profile)
+
+            self.assertNotIn("max_duration_seconds", saved["filters"])
+            self.assertNotIn("min_likes", saved["filters"])
+
+    def test_a_new_profile_has_no_length_limit(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            service = ProfileManagementService(Path(directory))
+
+            self.assertEqual(service.create("2", "Kiyora")["filters"], {})

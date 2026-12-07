@@ -1,3 +1,4 @@
+import { DateTimeField } from "./DateTimeFields";
 import { ExternalLink, Pencil, Play, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatDateTime, request } from "../api/client";
@@ -189,7 +190,7 @@ export function ScheduleEditDialog({ job, onClose, onSaved }: { job: Job; onClos
         </header>
         <label className="schedule-edit-field">
           <span>{l("Đăng vào lúc", "Publish at", "发布时间")}</span>
-          <input type="datetime-local" value={value} min={minimum} onChange={(event) => setValue(event.target.value)} />
+          <DateTimeField value={value} min={minimum} onChange={setValue} />
         </label>
         <p className="caption-edit-note">
           {l(
@@ -401,7 +402,8 @@ export function QueueCaptionCell({ job, onEdit }: { job: Job; onEdit(): void }) 
   const { l } = useI18n();
   const caption = String(job.caption || "").trim();
   const editable = isCaptionEditable(job);
-  const text = caption || l("Tự tạo khi đăng", "Generated when published", "发布时自动生成");
+  // A video that will not be published (skipped or cancelled) has no caption to wait for.
+  const text = caption || (TERMINAL_STATUSES.has(job.status) ? "-" : l("Tự tạo khi đăng", "Generated when published", "发布时自动生成"));
   const content = (
     <>
       <span className={caption ? "queue-caption-text" : "queue-caption-text queue-caption-empty"}>{text}</span>

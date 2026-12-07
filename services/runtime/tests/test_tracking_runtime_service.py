@@ -110,13 +110,16 @@ class TrackingRuntimeServiceTests(unittest.TestCase):
         self.runtime.start_profile("1")
         stop_event = self.runtime._states["1"]["stop_event"]
 
-        with patch.object(self.runtime, "_close_profile_browsers_async") as close_browsers:
-            state = self.runtime.stop_profile("1")
+        thread_type.reset_mock()
+        state = self.runtime.stop_profile("1")
 
         self.assertIsInstance(stop_event, threading.Event)
         self.assertTrue(stop_event.is_set())
         self.assertEqual(state["status"], "stopping")
-        close_browsers.assert_called_once_with("1")
+        # The browsers are closed, and the Profile is shown as stopped right after, by one background thread.
+        stop_thread = thread_type.call_args.kwargs
+        self.assertEqual(stop_thread["target"], self.runtime._close_then_finish_stop)
+        self.assertEqual(stop_thread["args"], ("1", stop_event, True))
 
     @patch.object(runtime_module.config, "load_profile_configs")
     @patch.object(runtime_module.threading, "Thread")
@@ -401,3 +404,32 @@ class TrackingRuntimeServiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StopFinishesQuicklyTests(unittest.TestCase):
+    def setUp(self):
+        self.runtime = runtime_module.TrackingRuntimeService.__new__(runtime_module.TrackingRuntimeService)
+        self.runtime._lock = threading.RLock()
+        self.runtime._states = {}
+        self.runtime._set_state = Mock()
+
+    def test_a_profile_still_stopping_after_the_grace_period_is_marked_stopped(self):
+        event = threading.Event()
+        self.runtime._states["1"] = {"status": "stopping", "stop_event": event}
+
+        self.runtime._finish_stop_if_stuck("1", event)
+
+        self.runtime._set_state.assert_called_once()
+        self.assertEqual(self.runtime._set_state.call_args.kwargs["status"], "stopped")
+
+    def test_a_profile_that_already_stopped_or_restarted_is_left_alone(self):
+        event = threading.Event()
+        for state in (
+            {"status": "stopped", "stop_event": None},
+            {"status": "running", "stop_event": threading.Event()},
+            {"status": "stopping", "stop_event": threading.Event()},
+        ):
+            self.runtime._states["1"] = state
+            self.runtime._finish_stop_if_stuck("1", event)
+
+        self.runtime._set_state.assert_not_called()

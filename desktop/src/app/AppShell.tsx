@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import BrowserPage from "../features/browser/BrowserPage";
-import { TerminalLogs } from "../features/log-viewer/TerminalLogsWindow";
-import OverviewPage from "../features/overview/OverviewPage";
+import ErrorHistoryPage from "../features/diagnostics/ErrorHistoryPage";
+import DiscoveryPage from "../features/discovery/DiscoveryPage";
+import type { EditBatch } from "../features/discovery/EditBatches";
+import TranslatedVideos from "../features/discovery/TranslatedVideos";
 import ProfilesPage from "../features/profiles/ProfilesPage";
-import CalendarPage from "../features/calendar/CalendarPage";
-import PublishCenterPage from "../features/publishing/PublishCenterPage";
+import PublishWorkspace from "../features/publishing/PublishWorkspace";
 import SettingsPage from "../features/settings/SettingsPage";
 import TrackingPage from "../features/tracking/TrackingPage";
 import type { Language } from "../shared/i18n";
-import Sidebar from "./Sidebar";
+import { useDynaCut } from "../shared/integrations/dynaCut";
+import LogDock from "./LogDock";
+import StatusBar from "./StatusBar";
+import TopBar from "./TopBar";
 import type { PageKey, Theme } from "./types";
-import WeChatDialog from "./WeChatDialog";
 import WindowTitleBar from "./WindowTitleBar";
 
 interface AppShellProps {
@@ -20,11 +22,34 @@ interface AppShellProps {
   onLanguage(language: Language): void;
 }
 
+const SHORTCUTS: Record<string, PageKey> = { "1": "tracking", "2": "publish", "3": "profiles", "4": "settings", "5": "errors", "6": "discovery", "7": "saved" };
+
+function logsWereOpen(): boolean {
+  try {
+    return localStorage.getItem("dyna-logs-open") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export default function AppShell({ theme, language, onTheme, onLanguage }: AppShellProps) {
-  const [page, setPage] = useState<PageKey>("overview");
-  const [visitedPages, setVisitedPages] = useState<Set<PageKey>>(() => new Set(["overview"]));
-  const [collapsed, setCollapsed] = useState(false);
-  const [wechatQrOpen, setWechatQrOpen] = useState(false);
+  const [page, setPage] = useState<PageKey>("profiles");
+  const [visitedPages, setVisitedPages] = useState<Set<PageKey>>(() => new Set(["profiles"]));
+  const [logsOpen, setLogsOpen] = useState(logsWereOpen);
+  const dynaCut = useDynaCut();
+
+  // The small list of translated videos in the corner, and the run picked in it to be started again.
+  const [editListOpen, setEditListOpen] = useState(false);
+  const [rerun, setRerun] = useState<EditBatch | null>(null);
+
+  // A video the browser's Relay button asked to translate: the Saved tab opens its settings.
+  const [translateId, setTranslateId] = useState("");
+  useEffect(() => {
+    return window.dyna?.onShowEdit?.((videoId) => {
+      setTranslateId(videoId);
+      navigate("saved");
+    });
+  }, []);
 
   function navigate(nextPage: PageKey) {
     setVisitedPages((current) => {
@@ -36,68 +61,100 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
     setPage(nextPage);
   }
 
+  function setLogs(open: boolean) {
+    setLogsOpen(open);
+    try {
+      localStorage.setItem("dyna-logs-open", open ? "1" : "0");
+    } catch {
+      // Remembering the dock is a convenience only.
+    }
+  }
+
   useEffect(() => {
     return window.dyna?.onNavigate?.((nextPage) => {
-      if (
-        nextPage === "overview" ||
-        nextPage === "tracking" ||
-        nextPage === "publish" ||
-        nextPage === "profiles" ||
-        nextPage === "browser" ||
-        nextPage === "logs" ||
-        nextPage === "settings"
-      ) {
+      // Pages that were merged into others keep working as navigation targets.
+      if (nextPage === "browser") navigate("profiles");
+      else if (nextPage === "overview") navigate("tracking");
+      else if (nextPage === "calendar") navigate("publish");
+      else if (nextPage === "logs") setLogs(true);
+      else if (nextPage === "tracking" || nextPage === "discovery" || nextPage === "saved" || nextPage === "publish" || nextPage === "profiles" || nextPage === "settings" || nextPage === "errors")
         navigate(nextPage);
-      }
     });
+  }, []);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      const target = SHORTCUTS[event.key];
+      if (target) {
+        event.preventDefault();
+        navigate(target);
+      } else if (event.key.toLowerCase() === "j") {
+        event.preventDefault();
+        setLogs(!logsOpen);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [logsOpen]);
+
+  // A video dropped outside the publish list would make the window open the file in place of the app.
+  useEffect(() => {
+    const guard = (event: DragEvent) => {
+      if (event.defaultPrevented || !Array.from(event.dataTransfer?.types ?? []).includes("Files")) return;
+      event.preventDefault();
+      if (event.type === "dragover" && event.dataTransfer) event.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", guard);
+    window.addEventListener("drop", guard);
+    return () => {
+      window.removeEventListener("dragover", guard);
+      window.removeEventListener("drop", guard);
+    };
   }, []);
 
   return (
     <>
-      <WindowTitleBar />
-      <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
-        <Sidebar
-          page={page}
-          collapsed={collapsed}
-          onPage={navigate}
-          onCollapse={() => setCollapsed((value) => !value)}
-          onOpenWeChat={() => setWechatQrOpen(true)}
-        />
+      <WindowTitleBar>
+        <TopBar page={page} logsOpen={logsOpen} onPage={navigate} onToggleLogs={() => setLogs(!logsOpen)} />
+      </WindowTitleBar>
+      <div className="app-shell">
         <main className="main-area">
           <div className="content-scroll">
-            {visitedPages.has("overview") && (
-              <div hidden={page !== "overview"}>
-                <OverviewPage onOpenTracking={() => navigate("tracking")} onOpenCalendar={() => navigate("calendar")} />
-              </div>
-            )}
             {visitedPages.has("tracking") && (
               <div hidden={page !== "tracking"}>
                 <TrackingPage />
               </div>
             )}
-            {visitedPages.has("publish") && (
-              <div hidden={page !== "publish"}>
-                <PublishCenterPage />
+            {visitedPages.has("discovery") && (
+              <div className="page-fill" hidden={page !== "discovery"}>
+                <DiscoveryPage
+                  onOpenPublish={() => navigate("publish")}
+                  onEditStarted={() => setEditListOpen(true)}
+                  rerun={rerun}
+                  onRerunTaken={() => setRerun(null)}
+                />
               </div>
             )}
-            {visitedPages.has("calendar") && (
-              <div hidden={page !== "calendar"}>
-                <CalendarPage />
+            {visitedPages.has("saved") && (
+              <div className="page-fill" hidden={page !== "saved"}>
+                <DiscoveryPage
+                  savedOnly
+                  onOpenPublish={() => navigate("publish")}
+                  onEditStarted={() => setEditListOpen(true)}
+                  translateId={translateId}
+                  onTranslateTaken={() => setTranslateId("")}
+                />
+              </div>
+            )}
+            {visitedPages.has("publish") && (
+              <div hidden={page !== "publish"}>
+                <PublishWorkspace />
               </div>
             )}
             {visitedPages.has("profiles") && (
-              <div hidden={page !== "profiles"}>
+              <div className="page-fill" hidden={page !== "profiles"}>
                 <ProfilesPage />
-              </div>
-            )}
-            {visitedPages.has("browser") && (
-              <div hidden={page !== "browser"}>
-                <BrowserPage />
-              </div>
-            )}
-            {visitedPages.has("logs") && (
-              <div hidden={page !== "logs"}>
-                <TerminalLogs embedded />
               </div>
             )}
             {visitedPages.has("settings") && (
@@ -105,10 +162,27 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
                 <SettingsPage theme={theme} language={language} onTheme={onTheme} onLanguage={onLanguage} />
               </div>
             )}
+            {visitedPages.has("errors") && (
+              <div hidden={page !== "errors"}>
+                <ErrorHistoryPage />
+              </div>
+            )}
           </div>
+          {dynaCut.enabled && (
+            <TranslatedVideos
+              open={editListOpen}
+              onOpenChange={setEditListOpen}
+              onOpenPublish={() => navigate("publish")}
+              onSettings={(batch) => {
+                setRerun(batch);
+                navigate("discovery");
+              }}
+            />
+          )}
         </main>
+        <LogDock open={logsOpen} onClose={() => setLogs(false)} />
+        <StatusBar />
       </div>
-      {wechatQrOpen && <WeChatDialog onClose={() => setWechatQrOpen(false)} />}
     </>
   );
 }

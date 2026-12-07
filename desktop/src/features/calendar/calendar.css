@@ -720,3 +720,13 @@
   align-items: center;
   gap: 6px;
 }
+
+/* Compact calendar: smaller radii, tighter cells and a narrower unscheduled rail. */
+.calendar-layout { grid-template-columns: 224px minmax(0, 1fr); gap: 8px; padding: 8px 10px 10px; }
+.calendar-layout.with-panel { grid-template-columns: 224px minmax(0, 1fr) 330px; }
+.calendar-unscheduled { gap: 8px; padding: 8px; border-radius: 4px; }
+.calendar-unscheduled-card { padding: 4px; border-radius: 3px; }
+.calendar-cell { min-height: 92px; padding: 4px; border-radius: 3px; }
+.calendar-card, .calendar-day-panel, .calendar-day-row { border-radius: 3px; }
+.calendar-plan-dialog { border-radius: 4px; }
+.calendar-banner { padding: 6px 10px; }

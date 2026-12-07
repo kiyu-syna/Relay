@@ -154,6 +154,39 @@ def record_browser_diagnostic(
     return record
 
 
+def record_failure_once(
+    *,
+    profile_id: str,
+    video_id: str,
+    platform: str,
+    error: object,
+    since: float,
+    url: str = "",
+) -> dict | None:
+    """Make sure a failure shows up in the error history.
+
+    Browser uploaders record their own diagnostic (with screenshot). A failure that never reached one - a driver
+    crash, a limit, a scan that returned nothing - gets a plain entry here, unless one was written since ``since``
+    (a ``time.time()`` value) for the same profile, video and platform.
+    """
+    root = logs_dir() / "diagnostics"
+    pattern = f"*/profile_{_segment(profile_id, 'unknown')}/video_{_segment(video_id, 'unknown')}/{_segment(platform, 'unknown')}/*/diagnostic.json"
+    try:
+        for path in root.glob(pattern):
+            if path.stat().st_mtime >= since:
+                return None
+    except OSError:
+        pass
+    return record_browser_diagnostic(
+        profile_id=profile_id,
+        video_id=video_id,
+        platform=platform,
+        error=error,
+        url=url,
+        send_telegram=False,
+    )
+
+
 def list_browser_diagnostics(*, limit: int = 30) -> list[dict[str, Any]]:
     """Return recent persisted browser errors without loading screenshot bytes."""
     root = logs_dir() / "diagnostics"
@@ -196,6 +229,31 @@ def clear_browser_diagnostics() -> int:
             except OSError as exc:
                 logger.warning("Không thể xóa dữ liệu chẩn đoán %s: %s", metadata_path.parent, exc)
     return removed
+
+
+def delete_browser_diagnostic(event_id: str) -> bool:
+    """Delete one persisted browser diagnostic (its folder with the metadata and screenshot) by event id."""
+    safe_event_id = _segment(event_id, "")
+    if not safe_event_id or safe_event_id != str(event_id or ""):
+        return False
+    root = logs_dir() / "diagnostics"
+    if not root.is_dir():
+        return False
+    with _WRITE_LOCK:
+        for metadata_path in root.rglob("diagnostic.json"):
+            try:
+                payload = json.loads(metadata_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if str(payload.get("event_id") or "") != safe_event_id:
+                continue
+            try:
+                shutil.rmtree(metadata_path.parent)
+            except OSError as exc:
+                logger.warning("Không thể xóa dữ liệu chẩn đoán %s: %s", metadata_path.parent, exc)
+                return False
+            return True
+    return False
 
 
 def browser_diagnostic_screenshot(event_id: str) -> dict[str, str] | None:

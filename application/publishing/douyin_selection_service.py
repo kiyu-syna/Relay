@@ -182,6 +182,26 @@ class DouyinSelectionService:
             self._save_locked()
         return deepcopy(session)
 
+    def submit_basket(self, items: list[dict[str, Any]]) -> dict[str, Any]:
+        """Turn videos gathered one by one while browsing into a draft for the Publish page."""
+        self._expire_old_sessions()
+        with self._lock:
+            # A second draft would hide one the person has not finished.
+            if any(
+                session.get("status") in {"ready", "preparing"}
+                for session in self._data["sessions"].values()
+            ):
+                raise RuntimeError(
+                    "Trang Đăng bài đang có một bản nháp Douyin. Hãy đăng hoặc hủy bản nháp đó rồi gửi giỏ lại."
+                )
+            # The videos come from many accounts, so there is no one profile page to name.
+            session = self.create("https://www.douyin.com/user/relay-basket")
+            try:
+                return self.complete(session["id"], items)
+            except Exception:
+                self.cancel(session["id"])
+                raise
+
     def get(self, session_id: str) -> dict[str, Any] | None:
         self._expire_old_sessions()
         with self._lock:
@@ -528,7 +548,7 @@ class DouyinSelectionService:
                 self._threads.pop(session_id, None)
 
     @staticmethod
-    def _download_direct(item: dict[str, Any], destination: Path) -> Path:
+    def _download_direct(item: dict[str, Any], destination: Path, on_progress=None) -> Path:
         candidates = list(
             dict.fromkeys(
                 [
@@ -580,12 +600,15 @@ class DouyinSelectionService:
                         raise RuntimeError(
                             f"Máy chủ trả về {content_type or 'nội dung không phải video'}."
                         )
+                    total = int(response.headers.get("content-length") or 0) if on_progress else 0
                     with partial.open("wb") as handle:
                         for chunk in response.iter_content(chunk_size=1024 * 1024):
                             if not chunk:
                                 continue
                             handle.write(chunk)
                             bytes_written += len(chunk)
+                            if total:
+                                on_progress(bytes_written * 100 / total)
                         handle.flush()
                         os.fsync(handle.fileno())
                 if bytes_written < 1024:

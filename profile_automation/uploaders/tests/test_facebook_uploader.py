@@ -167,3 +167,35 @@ class FacebookUploaderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FacebookReelUrlTests(unittest.TestCase):
+    def test_reels_tab_url_for_numeric_and_vanity_profiles(self):
+        from profile_automation.uploaders.facebook_uploader import reels_tab_url
+
+        self.assertEqual(
+            reels_tab_url("https://www.facebook.com/profile.php?id=61591820282439"),
+            "https://www.facebook.com/profile.php?id=61591820282439&sk=reels_tab",
+        )
+        self.assertEqual(reels_tab_url("https://www.facebook.com/jett.valorant/"), "https://www.facebook.com/jett.valorant/reels")
+        self.assertEqual(reels_tab_url("https://example.com/x"), "")
+        self.assertEqual(reels_tab_url(""), "")
+
+    def test_reel_ids_keep_page_order_and_drop_repeats_and_the_bare_reel_link(self):
+        from profile_automation.uploaders.facebook_uploader import reel_ids_from_hrefs
+
+        hrefs = [
+            "https://www.facebook.com/reel/",
+            "https://www.facebook.com/reel/1675266710871198/",
+            "https://www.facebook.com/reel/2404249740384235/?s=tab",
+            "https://www.facebook.com/reel/1675266710871198/",
+        ]
+
+        self.assertEqual(reel_ids_from_hrefs(hrefs), ["1675266710871198", "2404249740384235"])
+
+    def test_the_new_reel_is_the_first_id_not_seen_before(self):
+        from profile_automation.uploaders.facebook_uploader import new_reel_url
+
+        self.assertEqual(new_reel_url(["2", "3"], ["9", "2", "3"]), "https://www.facebook.com/reel/9")
+        self.assertEqual(new_reel_url(["2", "3"], ["2", "3"]), "")
+        self.assertEqual(new_reel_url(["2"], []), "")

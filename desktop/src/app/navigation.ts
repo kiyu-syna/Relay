@@ -1,39 +1,25 @@
-import { CalendarDays, FileText, MonitorCog, SlidersHorizontal, Video, Workflow, type LucideIcon } from "lucide-react";
+import { Activity, AlertTriangle, Bookmark, Compass, Send, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import type { PageKey } from "./types";
 
 type Localize = (vi: string, en: string, zh: string) => string;
 
-export interface NavigationItem {
+export interface Workspace {
   key: PageKey;
   label: string;
   icon: LucideIcon;
+  /** Ctrl+<shortcut> opens this workspace. */
+  shortcut: string;
 }
 
-export interface NavigationGroup {
-  label: string;
-  items: NavigationItem[];
-}
-
-export function createNavigationGroups(l: Localize): NavigationGroup[] {
+/** The workspaces, in tab order. Logs are a dock under every workspace, not a page of their own. */
+export function createWorkspaces(l: Localize): Workspace[] {
   return [
-    {
-      label: l("VẬN HÀNH", "OPERATIONS", "运行"),
-      items: [
-        { key: "tracking", label: l("Theo dõi hồ sơ", "Profile Tracking", "配置文件跟踪"), icon: Workflow },
-        { key: "publish", label: l("Trung tâm đăng video", "Publish Center", "发布中心"), icon: Video },
-        { key: "calendar", label: l("Lịch đăng", "Publish calendar", "发布日历"), icon: CalendarDays },
-      ],
-    },
-    {
-      label: l("THIẾT LẬP", "SETTINGS", "设置"),
-      items: [
-        { key: "profiles", label: l("Hồ sơ", "Profiles", "配置文件"), icon: SlidersHorizontal },
-        { key: "browser", label: l("Trình duyệt", "Browser", "浏览器"), icon: MonitorCog },
-      ],
-    },
-    {
-      label: "LOGS",
-      items: [{ key: "logs", label: l("Nhật ký", "Logs", "日志"), icon: FileText }],
-    },
+    { key: "profiles", label: l("Hồ sơ", "Profiles", "配置文件"), icon: SlidersHorizontal, shortcut: "3" },
+    { key: "tracking", label: l("Tracking Douyin", "Douyin tracking", "抖音跟踪"), icon: Activity, shortcut: "1" },
+    { key: "discovery", label: l("Khám phá", "Discover", "发现"), icon: Compass, shortcut: "6" },
+    { key: "saved", label: l("Đã lưu", "Saved", "已收藏"), icon: Bookmark, shortcut: "7" },
+    { key: "publish", label: l("Đăng bài", "Publish", "发布"), icon: Send, shortcut: "2" },
+    { key: "settings", label: l("Cài đặt", "Settings", "设置"), icon: Settings, shortcut: "4" },
+    { key: "errors", label: l("Lịch sử lỗi", "Error history", "错误历史"), icon: AlertTriangle, shortcut: "5" },
   ];
 }

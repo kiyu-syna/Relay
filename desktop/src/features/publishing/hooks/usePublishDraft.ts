@@ -1,5 +1,8 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { onFilesForPublish } from "../incomingFiles";
 import { formatDateTime } from "../../../shared/api/client";
+import type { UploadProgress } from "../PublishDropZone";
+import { isVideoFile, uploadLocalVideo } from "../ingest/uploadLocalFile";
 import {
   buildRandomSchedule,
   defaultBatchName,
@@ -23,6 +26,8 @@ function errorText(error: unknown): string {
 
 export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions) {
   const [items, setItems] = useState<PublishItemDraft[]>([]);
+  const [upload, setUpload] = useState<UploadProgress | null>(null);
+  const uploading = useRef(false);
   const [batchName, setBatchName] = useState(defaultBatchName);
   const [scheduleStartDate, setScheduleStartDate] = useState(defaultScheduleDate);
   const [videosPerDay, setVideosPerDay] = useState(2);
@@ -40,6 +45,26 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
   }).length;
   const validItems = items.length > 0 && missingCaptionCount === 0 && invalidScheduleCount === 0;
 
+  /** Adds videos by path (picked on this computer, downloaded from a link or received from a phone). */
+  function addFilePaths(selected: string[]) {
+    if (!items.length && selected.length) setBatchName(defaultBatchName());
+    setItems((current) => {
+      const known = new Set(current.map((item) => item.file_path));
+      const additions = selected.flatMap((filePath) => {
+        if (known.has(filePath)) return [];
+        known.add(filePath);
+        return [{ file_path: filePath, caption: "", scheduled_at: "", source_type: "local" as const }];
+      });
+      const merged = [...current, ...additions];
+      return merged;
+    });
+  }
+
+  // Videos sent over from another page (Discovery's edited videos).
+  const addSent = useRef(addFilePaths);
+  addSent.current = addFilePaths;
+  useEffect(() => onFilesForPublish((paths) => addSent.current(paths)), []);
+
   async function chooseFiles() {
     setError("");
     setMessage("");
@@ -54,30 +79,67 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
       return;
     }
     try {
-      const selected = await window.dyna.selectMedia();
-      if (!items.length && selected.length) setBatchName(defaultBatchName());
-      setItems((current) => {
-        const known = new Set(current.map((item) => item.file_path));
-        const additions = selected.flatMap((filePath) => {
-          if (known.has(filePath)) return [];
-          known.add(filePath);
-          return [{ file_path: filePath, caption: "", scheduled_at: "", source_type: "local" as const }];
-        });
-        const merged = [...current, ...additions];
-        if (merged.length > 50) {
-          setError(
-            l(
-              "Mỗi lần chỉ được chọn tối đa 50 video.",
-              "You can select up to 50 videos at a time.",
-              "每次最多可选择 50 个视频。",
-            ),
-          );
-          return merged.slice(0, 50);
-        }
-        return merged;
-      });
+      addFilePaths(await window.dyna.selectMedia());
     } catch (error) {
       setError(errorText(error));
+    }
+  }
+
+  /** Videos dragged onto the list: each is sent to the app one after another, then added by the path it was kept at. */
+  async function addDroppedFiles(files: File[]) {
+    if (uploading.current) return;
+    setError("");
+    setMessage("");
+    const videos = files.filter(isVideoFile);
+    if (!videos.length) {
+      setError(
+        l(
+          "Chỉ nhận video mp4, m4v, mov hoặc webm.",
+          "Only mp4, m4v, mov or webm videos are accepted.",
+          "仅支持 mp4、m4v、mov 或 webm 视频。",
+        ),
+      );
+      return;
+    }
+    if (!window.dyna?.localUploadUrl) {
+      setError(
+        l(
+          "Kéo thả chỉ hoạt động trong ứng dụng Relay Desktop. Hãy bấm để chọn file.",
+          "Dropping files only works in Relay Desktop. Click to choose files instead.",
+          "拖放仅可在 Relay Desktop 中使用，请点击选择文件。",
+        ),
+      );
+      return;
+    }
+    uploading.current = true;
+    const failed: string[] = [];
+    try {
+      for (const [index, file] of videos.entries()) {
+        const progress = { total: videos.length, done: index, name: file.name };
+        setUpload({ ...progress, fraction: 0 });
+        try {
+          addFilePaths([await uploadLocalVideo(file, (fraction) => setUpload({ ...progress, fraction }))]);
+        } catch (caught) {
+          failed.push(`${file.name}: ${errorText(caught)}`);
+        }
+      }
+    } finally {
+      uploading.current = false;
+      setUpload(null);
+    }
+    const skipped = files.length - videos.length;
+    if (failed.length || skipped) {
+      const parts = [...failed];
+      if (skipped) {
+        parts.push(
+          l(
+            `${skipped} file không phải video (mp4, m4v, mov, webm) nên được bỏ qua.`,
+            `${skipped} files were not videos (mp4, m4v, mov, webm) and were skipped.`,
+            `${skipped} 个文件不是视频（mp4、m4v、mov、webm），已跳过。`,
+          ),
+        );
+      }
+      setError(parts.join("\n"));
     }
   }
 
@@ -255,6 +317,9 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
     invalidScheduleCount,
     validItems,
     chooseFiles,
+    addFilePaths,
+    addDroppedFiles,
+    upload,
     updateItem,
     applySharedCaption,
     renewBatchName,

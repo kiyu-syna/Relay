@@ -17,7 +17,7 @@ from application.tracking.profile_management_service import ProfileManagementSer
 
 class ManualPublishServiceTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self.temp.name)
         self.profiles = ProfileManagementService(self.root / "profiles", self.root / "state")
         profile = self.profiles.create("2", "Creator")
@@ -221,19 +221,28 @@ class ManualPublishServiceTests(unittest.TestCase):
         self.assertEqual(self.ingest.jobs.get_job("2", job["video_id"])["status"], "unscheduled")
         self.assertEqual(notify.call_args.args, ([], 1))
 
-    def test_submit_is_blocked_when_ready_check_fails(self):
+    def test_submit_creates_jobs_even_when_ready_check_fails_and_checks_afterwards(self):
         self.ready_check.ensure_ready.return_value = {
             "ready": False,
             "message": "TikTok đã hết phiên đăng nhập.",
             "checks": [],
         }
+        destination = self.root / "managed-not-ready.mp4"
         request = ManualPublishRequest(
             items=(ManualPublishItem(str(self.video_a), "Caption"),),
             targets=(ManualPublishTarget("2", ("tiktok",)),),
         )
 
-        with self.assertRaisesRegex(RuntimeError, "hết phiên đăng nhập"):
-            self.service.submit(request)
+        with patch(
+            "application.publishing.extension_upload_service.get_tracking_download_path",
+            return_value=str(destination),
+        ):
+            result = self.service.submit(request)
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(result["jobs"]), 1)
+        self.ready_check.ensure_ready.assert_not_called()
+        self.ready_check.start_checks.assert_called_once()
 
     def test_due_job_waits_when_account_is_not_ready(self):
         future = datetime.now(timezone.utc) + timedelta(hours=1)

@@ -1,6 +1,7 @@
 import { CalendarPlus, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { request } from "../../shared/api/client";
+import { DateField, TimeField } from "../../shared/components/DateTimeFields";
 import { useI18n } from "../../shared/i18n";
 import type {
   CalendarItem,
@@ -48,6 +49,7 @@ export default function AutoPlanDialog({
   const [hoursText, setHoursText] = useState((firstProfile?.publish_hours || ["17:00"]).join(", "));
   const [windowStart, setWindowStart] = useState("10:00");
   const [windowEnd, setWindowEnd] = useState("21:00");
+  const [jitter, setJitter] = useState(15);
   const [plan, setPlan] = useState<CalendarPlan | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -57,7 +59,7 @@ export default function AutoPlanDialog({
     setPlan(null);
     onPreview([]);
     // onPreview is stable enough for this: it only sets state in the page.
-  }, [startDay, perDay, dayStep, mode, hoursText, windowStart, windowEnd]);
+  }, [startDay, perDay, dayStep, mode, hoursText, windowStart, windowEnd, jitter]);
 
   useEffect(() => () => onPreview([]), [onPreview]);
 
@@ -85,6 +87,7 @@ export default function AutoPlanDialog({
           hours: mode === "hours" ? hours : [],
           window_start: windowStart,
           window_end: windowEnd,
+          jitter_minutes: jitter,
         },
       });
       setPlan(result);
@@ -161,15 +164,10 @@ export default function AutoPlanDialog({
           </button>
         </header>
 
-        <div className="calendar-plan-grid">
+        <div className="calendar-plan-grid two">
           <label>
             <span>{l("Bắt đầu từ ngày", "Start day", "开始日期")}</span>
-            <input
-              type="date"
-              value={startDay}
-              min={dayKey(new Date())}
-              onChange={(event) => setStartDay(event.target.value)}
-            />
+            <DateField value={startDay} min={dayKey(new Date())} onChange={setStartDay} />
           </label>
           <label>
             <span>{l("Số video mỗi ngày", "Videos per day", "每天视频数")}</span>
@@ -189,6 +187,16 @@ export default function AutoPlanDialog({
               max={30}
               value={dayStep}
               onChange={(event) => setDayStep(Math.max(1, Number(event.target.value) || 1))}
+            />
+          </label>
+          <label>
+            <span>{l("Lệch ngẫu nhiên ± phút", "Random offset ± minutes", "随机偏移 ± 分钟")}</span>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={jitter}
+              onChange={(event) => setJitter(Math.min(120, Math.max(0, Number(event.target.value) || 0)))}
             />
           </label>
         </div>
@@ -216,11 +224,11 @@ export default function AutoPlanDialog({
           <div className="calendar-plan-grid two">
             <label>
               <span>{l("Từ giờ", "From", "从")}</span>
-              <input type="time" value={windowStart} onChange={(event) => setWindowStart(event.target.value)} />
+              <TimeField value={windowStart} onChange={setWindowStart} />
             </label>
             <label>
               <span>{l("Đến giờ", "To", "到")}</span>
-              <input type="time" value={windowEnd} onChange={(event) => setWindowEnd(event.target.value)} />
+              <TimeField value={windowEnd} onChange={setWindowEnd} />
             </label>
           </div>
         )}

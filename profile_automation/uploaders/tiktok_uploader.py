@@ -4,7 +4,7 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
-from profile_automation.uploaders.base_uploader import BaseUploader, UploadSkipped, UploadUnconfirmed
+from profile_automation.uploaders.base_uploader import POST_URL_KEY, BaseUploader, UploadSkipped, UploadUnconfirmed
 from profile_automation.uploaders.tiktok_cooldown import (
     record_tiktok_upload,
     wait_for_tiktok_cooldown,
@@ -174,11 +174,143 @@ def _post_click_was_ignored(page, post_btn, ignore: frozenset[str] = frozenset()
         return False
 
 
+EXIT_PROMPT_TEXTS = ("Are you sure you want to exit", "Bạn có chắc chắn muốn thoát", "Bạn có chắc muốn thoát")
+POST_BUTTON_NAME = re.compile(r"^\s*(Post|Đăng)\s*$", re.IGNORECASE)
+
+
+POST_BUTTON_E2E_SELECTOR = 'button[data-e2e="post_video_button"]'
+
+
+def _find_post_button(page):
+    """The Post button: TikTok Studio's own test id first, then a button named exactly Post/Đăng.
+
+    Matching any button that merely contains the word also picks up the "Bài đăng"/"Posts" menu
+    item and the buttons beside Post, which leaves the page ("Are you sure you want to exit?").
+    """
+    for locator in (
+        lambda: page.locator(POST_BUTTON_E2E_SELECTOR),
+        lambda: page.get_by_role("button", name=POST_BUTTON_NAME),
+    ):
+        try:
+            found = locator()
+            if int(found.count()) > 0:
+                return found.last
+        except Exception as exc:  # noqa: BLE001 - try the next way of finding it
+            logger.debug("Không tìm được nút Đăng: %s", exc)
+    return page.locator('button:has-text("Post"), button:has-text("Đăng")').last
+
+
+def _describe_button(button) -> str:
+    """What is about to be clicked, for the log: its text and where it is on the page."""
+    try:
+        text = " ".join(str(button.inner_text(timeout=1500)).split())[:40]
+    except Exception:
+        text = "?"
+    try:
+        box = button.bounding_box(timeout=1500) or {}
+        where = f"x={int(box.get('x', 0))},y={int(box.get('y', 0))}"
+    except Exception:
+        where = "?"
+    return f'"{text}" ({where})'
+
+
+def _cancel_exit_prompt(page) -> bool:
+    """Close TikTok's "Are you sure you want to exit?" prompt with Cancel so the draft is kept."""
+    for text in EXIT_PROMPT_TEXTS:
+        try:
+            dialog = page.locator(f'div[role="dialog"]:has-text("{text}")').first
+            if not dialog.is_visible(timeout=300):
+                continue
+            for label in ("Cancel", "Hủy"):
+                button = dialog.get_by_role("button", name=label, exact=True)
+                if button.count() and button.first.is_visible(timeout=300):
+                    button.first.click(timeout=3000)
+                    return True
+        except Exception:
+            continue
+    return False
+
+
+POST_ID_KEYS = ("item_id", "itemId", "aweme_id", "post_id", "video_id", "id")
+
+
+def _find_post_ids(value, depth: int = 0) -> list[str]:
+    """Ids that might be the new post's, found in a JSON response (for discovery logging only)."""
+    found: list[str] = []
+    if depth > 5:
+        return found
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in POST_ID_KEYS and isinstance(item, (str, int)) and len(str(item)) >= 10:
+                found.append(f"{key}={item}")
+            else:
+                found.extend(_find_post_ids(item, depth + 1))
+    elif isinstance(value, list):
+        for item in value[:20]:
+            found.extend(_find_post_ids(item, depth + 1))
+    return found[:6]
+
+
+def watch_post_requests(page) -> list[str]:
+    """Record the API calls TikTok makes after Post, with any post ids in their answers.
+
+    The answer to the call that creates the post carries the new video's id (see ``tiktok_post_url``).
+    Nothing here changes the upload.
+    """
+    seen: list[str] = []
+
+    def capture(response) -> None:
+        try:
+            request = response.request
+            if str(getattr(request, "resource_type", "")) not in {"xhr", "fetch"}:
+                return
+            if len(seen) >= 80:
+                return
+            path = response.url.split("?", 1)[0].replace("https://", "")[:110]
+            entry = f"{request.method} {path} {response.status}"
+            if request.method == "POST" and "json" in str(response.headers.get("content-type", "")).lower():
+                ids = _find_post_ids(response.json())
+                if ids:
+                    entry += " ids[" + ", ".join(ids) + "]"
+            seen.append(entry)
+        except Exception:  # noqa: BLE001 - discovery logging must never disturb the upload
+            return
+
+    try:
+        page.on("response", capture)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Không theo dõi được yêu cầu mạng của TikTok: %s", exc)
+    return seen
+
+
+POST_CREATE_PATH = "/tiktok/web/project/post/"
+
+
+def tiktok_post_url(post_requests) -> str:
+    """The new video's link, from the answer to the call that created the post; empty if not seen.
+
+    TikTok serves ``/@/video/<id>`` without the account name. The ids in other answers (the list of
+    posts) belong to older videos and are never used.
+    """
+    for entry in reversed(list(post_requests or ())):
+        if POST_CREATE_PATH not in entry:
+            continue
+        match = re.search(r"item_id=(\d{10,})", entry)
+        if match:
+            return f"https://www.tiktok.com/@/video/{match.group(1)}"
+    return ""
+
+
 def _click_post_and_confirm(page, post_btn, *, ignore, is_safe, progress) -> str:
     """Click Post and wait for TikTok to confirm; click once more if the first click was ignored."""
 
     def click() -> None:
-        post_btn.click(force=True)
+        progress(7, "Nhấn nút Đăng: %s.", _describe_button(post_btn))
+        try:
+            post_btn.click(timeout=15000)
+        except Exception as exc:  # noqa: BLE001 - something covers it; the forced click ignores that check
+            progress(7, "Nhấn Đăng thường không được (%s); nhấn cưỡng bức.", str(exc).splitlines()[0][:120], level="warning")
+            post_btn.click(force=True)
         if not is_safe:
             _confirm_post_while_checking(page)
 
@@ -189,6 +321,8 @@ def _click_post_and_confirm(page, post_btn, *, ignore, is_safe, progress) -> str
     )
     if confirmation:
         return confirmation
+    if _cancel_exit_prompt(page):
+        progress(7, "TikTok hiện hộp thoại thoát trang; đã bấm Hủy để giữ bản nháp.", level="warning")
     if not _post_click_was_ignored(page, post_btn, ignore):
         return _wait_for_publish_confirmation(
             page,
@@ -433,9 +567,7 @@ class TikTokUploader(BaseUploader):
                         )
 
                     progress(7, "Đang tìm và chờ nút Đăng sẵn sàng.")
-                    post_btn = page.locator(
-                        'button:has-text("Post"), button:has-text("Đăng")'
-                    ).last
+                    post_btn = _find_post_button(page)
                     try:
                         post_btn.scroll_into_view_if_needed()
                     except Exception as exc:
@@ -451,6 +583,7 @@ class TikTokUploader(BaseUploader):
                         raise RuntimeError("Nút Đăng không sẵn sàng sau 300 giây.")
 
                     already_visible = _visible_confirmation_texts(page)
+                    post_requests = watch_post_requests(page)
                     publish_confirmation = _click_post_and_confirm(
                         page,
                         post_btn,
@@ -464,6 +597,13 @@ class TikTokUploader(BaseUploader):
                             "TikTok đã xác nhận yêu cầu đăng (%s).",
                             publish_confirmation,
                         )
+                        progress(7, "Yêu cầu mạng sau khi nhấn Đăng: %s", " | ".join(post_requests[-25:]) or "(không có)")
+                        post_url = tiktok_post_url(post_requests)
+                        if post_url:
+                            profile[POST_URL_KEY] = post_url
+                            progress(7, "Link video TikTok: %s", post_url)
+                        else:
+                            progress(7, "Không đọc được link video TikTok.", level="warning")
                     else:
                         raise UploadUnconfirmed(
                             "TikTok không xác nhận bài đăng (đã nhấn Đăng, có thể đã nhấn lại một lần); "

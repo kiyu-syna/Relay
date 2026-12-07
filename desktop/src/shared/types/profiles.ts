@@ -4,6 +4,7 @@ export type PlatformKey = "tiktok" | "youtube" | "facebook";
 export type ProfileSummary = {
   id: string;
   name: string;
+  avatar?: string;
   enabled: boolean;
   source_count: number;
   enabled_source_count: number;
@@ -108,6 +109,7 @@ export type BrowserDiagnosticHistory = {
 export type ProfileConfig = {
   id: string;
   name: string;
+  avatar?: string;
   enabled: boolean;
   default_caption?: string;
   default_captions?: string[];
@@ -149,7 +151,6 @@ export type ProfileConfig = {
     check_interval_minutes?: number;
     [key: string]: unknown;
   }>;
-  filters?: { max_duration_seconds?: number };
   /** Default times of day (HH:MM) the Publish calendar uses for this profile. */
   publish_hours?: string[];
   /** Send downloaded videos through DynaCut (translate, dub, cover the old text) before publishing. */
@@ -163,6 +164,8 @@ export type ProfileConfig = {
     douyin_use_original_desc?: boolean;
     telegram_use_custom_caption?: boolean;
     telegram_pin_caption_message?: boolean;
+    ai_generate?: boolean;
+    ai_generate_prompt?: string;
     auto_translate?: boolean;
     translate_prompt?: string;
   };

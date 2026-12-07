@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import requests
 from playwright.sync_api import sync_playwright
 
+from services.browser.dialogs import answer_browser_dialogs
 from core.errors import BrowserUnavailableError
 
 _CACHE_LOCK = threading.RLock()
@@ -445,6 +446,7 @@ def _start_playwright_connection(debug_address: str):
     try:
         playwright = manager.start()
         browser = playwright.chromium.connect_over_cdp(cdp_endpoint(debug_address))
+        answer_browser_dialogs(browser)
         return manager, playwright, browser
     except Exception:
         _stop_playwright_driver(manager, playwright)

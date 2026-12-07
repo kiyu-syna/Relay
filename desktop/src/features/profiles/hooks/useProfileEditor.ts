@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { request } from "../../../shared/api/client";
 import { usePolling } from "../../../shared/hooks/usePolling";
 import type { PlatformKey, ProfileConfig, ProfileSummary } from "../../../shared/types";
 import { profilePlatforms } from "../constants";
 
 type Localize = (vi: string, en: string, zh: string) => string;
+
+/** Edits are saved by themselves once the person has stopped typing for this long. */
+const AUTOSAVE_DELAY_MS = 900;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -22,6 +25,8 @@ export function useProfileEditor(l: Localize) {
   const [createId, setCreateId] = useState("");
   const [createName, setCreateName] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // The edit that last failed to save: autosave waits for a further edit instead of retrying it forever.
+  const failedProfile = useRef<ProfileConfig | null>(null);
 
   useEffect(() => {
     if (!selectedId && summaries.data?.profiles.length) {
@@ -68,8 +73,9 @@ export function useProfileEditor(l: Localize) {
     );
   }
 
-  async function save() {
-    if (!profile) return;
+  async function save(): Promise<boolean> {
+    if (!profile) return true;
+    const attempted = profile;
     setSaving(true);
     setMessage("");
     try {
@@ -102,10 +108,14 @@ export function useProfileEditor(l: Localize) {
       setSavedProfile(result.profile);
       setMessage(l("Đã lưu cấu hình hồ sơ", "Profile settings saved", "配置文件设置已保存"));
       setMessageError(false);
+      failedProfile.current = null;
       await summaries.refresh();
+      return true;
     } catch (error) {
+      failedProfile.current = attempted;
       setMessage(errorText(error));
       setMessageError(true);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -115,9 +125,12 @@ export function useProfileEditor(l: Localize) {
     setSaving(true);
     setMessage("");
     try {
+      // The code is not asked for: the next free number after the existing ones.
+      const used = (summaries.data?.profiles || []).map((item) => Number.parseInt(item.id, 10)).filter(Number.isFinite);
+      const nextId = String((used.length ? Math.max(...used) : 0) + 1);
       const result = await request<{ profile: ProfileConfig }>("/api/profiles", {
         method: "POST",
-        body: { id: createId, name: createName },
+        body: { id: nextId, name: createName },
       });
       await summaries.refresh();
       setSelectedId(result.profile.id);
@@ -156,21 +169,31 @@ export function useProfileEditor(l: Localize) {
   }
 
   const hasChanges = Boolean(profile && savedProfile && JSON.stringify(profile) !== JSON.stringify(savedProfile));
+  useEffect(() => {
+    if (!hasChanges || saving || !profile || failedProfile.current === profile) return;
+    const timer = window.setTimeout(() => void save(), AUTOSAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [profile, hasChanges, saving]);
+
   const enabledPlatformCount = profile ? profilePlatforms.filter(([key]) => profile[key]?.enabled === true).length : 0;
 
-  function selectProfile(profileId: string) {
+  async function selectProfile(profileId: string) {
     if (profileId === selectedId) return;
-    if (
-      hasChanges &&
-      !window.confirm(
-        l(
-          "Bạn có thay đổi chưa lưu. Chuyển hồ sơ và bỏ các thay đổi này?",
-          "You have unsaved changes. Switch Profiles and discard them?",
-          "您有未保存的更改。切换配置文件并放弃更改吗？",
-        ),
+    if (hasChanges) {
+      // Save what was just typed before leaving; only a failed save asks whether to discard it.
+      const saved = await save();
+      if (
+        !saved &&
+        !window.confirm(
+          l(
+            "Không lưu được thay đổi. Chuyển hồ sơ và bỏ các thay đổi này?",
+            "The changes could not be saved. Switch Profiles and discard them?",
+            "无法保存更改。切换配置文件并放弃更改吗？",
+          ),
+        )
       )
-    )
-      return;
+        return;
+    }
     setSelectedId(profileId);
   }
 

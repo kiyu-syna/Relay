@@ -14,6 +14,35 @@ from typing import Callable
 
 _local = threading.local()
 _STEP_SECONDS = 0.3
+_CANCEL_CHECK_EVERY = 1.0
+
+
+def set_cancel_check(check: Callable[[], bool] | None) -> None:
+    """Make every ``sleep`` / ``wait_event`` in this thread raise ``WorkloadCancelled`` once ``check()`` is true.
+
+    The uploaders wait through these helpers all the time (for the upload to reach 100%, for the post to be
+    confirmed), so this is what lets a cancelled job stop in the middle of an upload instead of finishing it.
+    """
+    _local.cancel_check = check
+    _local.cancel_checked_at = 0.0
+
+
+def _raise_if_cancelled() -> None:
+    check = getattr(_local, "cancel_check", None)
+    if check is None:
+        return
+    now = time.monotonic()
+    if now - getattr(_local, "cancel_checked_at", 0.0) < _CANCEL_CHECK_EVERY:
+        return
+    _local.cancel_checked_at = now
+    try:
+        cancelled = bool(check())
+    except Exception:
+        return
+    if cancelled:
+        from services.runtime.workload_coordinator import WorkloadCancelled
+
+        raise WorkloadCancelled("Đã hủy khi đang đăng.")
 
 
 def register(pump: Callable[[int], None]) -> None:
@@ -43,6 +72,7 @@ def wait_event(event: threading.Event, seconds: float) -> bool:
 
 def sleep(seconds: float) -> None:
     """``time.sleep`` that keeps this thread's Playwright connection serviced when it owns one."""
+    _raise_if_cancelled()
     pump = getattr(_local, "pump", None)
     if pump is None:
         time.sleep(seconds)

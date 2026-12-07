@@ -66,8 +66,8 @@ class ProfileWorker:
 
         douyin_cfg = profile_config.get("douyin", {})
         self.gemlogin_id = str(douyin_cfg.get("gemlogin_profile_id") or self.profile_id)
-        filters = profile_config.get("filters", {})
-        self.max_duration = filters.get("max_duration_seconds", 300)
+        # Videos are not filtered by length: 0 means no limit (a duration saved by an older version is ignored).
+        self.max_duration = 0
 
         self.pipeline = UploadPipeline()
         self.job_store = VideoJobStore()
@@ -459,13 +459,14 @@ class ProfileWorker:
         )
         self.job_store.set_status(self.profile_id, video.aweme_id, "uploading")
 
-        def record_platform_status(platform: str, status: str, error: str) -> None:
+        def record_platform_status(platform: str, status: str, error: str, post_url: str = "") -> None:
             self.job_store.set_platform_status(
                 self.profile_id,
                 video.aweme_id,
                 platform,
                 status,
                 error=error,
+                post_url=post_url,
             )
 
         def upload_cancelled() -> bool:

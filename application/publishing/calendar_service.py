@@ -175,6 +175,7 @@ class CalendarService:
         hours: list[str] | None = None,
         window_start: str = "10:00",
         window_end: str = "21:00",
+        jitter_minutes: int = 0,
         now: datetime | None = None,
     ) -> dict[str, Any]:
         settings = self.profile_settings()
@@ -207,6 +208,8 @@ class CalendarService:
             daily_caps=caps,
             min_gaps=gaps,
             existing=self._existing_posts(exclude=selected),
+            jitter_minutes=jitter_minutes,
+            seed=f"{start_day.isoformat()}|{per_day}|{day_step}",
         )
         return {
             "assignments": result.assignments,

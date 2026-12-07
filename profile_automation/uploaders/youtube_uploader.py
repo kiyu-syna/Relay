@@ -9,11 +9,13 @@ import core.config as config
 from core.utils import logger
 from profile_automation.browser_utils import set_video_file_background
 from profile_automation.uploaders.base_uploader import (
+    POST_URL_KEY,
     BaseUploader,
     UploadLimitReached,
     UploadSkipped,
     UploadUnconfirmed,
 )
+from profile_automation.uploaders.first_navigation import goto_with_diagnostics
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
 from services.browser.shared_browser_pump import sleep as pump_sleep
@@ -54,27 +56,6 @@ def youtube_upload_limit_visible(page) -> bool:
         return page.get_by_text(YOUTUBE_UPLOAD_LIMIT_PATTERN).count() > 0
     except Exception:
         return False
-YOUTUBE_PUBLISH_SUCCESS_TEXTS = (
-    "Video published",
-    "Published",
-    "Your video has been published",
-    "Đã đăng video",
-    "Đã xuất bản video",
-    "Video đã được xuất bản",
-    "Đã xuất bản",
-    "Video của bạn đang được xử lý",
-    "Your video is being processed",
-    "Đang xử lý video",
-    "Processing video",
-    "Đã tải video lên",
-    "Video đã tải lên",
-    "Your video has been uploaded",
-    "Đã tải lên",
-    "Upload complete",
-    "Đã kiểm tra xong",
-    "Checks complete",
-    "Video đã tải lên xong",
-)
 YOUTUBE_FILE_CHOOSER_SELECTOR = (
     'button[aria-label="Chọn tệp"][aria-disabled="false"], '
     'button[aria-label="Select files"][aria-disabled="false"]'
@@ -120,13 +101,22 @@ def _record_page_error_before_close(
     url: str,
     last_response: dict,
     state: dict,
+    get_page=None,
+    get_last_response=None,
 ):
-    """Persist the live YouTube page before ExitStack closes it."""
+    """Persist the live YouTube page before ExitStack closes it.
+
+    ``get_page`` / ``get_last_response`` take precedence, so a tab opened later (after a retry) is the one recorded.
+    """
     try:
         yield
     except UploadSkipped:
         raise
     except Exception as exc:
+        if get_page is not None:
+            page = get_page()
+        if get_last_response is not None:
+            last_response = get_last_response()
         record_browser_diagnostic(
             page=page,
             profile_id=profile_id,
@@ -153,6 +143,11 @@ def _youtube_upload_textbox(page, *, required: bool):
         f'div#textbox[role="textbox"][contenteditable="true"]'
         f'[aria-required="{required_value}"][aria-disabled="false"]:visible'
     ).first
+YOUTUBE_CREATE_BUTTON_SELECTOR = (
+    'ytcp-button-shape button[aria-label="Tạo"][aria-disabled="false"], '
+    'ytcp-button-shape button[aria-label="Create"][aria-disabled="false"]'
+)
+YOUTUBE_UPLOAD_MENU_ITEM_SELECTOR = 'tp-yt-paper-item[test-id="upload"]'
 
 
 def _youtube_file_chooser(page):
@@ -160,50 +155,84 @@ def _youtube_file_chooser(page):
     return page.locator(YOUTUBE_FILE_CHOOSER_SELECTOR).first
 
 
+def _open_youtube_upload_dialog(page):
+    """Open the upload dialog through Tạo > Tải video lên and return the file chooser."""
+    select_button = _youtube_file_chooser(page)
+    create_button = page.locator(YOUTUBE_CREATE_BUTTON_SELECTOR).first
+    # Studio no longer opens the dialog from the URL; the dialog may still be
+    # open from an older redirect, in which case the button is already there.
+    create_button.or_(select_button).first.wait_for(state="visible", timeout=60000)
+    try:
+        # The URL may still open the dialog by itself; give it a moment.
+        select_button.wait_for(state="visible", timeout=3000)
+    except Exception:
+        pass
+    if not select_button.is_visible():
+        create_button.click(timeout=30000)
+        page.locator(YOUTUBE_UPLOAD_MENU_ITEM_SELECTOR).first.click(timeout=15000)
+        select_button.wait_for(state="visible", timeout=60000)
+    return select_button
+
+
+# Any state of the "Public" option: it is greyed out while Studio is saving, and still there.
+VISIBILITY_STEP_SELECTOR = 'tp-yt-paper-radio-button[name="PUBLIC"]'
+SAVE_BUTTON_SELECTOR = (
+    '#done-button button[aria-label="Lưu"][aria-disabled="false"], '
+    '#done-button button[aria-label="Xuất bản"][aria-disabled="false"], '
+    '#done-button button[aria-label="Save"][aria-disabled="false"], '
+    '#done-button button[aria-label="Publish"][aria-disabled="false"], '
+    'ytcp-button#done-button[aria-disabled="false"] button'
+)
+SAVE_RETRY_SECONDS = 10
+AFTER_PUBLISH_SECONDS = 5
+
+
 def _youtube_publish_confirmation_signal(page) -> str:
-    for text in YOUTUBE_PUBLISH_SUCCESS_TEXTS:
-        try:
-            locator = page.get_by_text(text, exact=False)
-            for index in range(locator.count()):
-                if locator.nth(index).is_visible():
-                    return f'text="{text}"'
-        except Exception:
-            continue
+    """Non-empty once Studio has left the Visibility step, which it does only after saving.
+
+    No page text is read: "Published", "Checks complete" and the like are already on screen before
+    the button is pressed, and trusting them closed the tab while the video was still private.
+    """
     try:
-        post_publish_dialog = page.locator(
-            "ytcp-post-publish-dialog:visible, "
-            "ytcp-dialog.ytcp-post-publish-dialog:visible, "
-            "ytcp-dialog:has(#dialog-title:has-text('xuất bản')):visible, "
-            "ytcp-dialog:has(#dialog-title:has-text('published')):visible, "
-            "ytcp-dialog:has(#dialog-title:has-text('đăng')):visible"
-        )
-        if post_publish_dialog.count() > 0 and post_publish_dialog.first.is_visible():
-            return "dialog=ytcp-post-publish-dialog"
+        if page.is_closed():
+            return ""
+        radios = page.locator(VISIBILITY_STEP_SELECTOR)
+        for index in range(radios.count()):
+            if radios.nth(index).is_visible():
+                return ""
     except Exception:
-        pass
-    try:
-        uploads_dialog = page.locator("ytcp-uploads-dialog:visible")
-        if uploads_dialog.count() == 0:
-            return "dialog_closed"
-    except Exception:
-        pass
-    try:
-        current_url = str(page.url or "")
-    except Exception:
-        current_url = ""
-    if "/videos" in current_url.casefold() and "/videos/upload" not in current_url.casefold():
-        return f'url="{current_url}"'
-    return ""
+        return ""
+    return "visibility_step_closed"
+
+
+def _press_save(page) -> None:
+    save_button = page.locator(SAVE_BUTTON_SELECTOR).first
+    save_button.wait_for(state="visible", timeout=30000)
+    _dismiss_youtube_popups(page)
+    # A DOM click reaches the button even when a card is drawn over it.
+    save_button.evaluate("element => element.click()")
 
 
 def _wait_for_youtube_publish_confirmation(page, timeout_seconds: float = 45) -> str:
-    deadline = time.monotonic() + max(0, float(timeout_seconds))
+    started = time.monotonic()
+    deadline = started + max(0, float(timeout_seconds))
+    pressed_again = False
     while True:
         signal = _youtube_publish_confirmation_signal(page)
         if signal:
             return signal
-        if time.monotonic() >= deadline:
+        now = time.monotonic()
+        if now >= deadline:
             return ""
+        if not pressed_again and now - started >= SAVE_RETRY_SECONDS:
+            pressed_again = True
+            try:
+                # Still enabled after this long: the first press did not reach Studio.
+                button = page.locator(SAVE_BUTTON_SELECTOR).first
+                if button.is_visible():
+                    button.evaluate("element => element.click()")
+            except Exception as exc:
+                logger.debug("Không nhấn lại được nút Lưu/Xuất bản: %s", exc)
         pump_sleep(2)
 
 
@@ -307,10 +336,109 @@ def _wait_for_youtube_checks_complete(
     return YOUTUBE_CHECK_TIMEOUT
 
 
+PUBLIC_RADIO_SELECTOR = 'tp-yt-paper-radio-button[name="PUBLIC"][aria-disabled="false"]'
+NEXT_BUTTON_SELECTOR = (
+    'button[aria-label="Tiếp"][aria-disabled="false"], '
+    'button[aria-label="Next"][aria-disabled="false"]'
+)
+MAX_NEXT_CLICKS = 6
+
+
+def _any_visible(locator) -> bool:
+    try:
+        for index in range(locator.count()):
+            if locator.nth(index).is_visible():
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def _dismiss_youtube_popups(page) -> None:
+    """Close Studio's "Help us improve" survey card, which sits over the dialog's Next button.
+
+    The card is a Google survey that may live in its own iframe, so look in every frame.
+    """
+    try:
+        frames = list(page.frames)
+    except Exception:
+        frames = [page]
+    for frame in frames:
+        for label in ("No thanks", "Không, cảm ơn", "Không cảm ơn"):
+            try:
+                for button in (
+                    frame.get_by_role("button", name=label, exact=True),
+                    frame.get_by_text(label, exact=True),
+                ):
+                    if _any_visible(button):
+                        button.first.click(timeout=2000)
+                        return
+            except Exception as exc:
+                logger.debug("Không đóng được hộp thoại khảo sát YouTube Studio (%s): %s", label, exc)
+
+
+def _advance_to_visibility_step(page, progress=None) -> None:
+    """Press Next until the Visibility step (the PUBLIC option) shows.
+
+    The hashtag suggestion list under the description or the survey card can swallow a click,
+    so counting a fixed three clicks sometimes stops one step early. Check the step instead.
+    """
+    public_radios = page.locator(PUBLIC_RADIO_SELECTOR)
+    next_button = page.locator(NEXT_BUTTON_SELECTOR).first
+    for attempt in range(1, MAX_NEXT_CLICKS + 1):
+        if _any_visible(public_radios):
+            return
+        _dismiss_youtube_popups(page)
+        next_button.wait_for(state="visible", timeout=60000)
+        # A DOM click reaches the button even when a card is drawn over it (a mouse click would hit the card).
+        next_button.evaluate("element => element.click()")
+        if progress:
+            progress(6, "Đã nhấn Tiếp (lần %s).", attempt)
+        pump_sleep(1)
+
+
+YOUTUBE_LINK_PATTERN = re.compile(
+    r"^https?://(?:www\.|m\.)?(?:youtube\.com/(?:shorts/|watch\?v=)|youtu\.be/)([A-Za-z0-9_-]{11})(?:[/?&#]|$)"
+)
+
+
+def youtube_video_url_from_links(hrefs) -> str:
+    """The first video link among ``hrefs`` as ``https://youtube.com/shorts/<id>``, or an empty string."""
+    for href in hrefs or ():
+        match = YOUTUBE_LINK_PATTERN.match(str(href or "").strip())
+        if match:
+            return f"https://youtube.com/shorts/{match.group(1)}"
+    return ""
+
+
+def _read_youtube_video_url(page) -> str:
+    """The link YouTube Studio shows for the video being uploaded (upload dialog sidebar, or the
+    "video published" dialog). Only dialogs are searched: the channel page behind them lists other
+    videos, and their links must never be taken for this one. Best effort: empty when not on screen."""
+    try:
+        hrefs = page.evaluate(
+            "() => [...document.querySelectorAll('ytcp-uploads-dialog, ytcp-dialog')]"
+            ".flatMap(d => [...d.querySelectorAll('a[href]')].map(a => a.href)"
+            ".concat([...d.querySelectorAll('input')].map(i => i.value || '')))"
+        )
+    except Exception as exc:  # noqa: BLE001 - reading the link must never fail the upload
+        logger.debug("Không đọc được link video YouTube: %s", exc)
+        return ""
+    return youtube_video_url_from_links(hrefs)
+
+
+def _remember_youtube_post_url(page, profile: dict, progress) -> None:
+    """Store the video link in ``profile`` for the pipeline (see ``POST_URL_KEY``)."""
+    if profile.get(POST_URL_KEY):
+        return
+    url = _read_youtube_video_url(page)
+    if url:
+        profile[POST_URL_KEY] = url
+        progress(7, "Link video YouTube: %s", url)
+
+
 def _select_public_visibility(page, timeout_seconds: int = 30) -> None:
-    public_radios = page.locator(
-        'tp-yt-paper-radio-button[name="PUBLIC"][aria-disabled="false"]'
-    )
+    public_radios = page.locator(PUBLIC_RADIO_SELECTOR)
     deadline = time.monotonic() + timeout_seconds
     selected_radio = None
 
@@ -464,6 +592,8 @@ class YouTubeUploader(BaseUploader):
                         video_id=video_id,
                         url=upload_url,
                         last_response=response_trace,
+                        get_page=lambda: page,
+                        get_last_response=lambda: response_trace,
                         state=diagnostic_state,
                     )
                 )
@@ -473,9 +603,15 @@ class YouTubeUploader(BaseUploader):
                     logger.debug("Không thể cố định giao diện YouTube Studio: %s", exc)
                 # Studio là single-page app: DOMContentLoaded có thể chờ lâu
                 # dù nút chọn tệp đã dùng được. Đợi đúng điều kiện cần upload.
-                page.goto(upload_url, wait_until="commit", timeout=60000)
-                select_button = _youtube_file_chooser(page)
-                select_button.wait_for(state="visible", timeout=60000)
+
+                page = goto_with_diagnostics(
+                    page,
+                    upload_url,
+                    wait_until="commit",
+                    label="YouTube Studio",
+                    profile=profile,
+                )
+                select_button = _open_youtube_upload_dialog(page)
                 progress(4, "YouTube Studio đã sẵn sàng chọn tệp.")
 
                 def trigger_youtube_file_chooser():
@@ -500,6 +636,12 @@ class YouTubeUploader(BaseUploader):
                 description_box = _youtube_upload_textbox(page, required=False)
                 description_box.wait_for(state="visible", timeout=30000)
                 description_box.fill(hashtags, force=True, timeout=30000)
+                try:
+                    # Typing #tags opens a suggestion list that covers the dialog; moving focus closes it.
+                    title_box.focus(timeout=5000)
+                except Exception as exc:
+                    logger.debug("Không thể đóng gợi ý hashtag YouTube: %s", exc)
+                _dismiss_youtube_popups(page)
                 use_original = bool(
                     profile.get("_runtime_use_original_desc", False)
                     or youtube_cfg.get("use_original_desc", False)
@@ -527,31 +669,21 @@ class YouTubeUploader(BaseUploader):
                 if check_result != YOUTUBE_CHECK_COMPLETE:
                     raise RuntimeError("YouTube không hoàn tất kiểm tra nội dung trong thời gian chờ.")
 
-                next_button = page.locator(
-                    'button[aria-label="Tiếp"][aria-disabled="false"], '
-                    'button[aria-label="Next"][aria-disabled="false"]'
-                ).first
-                for step in range(3):
-                    next_button.wait_for(state="visible", timeout=60000)
-                    next_button.click(force=True)
-                    progress(6, "Đã nhấn Tiếp %s/3.", step + 1)
-                    pump_sleep(1)
+                _advance_to_visibility_step(page, progress)
 
                 _select_public_visibility(page, timeout_seconds=30)
                 progress(6, "Đã chọn quyền hiển thị Công khai.")
+                _remember_youtube_post_url(page, profile, progress)
 
                 progress(7, "Đang chờ và nhấn nút Lưu/Xuất bản.")
-                save_button = page.locator(
-                    '#done-button button[aria-label="Lưu"][aria-disabled="false"], '
-                    '#done-button button[aria-label="Save"][aria-disabled="false"], '
-                    'ytcp-button#done-button[aria-disabled="false"] button'
-                ).first
-                save_button.wait_for(state="visible", timeout=30000)
-                save_button.click(force=True)
+                _press_save(page)
                 progress(7, "Đã nhấn Lưu/Xuất bản; đang chờ YouTube xác nhận.")
                 publish_confirmation = _wait_for_youtube_publish_confirmation(page)
+                _remember_youtube_post_url(page, profile, progress)
                 if publish_confirmation:
                     progress(7, "YouTube đã xác nhận xuất bản (%s).", publish_confirmation)
+                    # Let Studio finish its requests before the tab goes away.
+                    pump_sleep(AFTER_PUBLISH_SECONDS)
                 else:
                     progress(
                         7,

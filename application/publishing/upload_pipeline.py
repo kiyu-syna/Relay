@@ -9,6 +9,7 @@ from profile_automation.uploaders.facebook_uploader import FacebookUploader
 from profile_automation.uploaders.youtube_uploader import YouTubeUploader
 from application.workflows.video_job_store import VideoJobStore
 from profile_automation.uploaders.base_uploader import (
+    POST_URL_KEY,
     DailyCapReached,
     UploadLimitReached,
     UploadSkipped,
@@ -21,6 +22,7 @@ from profile_automation.uploaders.platform_pause import (
 )
 from profile_automation.uploaders.upload_cooldown import (
     interval_seconds,
+    jittered_interval,
     record_upload,
     remaining_cooldown,
     wait_for_cooldown,
@@ -28,6 +30,9 @@ from profile_automation.uploaders.upload_cooldown import (
 from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
 from profile_automation.uploaders.upload_log import log_video_banner, log_video_summary
+from services.browser import shared_browser_pump
+from services.integrations.diagnostic_artifact_service import record_failure_once
+from services.browser.driver_watchdog import DriverExited
 from services.runtime.workload_coordinator import WorkloadCancelled, workload_slot
 
 
@@ -148,10 +153,13 @@ class UploadPipeline:
         def record(platform, status, started, reason=""):
             outcomes[platform] = (status, time.monotonic() - started, reason)
 
-        def report(platform, status, message=""):
+        def report(platform, status, message="", post_url=""):
             if on_platform_status:
                 with status_lock:
-                    on_platform_status(platform, status, message)
+                    if post_url:
+                        on_platform_status(platform, status, message, post_url=post_url)
+                    else:
+                        on_platform_status(platform, status, message)
 
         def publish(platform, delay):
             if delay:
@@ -165,6 +173,22 @@ class UploadPipeline:
                     raise WorkloadCancelled("Đã hủy trước khi đăng.")
             platform_profile = dict(profile)  # uploaders must not share mutable state
             started = time.monotonic()
+            started_wall = time.time()
+
+            def log_failure(reason):
+                try:
+                    record_failure_once(
+                        profile_id=str(profile.get("id") or ""),
+                        video_id=str(video.aweme_id),
+                        platform=platform,
+                        error=reason,
+                        since=started_wall,
+                    )
+                except Exception:
+                    logger.exception("Không ghi được lịch sử lỗi cho %s", platform)
+
+            # A job cancelled while this platform is mid-upload stops at the next wait instead of finishing the post.
+            shared_browser_pump.set_cancel_check(should_cancel)
             try:
                 paused_for, paused_reason = pause_status(str(profile.get("id") or ""), platform)
                 if paused_for > 0:
@@ -175,7 +199,7 @@ class UploadPipeline:
                 daily_cap = _daily_cap_reached(profile, platform)
                 if daily_cap is not None:
                     raise daily_cap
-                min_interval_sec = interval_seconds(profile, platform)
+                min_interval_sec = jittered_interval(interval_seconds(profile, platform))
                 if min_interval_sec > 0:
                     account_key = str(profile.get("id") or "1")
                     rem = remaining_cooldown(platform, account_key, min_interval_sec)
@@ -204,11 +228,17 @@ class UploadPipeline:
                     succeeded = bool(uploaders[platform].upload(video_path, video, platform_profile))
                 if succeeded is True and platform != "tiktok":  # TikTok records its own upload
                     record_upload(platform, str(profile.get("id") or "1"))
+                post_url = str(platform_profile.get(POST_URL_KEY) or "") if succeeded else ""
+                if post_url:
+                    logger.info("[Tiến trình đăng] Link bài đăng %s: %s", platform, post_url)
                 report(
                     platform,
                     "success" if succeeded else "failed",
                     "" if succeeded else "Uploader trả về thất bại.",
+                    post_url=post_url,
                 )
+                if not succeeded:
+                    log_failure("Uploader trả về thất bại (không có chi tiết từ trình duyệt).")
                 record(
                     platform,
                     "thành công" if succeeded else "thất bại",
@@ -243,6 +273,7 @@ class UploadPipeline:
                     reason,
                 )
                 report(platform, "failed", reason)
+                log_failure(reason)
                 record(platform, "chưa xác nhận", started, reason)
                 return False
             except UploadUnconfirmed as exc:
@@ -254,6 +285,18 @@ class UploadPipeline:
                     reason,
                 )
                 report(platform, "failed", reason)
+                log_failure(reason)
+                record(platform, "chưa xác nhận", started, reason)
+                return False
+            except DriverExited:
+                # The browser driver of this platform died. Whether the post went out is unknown, so it is "unconfirmed".
+                reason = (
+                    "Trình điều khiển trình duyệt dừng đột ngột khi đang đăng. "
+                    "Hãy kiểm tra trên nền tảng xem video đã lên chưa trước khi thử lại."
+                )
+                logger.error("[Tiến trình đăng] %s: %s", platform, reason)
+                report(platform, "failed", reason)
+                log_failure(reason)
                 record(platform, "chưa xác nhận", started, reason)
                 return False
             except WorkloadCancelled:
@@ -263,9 +306,11 @@ class UploadPipeline:
             except Exception as e:
                 logger.error(f"[Tiến trình đăng] Lỗi đăng lên {platform}: {e}")
                 report(platform, "failed", str(e))
+                log_failure(str(e))
                 record(platform, "thất bại", started, str(e))
                 return False
             finally:
+                shared_browser_pump.set_cancel_check(None)
                 gc.collect()
 
         cancelled = None

@@ -27,6 +27,7 @@ export function installTauriBridge(): void {
     backendInfo: () => invoke<Record<string, unknown>>("backend_info"),
     jobMediaUrl: (profileId, videoId, kind) =>
       invoke<string>("job_media_url", { profileId, videoId, kind }),
+    localUploadUrl: () => invoke<string>("local_upload_url"),
     async selectMedia() {
       const selected = await open({
         title: "Chọn video để đăng",
@@ -72,8 +73,11 @@ export function installTauriBridge(): void {
         await current.setFocus();
       }
     },
+    checkUpdate: () => invoke<{ version: string; notes?: string } | null>("check_update"),
+    installUpdate: () => invoke<void>("install_update"),
     onBackendStatus: (callback) => subscribe("dyna:backend-status", callback),
     onBackendLog: (callback) => subscribe("dyna:backend-log", callback),
     onNavigate: (callback) => subscribe("dyna:navigate", callback),
+    onShowEdit: (callback) => subscribe("dyna:show-edit", callback),
   };
 }

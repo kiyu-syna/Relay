@@ -7,6 +7,7 @@ vi.mock("../../shared/api/client", () => ({ request: vi.fn() }));
 vi.mock("../../shared/i18n", () => ({
   useI18n: () => ({ l: (_vi: string, en: string) => en }),
 }));
+vi.mock("./IntegrationsSection", () => ({ default: () => null }));
 vi.mock("./TranslationApiSection", () => ({ default: () => <div data-testid="translation-api" /> }));
 
 const requestMock = vi.mocked(request);

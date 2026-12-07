@@ -1,6 +1,7 @@
 import { FilePlus2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { request } from "../../shared/api/client";
+import { DateTimeField } from "../../shared/components/DateTimeFields";
 import { useI18n } from "../../shared/i18n";
 import type { PlatformKey } from "../../shared/types";
 import type { CalendarProfile } from "../../shared/types/calendar";
@@ -233,12 +234,7 @@ export default function NewJobDialog({
           {when === "schedule" && (
             <label className="calendar-plan-field">
               <span>{l("Đăng vào lúc", "Publish at", "发布时间")}</span>
-              <input
-                type="datetime-local"
-                value={time}
-                min={minimum}
-                onChange={(event) => setTime(event.target.value)}
-              />
+              <DateTimeField value={time} min={minimum} onChange={setTime} />
             </label>
           )}
           {when === "now" && (

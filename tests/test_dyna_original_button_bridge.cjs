@@ -62,6 +62,7 @@ const posted = [];
 const context = {
   console,
   URL,
+  navigator: { userAgent: "test" },
   Element: MockElement,
   MutationObserver: class {
     observe() {}
@@ -78,6 +79,9 @@ const context = {
 };
 context.window = {
   postMessage: (message) => posted.push(message),
+  __RelayDouyinAutomation: {
+    getByAwemeId: () => ({ description: "原文", author_nickname: "tác giả", like_count: 12, play_count: 99 }),
+  },
 };
 
 const sourcePath = path.resolve(
@@ -111,10 +115,23 @@ assert.equal(posted[0].type, "dyna:original-download-request");
 assert.equal(posted[0].payload.aweme_id, "7662743312826191150");
 assert.equal(posted[0].payload.download_url, "https://v.douyin.com/high.mp4");
 assert.equal(posted[0].payload.resolution, "1080p");
+assert.equal(Boolean(posted[0].payload.translate), false);
+// The page's own words and counts go with the video.
+assert.equal(posted[0].payload.description, "原文");
+assert.equal(posted[0].payload.author_nickname, "tác giả");
+assert.equal(posted[0].payload.like_count, 12);
 assert.equal(posted[0].payload.available_video_qualities, 2);
 assert.equal(
   posted[0].payload.selection_method,
   "original_extension_getMediaList_highest_resolution",
 );
+
+videoButton.listeners.click.handler({
+  ctrlKey: true,
+  preventDefault: () => {},
+  stopPropagation: () => {},
+  stopImmediatePropagation: () => {},
+});
+assert.equal(posted[1].payload.download, true);
 
 console.log("Original Douyin button bridge simulation passed.");

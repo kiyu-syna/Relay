@@ -7,6 +7,7 @@ local calendar day of the machine running Relay.
 
 from __future__ import annotations
 
+import random
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
@@ -16,6 +17,9 @@ HOUR_PATTERN = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 # A slot closer than this to "now" is skipped: the backend refuses times that near.
 MIN_LEAD = timedelta(minutes=3)
 MAX_GAP_SHIFT_STEPS = 60
+MAX_JITTER_MINUTES = 120
+# Posts of one profile closer than this share the same small first audience on most platforms.
+SOFT_MIN_GAP = timedelta(hours=2)
 
 
 def parse_hours(values: Iterable[Any]) -> list[time]:
@@ -70,6 +74,14 @@ def _local_day(value: datetime) -> date:
     return _local(value).date()
 
 
+def _jittered(candidate: datetime, minutes: int, rng: random.Random) -> datetime:
+    """``candidate`` moved by up to ``minutes`` either way, staying on the same local day."""
+    if minutes <= 0:
+        return candidate
+    shifted = candidate + timedelta(minutes=rng.randint(-minutes, minutes))
+    return shifted if _local_day(shifted) == _local_day(candidate) else candidate
+
+
 def _shift_for_gap(
     candidate: datetime,
     taken: list[datetime],
@@ -104,6 +116,8 @@ def plan_schedule(
     min_gaps: dict[str, int] | None = None,
     existing: Iterable[PlannedPost] = (),
     max_days: int = 400,
+    jitter_minutes: int = 0,
+    seed: str = "",
 ) -> PlanResult:
     """Spread ``videos`` over the calendar, one profile at a time, in the order given.
 
@@ -111,8 +125,13 @@ def plan_schedule(
     window. A day never gets more posts than the profile's daily cap (counting posts already on
     the calendar), posts of one profile stay ``min_gaps`` minutes apart, and slots that are in the
     past or about to start are skipped.
+
+    ``jitter_minutes`` moves every slot by a random amount of up to that many minutes either way
+    (never onto another day), so posts do not land on the same minute every day. The shift comes
+    from ``seed`` and the video, so the same input always gives the same plan.
     """
     per_day = max(1, int(per_day))
+    jitter_minutes = min(max(0, int(jitter_minutes)), MAX_JITTER_MINUTES)
     day_step = max(1, int(day_step))
     caps = daily_caps or {}
     gaps = min_gaps or {}
@@ -124,6 +143,12 @@ def plan_schedule(
             f"Chỉ có {len(explicit)} khung giờ nên mỗi ngày đăng tối đa {len(explicit)} video."
         )
     slot_times = explicit[:per_day] if explicit else spread_hours(per_day, window_start, window_end)
+    if len(slot_times) > 1:
+        minutes = [slot.hour * 60 + slot.minute for slot in slot_times]
+        if timedelta(minutes=min(b - a for a, b in zip(minutes, minutes[1:]))) < SOFT_MIN_GAP:
+            result.warnings.append(
+                "Hai khung giờ trong ngày cách nhau dưới 2 giờ: các video sẽ chia nhau cùng nhóm người xem ban đầu."
+            )
 
     by_profile: dict[str, list[dict[str, str]]] = {}
     for video in videos:
@@ -157,6 +182,9 @@ def plan_schedule(
                     if placed_today >= room or index >= len(queue):
                         break
                     candidate = datetime.combine(day, slot).astimezone()
+                    if jitter_minutes:
+                        rng = random.Random(f"{seed}|{profile_id}|{queue[index]['video_id']}")
+                        candidate = _jittered(candidate, jitter_minutes, rng)
                     if candidate < now + MIN_LEAD:
                         continue
                     final = _shift_for_gap(candidate, taken, gap, day)

@@ -26,28 +26,11 @@ class TelegramRelayTests(unittest.TestCase):
         self.assertGreaterEqual(len(first["X-Device-Secret"]), 32)
 
     @patch.object(telegram_service, "_request")
-    def test_new_video_notification_relays_cancelable_job(self, request):
-        video = SimpleNamespace(
-            aweme_id="123456",
-            share_url="https://www.douyin.com/video/123456",
-        )
+    def test_new_video_is_not_notified(self, request):
         telegram_service.send_new_video_notification(
-            "2",
-            "Valorant edit",
-            "Nguồn A",
-            video,
-            ["tiktok", "youtube"],
+            "2", "Valorant edit", "Nguồn A", SimpleNamespace(aweme_id="1", share_url=""), ["tiktok"],
         )
-
-        method, path = request.call_args.args
-        body = request.call_args.kwargs["body"]
-        self.assertEqual((method, path), ("POST", "/api/telegram/notifications"))
-        self.assertEqual(
-            body["cancel_job"],
-            {"profile_id": "2", "video_id": "123456"},
-        )
-        self.assertIn("Hồ sơ: 2 - Valorant edit", body["text"])
-        self.assertIn("TikTok, YouTube Shorts", body["text"])
+        request.assert_not_called()
 
     @patch.object(telegram_service, "_request")
     def test_duplicate_cdp_error_is_suppressed_for_ten_minutes(self, request):
@@ -86,7 +69,7 @@ class TelegramRelayTests(unittest.TestCase):
         self.assertIn("YouTube Shorts: Không thành công - Phát hiện bản quyền", text)
 
     @patch.object(telegram_service, "_request")
-    def test_queue_notification_names_the_queue_and_batch_progress(self, request):
+    def test_queue_notification_names_the_queue_and_batch_progress_on_failure(self, request):
         video = SimpleNamespace(share_url="https://www.douyin.com/video/1")
         telegram_service.send_queue_video_notification(
             "2",
@@ -94,7 +77,7 @@ class TelegramRelayTests(unittest.TestCase):
             "Lô sáng",
             video,
             ["tiktok", "facebook"],
-            {"tiktok": True, "facebook": True},
+            {"tiktok": True, "facebook": False},
             {"total": 5, "completed": 3, "failed": 1, "cancelled": 0, "remaining": 1},
             caption="Mô tả thử",
         )
@@ -103,19 +86,19 @@ class TelegramRelayTests(unittest.TestCase):
         self.assertTrue(text.startswith("HÀNG ĐỢI TRUNG TÂM ĐĂNG"))
         self.assertIn("Lô: Lô sáng", text)
         self.assertIn("đã đăng xong 3/5 tác vụ (lỗi 1, còn 1)", text)
-        self.assertNotIn("Lô đã xử lý xong toàn bộ", text)
         self.assertIn("Mô tả: Mô tả thử", text)
 
     @patch.object(telegram_service, "_request")
-    def test_queue_notification_reports_finished_batch(self, request):
+    def test_successful_results_are_not_notified(self, request):
         telegram_service.send_queue_video_notification(
             "2", "P", "Lô", SimpleNamespace(), ["tiktok"], {"tiktok": True},
             {"total": 2, "completed": 2, "failed": 0, "cancelled": 0, "remaining": 0},
         )
-
-        text = request.call_args.kwargs["body"]["text"]
-        self.assertIn("đã đăng xong 2/2 tác vụ", text)
-        self.assertIn("Lô đã xử lý xong toàn bộ.", text)
+        telegram_service.send_video_upload_summary_notification(
+            "2", "P", "A", SimpleNamespace(share_url=""), ["tiktok"], {"tiktok": True},
+        )
+        telegram_service.send_missed_schedule_notification([{"profile_id": "2", "when": "2026-01-01T00:00:00Z"}])
+        request.assert_not_called()
 
     @patch.object(telegram_service, "_request")
     def test_diagnostic_is_relayed_without_local_file_upload(self, request):

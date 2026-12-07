@@ -237,3 +237,46 @@ test("purge drops expired rows", async () => {
   await purge(env, Date.now() + 3 * 24 * 3600_000);
   assert.equal(env.DB.sqlite.prepare("SELECT COUNT(*) AS n FROM remote_actions").get().n, 0);
 });
+
+
+async function linkChat() {
+  await call("/api/telegram/status");
+  const link = await (await call("/api/telegram/link-code", { method: "POST" })).json();
+  await webhook({ message: { chat: { id: 555 }, from: { first_name: "A" }, text: `/start ${link.code}` } });
+  calls.length = 0;
+}
+
+test("/tat mutes notifications and /bat turns them back on", async () => {
+  await linkChat();
+  await webhook({ message: { chat: { id: 555 }, text: "/tat" } });
+  assert.ok(calls.some((c) => c.method === "sendMessage" && /Đã tắt thông báo/.test(c.body.text)));
+  assert.equal((await (await call("/api/telegram/status")).json()).notifications_muted, true);
+
+  calls.length = 0;
+  const muted = await (await call("/api/telegram/notifications", { method: "POST", body: { text: "xin chào" } })).json();
+  assert.equal(muted.delivered, false);
+  assert.equal(calls.length, 0);
+
+  await webhook({ message: { chat: { id: 555 }, text: "/bat@relay_bot" } });
+  assert.equal((await (await call("/api/telegram/status")).json()).notifications_muted, false);
+  calls.length = 0;
+  const sent = await (await call("/api/telegram/notifications", { method: "POST", body: { text: "xin chào" } })).json();
+  assert.equal(sent.delivered, true);
+});
+
+test("the desktop can mute through the API and diagnostics are muted too", async () => {
+  await linkChat();
+  const response = await call("/api/telegram/mute", { method: "POST", body: { muted: true } });
+  assert.deepEqual(await response.json(), { muted: true });
+  const form = new FormData();
+  form.set("text", "lỗi");
+  form.set("image", new File([new Uint8Array([1, 2, 3])], "d.png"));
+  const diagnostic = await (await call("/api/telegram/diagnostics", { method: "POST", body: form })).json();
+  assert.equal(diagnostic.delivered, false);
+  assert.equal((await call("/api/telegram/mute", { method: "POST", body: { muted: "yes" } })).status, 422);
+});
+
+test("mute commands from an unlinked chat are refused", async () => {
+  await webhook({ message: { chat: { id: 999 }, text: "/tat" } });
+  assert.ok(calls.some((c) => /chưa được liên kết/.test(c.body.text)));
+});

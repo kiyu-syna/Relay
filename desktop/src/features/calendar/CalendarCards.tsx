@@ -1,3 +1,6 @@
+import { PlatformList } from "../../shared/components/PlatformLogo";
+import { ProfileAvatar, useProfileDirectory } from "../../shared/components/ProfileAvatar";
+import type { PlatformKey } from "../../shared/types";
 import { Clock3, Pencil, Play, Send, Undo2 } from "lucide-react";
 import { useI18n } from "../../shared/i18n";
 import { PlatformMarks, StatusPill } from "../../shared/components/Common";
@@ -13,8 +16,6 @@ import {
 } from "../../shared/components/JobCells";
 import type { CalendarItem } from "../../shared/types/calendar";
 import { itemKey, timeLabel } from "./calendarModel";
-
-const PLATFORM_LETTER: Record<string, string> = { tiktok: "TK", youtube: "YT", facebook: "FB" };
 
 export function isMovable(item: Pick<CalendarItem, "status" | "active">) {
   return !item.active && (item.status === "scheduled" || item.status === "unscheduled");
@@ -45,6 +46,7 @@ export function CalendarCard({
   onDragEnd?(): void;
   onOpen?(): void;
 }) {
+  const directory = useProfileDirectory();
   const movable = !ghost && isMovable(item);
   const state = ghost
     ? "ghost"
@@ -73,7 +75,8 @@ export function CalendarCard({
       <span className="calendar-card-text">
         <strong>{timeLabel(item.scheduled_at)}</strong>
         <small>
-          P{item.profile_id} · {(item.enabled_platforms || []).map((platform) => PLATFORM_LETTER[platform]).join(" ")}
+          <ProfileAvatar id={item.profile_id} avatar={directory[item.profile_id]?.avatar} size={16} />
+          <b className="mono">P{item.profile_id}</b> <PlatformList platforms={(item.enabled_platforms || []) as PlatformKey[]} />
         </small>
       </span>
     </div>
@@ -122,7 +125,7 @@ export function UnscheduledCard({
       <button className="calendar-unscheduled-text" onClick={onEdit} title={l("Sửa mô tả", "Edit caption", "编辑文案")}>
         <span>{item.caption || l("(chưa có mô tả)", "(no caption)", "（无文案）")}</span>
         <small>
-          P{item.profile_id} · {(item.enabled_platforms || []).map((platform) => PLATFORM_LETTER[platform]).join(" ")}
+          <b className="mono">P{item.profile_id}</b> <PlatformList platforms={(item.enabled_platforms || []) as PlatformKey[]} />
         </small>
       </button>
       <button
@@ -158,6 +161,7 @@ export function DayRow({
   onUnschedule(): void;
 }) {
   const { l } = useI18n();
+  const directory = useProfileDirectory();
   const partial = partialFailure(item);
   const waiting = item.status === "scheduled" || item.status === "unscheduled";
   return (
@@ -188,6 +192,7 @@ export function DayRow({
             {isScheduleEditable(item) && <Pencil size={11} />}
           </button>
           <span className="calendar-day-profile">
+            <ProfileAvatar id={item.profile_id} name={profileName} avatar={directory[item.profile_id]?.avatar} size={18} />
             P{item.profile_id}
             {profileName ? ` · ${profileName}` : ""}
           </span>

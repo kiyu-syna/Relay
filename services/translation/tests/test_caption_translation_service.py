@@ -74,6 +74,24 @@ class CaptionTranslationServiceTests(unittest.TestCase):
 
         self.assertIn("401", str(raised.exception))
 
+    def test_translate_to_names_the_language(self):
+        self._save()
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"choices": [{"message": {"content": "Hello"}}]}
+
+        with patch.object(service.requests, "post", return_value=response) as post:
+            result = service.translate_to("你好", "en")
+
+        self.assertEqual(result, "Hello")
+        self.assertIn("English", post.call_args.kwargs["json"]["messages"][0]["content"])
+
+    def test_translate_to_refuses_unknown_language(self):
+        self._save()
+        with patch.object(service.requests, "post") as post:
+            with self.assertRaises(service.TranslationError):
+                service.translate_to("你好", "xx")
+        post.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

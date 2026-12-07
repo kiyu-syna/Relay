@@ -1,7 +1,8 @@
 from fastapi import HTTPException
 
 import core.config as config
-from desktop_backend.schemas import SettingsPayload
+from application.processing import dynacut
+from desktop_backend.schemas import IntegrationPayload, SettingsPayload, TelegramMutePayload
 
 
 def register_routes(
@@ -17,6 +18,17 @@ def register_routes(
         current = config.load_settings()
         return {"settings": {key: current.get(key) for key in sorted(SETTINGS_KEYS)}}
 
+    @app.get("/api/integrations/dynacut", dependencies=protected)
+    def dynacut_status() -> dict:
+        return dynacut.status(config.load_settings())
+
+    @app.put("/api/integrations/dynacut", dependencies=protected)
+    def set_dynacut(payload: IntegrationPayload) -> dict:
+        current = config.load_settings()
+        current[dynacut.SETTING_KEY] = payload.enabled
+        hooks._atomic_json_write(hooks.SETTINGS_FILE, current)
+        return dynacut.status(current)
+
     @app.get("/api/telegram/status", dependencies=protected)
     def telegram_status() -> dict:
         from services.integrations.telegram_service import telegram_connection_status
@@ -31,6 +43,15 @@ def register_routes(
             return create_telegram_link_code()
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @app.post("/api/telegram/mute", dependencies=protected)
+    def telegram_mute(payload: TelegramMutePayload) -> dict:
+        from services.integrations.telegram_service import set_telegram_muted
+
+        muted = set_telegram_muted(payload.muted)
+        if muted is None:
+            raise HTTPException(status_code=503, detail="Không đổi được trạng thái thông báo Telegram")
+        return {"muted": muted}
 
     @app.delete("/api/telegram/link", dependencies=protected)
     def telegram_unlink() -> dict:

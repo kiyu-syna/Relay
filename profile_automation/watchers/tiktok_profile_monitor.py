@@ -434,7 +434,7 @@ class TikTokProfileMonitor:
         for video in videos:
             if not self.state.is_new_video(video.aweme_id, video.create_time):
                 continue
-            if video.duration_seconds > self.max_duration_sec:
+            if self.max_duration_sec > 0 and video.duration_seconds > self.max_duration_sec:
                 continue
             new_videos.append(video)
 

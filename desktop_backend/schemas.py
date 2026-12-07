@@ -43,6 +43,10 @@ class TestUploadPayload(BaseModel):
     confirmed: bool = False
 
 
+class IntegrationPayload(BaseModel):
+    enabled: bool
+
+
 class SettingsPayload(BaseModel):
     settings: dict[str, Any]
 
@@ -57,6 +61,11 @@ class TranslationConfigPayload(BaseModel):
 class TranslationTestPayload(BaseModel):
     text: str = ""
     prompt: str = ""
+
+
+class ExtensionTranslatePayload(BaseModel):
+    text: str = Field(min_length=1, max_length=10000)
+    language: str = Field(min_length=1, max_length=16)
 
 
 class JobActionPayload(BaseModel):
@@ -87,6 +96,7 @@ class CalendarPlanPayload(BaseModel):
     hours: list[str] = Field(default_factory=list, max_length=20)
     window_start: str = Field(default="10:00", pattern=r"^\d{1,2}:\d{2}$")
     window_end: str = Field(default="21:00", pattern=r"^\d{1,2}:\d{2}$")
+    jitter_minutes: int = Field(default=0, ge=0, le=120)
 
 
 class JobSchedulePayload(BaseModel):
@@ -116,6 +126,8 @@ class ExtensionJobPayload(BaseModel):
     author_nickname: str = Field(default="", max_length=512)
     download_url: str = Field(default="", max_length=8192)
     download_id: int = 0
+    platforms: list[str] = Field(default_factory=list, max_length=3)
+    caption: str = Field(default="", max_length=10000)
 
 
 class ManualPublishTargetPayload(BaseModel):
@@ -130,11 +142,11 @@ class ManualPublishItemPayload(BaseModel):
 
 
 class ManualPublishPayload(BaseModel):
-    file_paths: list[str] = Field(default_factory=list, max_length=50)
+    file_paths: list[str] = Field(default_factory=list)
     caption: str = Field(default="", max_length=10000)
     batch_name: str = Field(default="", max_length=160)
     hold_unscheduled: bool = False
-    items: list[ManualPublishItemPayload] = Field(default_factory=list, max_length=50)
+    items: list[ManualPublishItemPayload] = Field(default_factory=list)
     targets: list[ManualPublishTargetPayload] = Field(min_length=1, max_length=50)
 
 
@@ -159,6 +171,15 @@ class DouyinSelectionVideoPayload(BaseModel):
     user_agent: str = Field(default="", max_length=1024)
     selected_order: int = Field(default=0, ge=0, le=50)
     content_type: str = Field(default="video", max_length=32)
+
+
+class ExtensionSavePayload(DouyinSelectionVideoPayload):
+    share_count: int = 0
+    collect_count: int = 0
+    width: int = 0
+    height: int = 0
+    # Shift was held: Relay comes to the front with the auto translate settings of this video.
+    translate: bool = False
 
 
 class DouyinSelectionCompletePayload(BaseModel):
@@ -187,3 +208,11 @@ class AssistantCaptionPayload(BaseModel):
     original_description: str = Field(default="", max_length=10000)
     instruction: str = Field(default="", max_length=4000)
     video_label: str = Field(default="", max_length=512)
+
+
+class CaptionPromptTestPayload(BaseModel):
+    prompt: str = Field(default="", max_length=4000)
+
+
+class TelegramMutePayload(BaseModel):
+    muted: bool

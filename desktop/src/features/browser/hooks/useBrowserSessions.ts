@@ -86,13 +86,6 @@ export function useBrowserSessions({
           executable_path: result.state.executable_path,
         },
       }));
-      setMessage(
-        l(
-          `Đã mở Chrome chính thức cho hồ sơ ${profile.id}.`,
-          `Official Chrome opened for Profile ${profile.id}.`,
-          `已为配置文件 ${profile.id} 打开官方 Chrome。`,
-        ),
-      );
     });
   }
 
@@ -102,13 +95,6 @@ export function useBrowserSessions({
         method: "POST",
         timeoutMs: 120_000,
       });
-      setMessage(
-        l(
-          `Đã mở đăng nhập/CAPTCHA cho hồ sơ ${profile.id}.`,
-          `Sign-in/CAPTCHA window opened for Profile ${profile.id}.`,
-          `已为配置文件 ${profile.id} 打开登录/验证码窗口。`,
-        ),
-      );
     });
   }
 
@@ -118,13 +104,6 @@ export function useBrowserSessions({
         method: "POST",
         timeoutMs: 120_000,
       });
-      setMessage(
-        l(
-          `Đang lưu phiên đăng nhập và đóng Chromium của hồ sơ ${profileId}.`,
-          `Saving the session and closing Chromium for Profile ${profileId}.`,
-          `正在保存配置文件 ${profileId} 的会话并关闭 Chromium。`,
-        ),
-      );
     });
   }
 

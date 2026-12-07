@@ -42,8 +42,12 @@ def _pid_is_running(pid: int) -> bool:
         )
         if not handle:
             return False
+        # OpenProcess also succeeds for an exited process whose handle is still held elsewhere.
+        still_active = 259
+        exit_code = ctypes.c_ulong()
+        queried = ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
         ctypes.windll.kernel32.CloseHandle(handle)
-        return True
+        return not queried or exit_code.value == still_active
 
     try:
         os.kill(int(pid), 0)
@@ -365,6 +369,15 @@ class VideoJobStore:
             data = self._load_unlocked()
             for job in data["jobs"].values():
                 if job.get("status") in TERMINAL_STATUSES:
+                    # A job cancelled mid-run can keep its lease after the owner died,
+                    # which blocks resetting the queue; release only the stale lease.
+                    if job.get("active") and not _pid_is_running(int(job.get("owner_pid") or 0)):
+                        job["active"] = False
+                        job["owner_pid"] = 0
+                        job["owner_instance_id"] = ""
+                        job["updated_at"] = _now()
+                        recovered_jobs += 1
+                        recovered_profiles.add(str(job.get("profile_id") or ""))
                     continue
 
                 owner_pid = int(job.get("owner_pid") or 0)
@@ -792,6 +805,7 @@ class VideoJobStore:
         platform: str,
         status: str,
         error: str = "",
+        post_url: str = "",
     ) -> None:
         if platform not in PLATFORMS:
             raise ValueError(f"Unknown platform: {platform}")
@@ -806,6 +820,8 @@ class VideoJobStore:
                 platform_state["attempts"] = int(platform_state.get("attempts", 0)) + 1
             platform_state["status"] = str(status)
             platform_state["last_error"] = str(error or "")
+            if post_url:
+                platform_state["post_url"] = str(post_url)
             platform_state["updated_at"] = _now()
             job["updated_at"] = _now()
             self._save_unlocked(data)
@@ -818,15 +834,20 @@ class VideoJobStore:
             error=str(error or ""),
         )
 
-    def retry_job(self, profile_id: str, video_id: str) -> Optional[dict]:
-        """Requeue a failed job while preserving completed platform uploads."""
+    def retry_job(self, profile_id: str, video_id: str, *, include_cancelled: bool = False) -> Optional[dict]:
+        """Requeue a failed job while preserving completed platform uploads.
+
+        ``include_cancelled`` also requeues a job the person stopped (Publish Center's Stop button).
+        """
         key = self.job_key(profile_id, video_id)
         with _STORE_LOCK:
             data = self._load_unlocked()
             job = data["jobs"].get(key)
-            if not job or (job.get("active") and not str(job.get("status", "")).startswith("failed")):
+            status = str(job.get("status", "")) if job else ""
+            retryable = status.startswith("failed") or (include_cancelled and status == "cancelled")
+            if not job or (job.get("active") and not retryable):
                 return None
-            if not str(job.get("status", "")).startswith("failed"):
+            if not retryable:
                 return copy.deepcopy(job)
 
             enabled_platforms = set(job.get("enabled_platforms", []))
@@ -914,7 +935,10 @@ class VideoJobStore:
         reason: str = "",
         keep_batches: bool = False,
     ) -> dict:
-        """Hide an entire queue atomically; active jobs must be stopped first.
+        """Hide an entire queue atomically.
+
+        A video that is being processed is cancelled rather than blocking the reset: its worker sees the
+        ``cancelled`` status and stops further uploads, and the job disappears from the queue at once.
 
         ``keep_batches`` leaves Publish Center batch jobs alone: they have their own reset.
         """
@@ -927,19 +951,19 @@ class VideoJobStore:
                 and (source_key is None or str(job.get("source_key") or "") == str(source_key))
                 and not (keep_batches and job.get("batch_id"))
             ]
-            active_jobs = [job for job in jobs if job.get("active")]
-            if active_jobs:
-                raise RuntimeError(
-                    f"Có {len(active_jobs)} video đang được xử lý. Hãy dừng Profile trước khi reset hàng đợi."
-                )
             timestamp = _now()
             reset_reason = str(reason or "Người dùng reset hàng đợi video.")
+            cancelled_active = 0
             for job in jobs:
-                job["status"] = "ignored"
+                if job.get("active"):
+                    job["status"] = "cancelled"
+                    cancelled_active += 1
+                else:
+                    job["status"] = "ignored"
+                    job["owner_pid"] = 0
+                    job["owner_instance_id"] = ""
                 job["dismissed_at"] = timestamp
                 job["last_error"] = reset_reason
-                job["owner_pid"] = 0
-                job["owner_instance_id"] = ""
                 job["updated_at"] = timestamp
             if jobs:
                 self._save_unlocked(data)
@@ -949,10 +973,10 @@ class VideoJobStore:
                 str(job.get("profile_id") or ""),
                 str(job.get("video_id") or ""),
                 "status",
-                status="ignored",
+                status=str(job.get("status") or "ignored"),
                 error=reset_reason,
             )
-        return {"reset_count": len(jobs)}
+        return {"reset_count": len(jobs), "cancelled_active": cancelled_active}
 
     def count_platform_successes(self, profile_id: str, platform: str, since_iso: str) -> int:
         """Videos this profile published to ``platform`` at or after ``since_iso`` (local time)."""

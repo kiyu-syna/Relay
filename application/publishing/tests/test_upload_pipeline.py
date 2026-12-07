@@ -40,6 +40,36 @@ class _ResultUploader:
         return self.result
 
 
+class _UrlUploader:
+    """Succeeds and leaves the post's URL in its profile copy, like the real uploaders."""
+
+    def __init__(self, url):
+        self.url = url
+
+    def upload(self, _video_path, _video, profile):
+        from profile_automation.uploaders.base_uploader import POST_URL_KEY
+
+        profile[POST_URL_KEY] = self.url
+        return True
+
+
+class _WaitingUploader:
+    """Like the real uploaders: it sits in the shared wait helper until the upload "reaches 100%" (never, here)."""
+
+    def __init__(self):
+        self.started = threading.Event()
+        self.finished_normally = False
+
+    def upload(self, _video_path, _video, _profile):
+        from services.browser import shared_browser_pump
+
+        self.started.set()
+        for _ in range(600):  # up to 60 s
+            shared_browser_pump.sleep(0.1)
+        self.finished_normally = True
+        return True
+
+
 def _all_platforms_profile():
     return {
         "id": "3",
@@ -96,6 +126,67 @@ class UploadPipelineTests(unittest.TestCase):
         for patcher in _PATCHES:
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def test_a_job_cancelled_in_the_middle_of_an_upload_stops_it(self):
+        uploader = _WaitingUploader()
+        pipeline = _fast_pipeline(facebook=uploader)
+        cancelled = threading.Event()
+        statuses = []
+        profile = {"id": "5", "tiktok": {"enabled": False}, "facebook": {"enabled": True}, "youtube": {"enabled": False}}
+        outcome = {}
+
+        def run():
+            try:
+                pipeline.run(
+                    "video.mp4",
+                    SimpleNamespace(aweme_id="v1"),
+                    profile,
+                    on_platform_status=lambda *args, **kwargs: statuses.append(args),
+                    should_cancel=cancelled.is_set,
+                )
+            except WorkloadCancelled as exc:
+                outcome["cancelled"] = exc
+
+        worker = threading.Thread(target=run)
+        worker.start()
+        self.assertTrue(uploader.started.wait(5))
+        cancelled.set()
+        worker.join(10)
+
+        self.assertFalse(worker.is_alive(), "the upload kept running after the job was cancelled")
+        self.assertIn("cancelled", outcome)
+        self.assertFalse(uploader.finished_normally)
+
+    def test_the_post_url_is_reported_with_the_success(self):
+        pipeline = _fast_pipeline(youtube=_UrlUploader("https://youtube.com/shorts/abcdefghijk"))
+        calls = []
+        profile = {"id": "3", "tiktok": {"enabled": False}, "facebook": {"enabled": False}, "youtube": {"enabled": True}}
+
+        pipeline.run(
+            "video.mp4",
+            SimpleNamespace(aweme_id="v1"),
+            profile,
+            on_platform_status=lambda *args, **kwargs: calls.append((args, kwargs)),
+        )
+
+        success = [c for c in calls if c[0][1] == "success"]
+        self.assertEqual(len(success), 1)
+        self.assertEqual(success[0][1], {"post_url": "https://youtube.com/shorts/abcdefghijk"})
+
+    def test_a_platform_without_a_url_reports_success_the_old_way(self):
+        pipeline = _fast_pipeline(youtube=_ResultUploader(True))
+        calls = []
+        profile = {"id": "3", "tiktok": {"enabled": False}, "facebook": {"enabled": False}, "youtube": {"enabled": True}}
+
+        pipeline.run(
+            "video.mp4",
+            SimpleNamespace(aweme_id="v1"),
+            profile,
+            on_platform_status=lambda *args, **kwargs: calls.append((args, kwargs)),
+        )
+
+        success = [c for c in calls if c[0][1] == "success"]
+        self.assertEqual(success[0][1], {})
 
     def test_platforms_publish_concurrently(self):
         barrier = threading.Barrier(3)
@@ -192,7 +283,9 @@ class UploadPipelineTests(unittest.TestCase):
             results = pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), profile)
 
         self.assertEqual(results, {"tiktok": True, "facebook": True, "youtube": True})
-        self.assertEqual(waits, [("youtube", 1800.0)])
+        self.assertEqual([platform for platform, _ in waits], ["youtube"])
+        # The configured 30 minutes is a floor: the wait only ever gets a small random extra on top.
+        self.assertTrue(1800.0 <= waits[0][1] <= 1800.0 * 1.25)
         # TikTok records its own upload; the pipeline records the others.
         self.assertEqual(sorted(records), ["facebook", "youtube"])
 

@@ -23,6 +23,9 @@ from services.browser.windows_secret_service import (
 )
 
 
+MAX_AVATAR_CHARS = 150_000
+
+
 class ProfileManagementService:
     """Owns profile configuration and per-source baseline state files."""
 
@@ -236,6 +239,8 @@ class ProfileManagementService:
                 "telegram_pin_caption_message": False,
                 "auto_translate": False,
                 "translate_prompt": "",
+                "ai_generate": False,
+                "ai_generate_prompt": "",
             },
             "processing": {"enabled": False, "preset_id": "", "preset_name": ""},
             "check_interval_minutes": 15,
@@ -265,7 +270,7 @@ class ProfileManagementService:
                 "preset": "slow",
                 "crf": 16,
             },
-            "filters": {"max_duration_seconds": 120},
+            "filters": {},
             "save_dir": "",
         }
         self._atomic_write(path, profile)
@@ -289,6 +294,16 @@ class ProfileManagementService:
                 continue
         return owners
 
+    @staticmethod
+    def _normalize_avatar(value: Any) -> str:
+        """The Profile picture: empty, or a small ``data:image/...`` URL (the app shrinks it before saving)."""
+        avatar = str(value or "").strip()
+        if not avatar:
+            return ""
+        if not avatar.startswith("data:image/") or len(avatar) > MAX_AVATAR_CHARS:
+            raise ValueError("Ảnh hồ sơ không hợp lệ hoặc quá lớn (tối đa khoảng 100 KB).")
+        return avatar
+
     def save(self, profile_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         profile_id = self.normalize_profile_id(profile_id)
         profile = dict(payload or {})
@@ -297,6 +312,7 @@ class ProfileManagementService:
         profile["id"] = profile_id
         profile["name"] = str(profile.get("name") or f"Profile {profile_id}").strip()
         profile["enabled"] = bool(profile.get("enabled", True))
+        profile["avatar"] = self._normalize_avatar(profile.get("avatar"))
 
         try:
             interval = int(profile.get("check_interval_minutes") or 15)
@@ -372,15 +388,9 @@ class ProfileManagementService:
         }
 
         filters = dict(profile.get("filters") or {})
-        try:
-            filters.pop("min_likes", None)  # no longer a setting; old profiles may still carry it
-            filters["max_duration_seconds"] = float(
-                filters.get("max_duration_seconds") or 120
-            )
-        except (TypeError, ValueError) as exc:
-            raise ValueError("Bộ lọc video chứa giá trị không hợp lệ.") from exc
-        if filters["max_duration_seconds"] <= 0:
-            raise ValueError("Độ dài video tối đa phải lớn hơn 0 giây.")
+        # Not settings any more: videos are never filtered by length or likes (old profiles may still carry them).
+        filters.pop("min_likes", None)
+        filters.pop("max_duration_seconds", None)
         profile["filters"] = filters
 
         raw_captions = profile.get("default_captions")
@@ -396,15 +406,22 @@ class ProfileManagementService:
         profile["caption_options"] = {
             "tiktok_use_original_desc": bool(caption_options.get("tiktok_use_original_desc", False)),
             "douyin_use_original_desc": bool(caption_options.get("douyin_use_original_desc", False)),
-            "telegram_use_custom_caption": bool(
-                caption_options.get("telegram_use_custom_caption", False)
-            ),
-            "telegram_pin_caption_message": bool(
-                caption_options.get("telegram_pin_caption_message", False)
-            ),
+            # Asking for each caption through Telegram was removed; old profiles are switched off here.
+            "telegram_use_custom_caption": False,
+            "telegram_pin_caption_message": False,
             "auto_translate": bool(caption_options.get("auto_translate", False)),
             "translate_prompt": str(caption_options.get("translate_prompt") or "").strip()[:4000],
+            "ai_generate": bool(caption_options.get("ai_generate", False)),
+            "ai_generate_prompt": str(caption_options.get("ai_generate_prompt") or "").strip()[:4000],
         }
+        if profile["caption_options"]["ai_generate"]:
+            # One caption source at a time: writing a caption replaces translating or keeping the original.
+            profile["caption_options"]["auto_translate"] = False
+            profile["caption_options"]["tiktok_use_original_desc"] = False
+            profile["caption_options"]["douyin_use_original_desc"] = False
+        elif profile["caption_options"]["auto_translate"]:
+            profile["caption_options"]["tiktok_use_original_desc"] = False
+            profile["caption_options"]["douyin_use_original_desc"] = False
 
         processing = dict(profile.get("processing") or {})
         profile["processing"] = {

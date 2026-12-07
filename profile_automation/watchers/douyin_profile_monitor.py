@@ -75,6 +75,29 @@ def _loggable_douyin_url(url: str) -> str:
     return result
 
 
+_SCAN_FAILURE_RECORDED: dict[str, float] = {}
+
+
+def record_scan_failure(profile_id, error: str = "") -> None:
+    """Put a failed Douyin scan into the error history (at most once every 10 minutes per profile)."""
+    now = time.monotonic()
+    key = str(profile_id)
+    if now - _SCAN_FAILURE_RECORDED.get(key, -1e9) < 600:
+        return
+    _SCAN_FAILURE_RECORDED[key] = now
+    try:
+        from services.integrations.diagnostic_artifact_service import record_browser_diagnostic
+
+        record_browser_diagnostic(
+            profile_id=key,
+            platform="douyin",
+            error=error or "Quét Douyin không thành công: không lấy được trang dữ liệu hợp lệ.",
+            send_telegram=False,
+        )
+    except Exception:
+        logger.exception("Không ghi được lịch sử lỗi quét Douyin")
+
+
 class DouyinProfileMonitor:
     """Collect videos from one Douyin source through intercepted responses."""
 
@@ -383,6 +406,7 @@ class DouyinProfileMonitor:
         profile_url = f"https://www.douyin.com/user/{self.sec_uid}"
 
         if page is not None:
+            scan_error = ""
             try:
                 all_videos, raw_aweme_count, successful_pages = self._scan_profile_page(
                     page,
@@ -391,6 +415,7 @@ class DouyinProfileMonitor:
                     timeout_per_page,
                 )
             except Exception as exc:
+                scan_error = str(exc)
                 logger.exception(
                     "[Profile %s] Lỗi khi lấy danh sách video Douyin: %s",
                     self.profile_id,
@@ -416,6 +441,7 @@ class DouyinProfileMonitor:
                         "không lấy được trang dữ liệu hợp lệ.",
                         self.profile_id,
                     )
+                    record_scan_failure(self.profile_id, scan_error)
             console.print(
                 f"[green]   → Lấy được {len(all_videos)} video từ kênh nguồn[/]"
             )
@@ -441,6 +467,7 @@ class DouyinProfileMonitor:
             created_page = create_background_page(browser, context)
             page_cleanup.callback(_close_page_quietly, created_page)
 
+            scan_error = ""
             try:
                 all_videos, raw_aweme_count, successful_pages = self._scan_profile_page(
                     created_page,
@@ -449,6 +476,7 @@ class DouyinProfileMonitor:
                     timeout_per_page,
                 )
             except Exception as exc:
+                scan_error = str(exc)
                 logger.exception(
                     "[Profile %s] Lỗi khi lấy danh sách video Douyin: %s",
                     self.profile_id,
@@ -473,6 +501,7 @@ class DouyinProfileMonitor:
                         "không lấy được trang dữ liệu hợp lệ.",
                         self.profile_id,
                     )
+                    record_scan_failure(self.profile_id, scan_error)
                 logger.info("[Profile %s] Đã đóng tab quét Douyin.", self.profile_id)
 
         console.print(
@@ -516,7 +545,7 @@ class DouyinProfileMonitor:
             if not self.state.is_new_video(video.aweme_id, video.create_time):
                 already_seen_count += 1
                 continue
-            if video.duration_seconds > self.max_duration_sec:
+            if self.max_duration_sec > 0 and video.duration_seconds > self.max_duration_sec:
                 over_duration_count += 1
                 continue
             new_videos.append(video)

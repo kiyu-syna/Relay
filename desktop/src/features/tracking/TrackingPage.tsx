@@ -1,19 +1,20 @@
-import { FlaskConical, Play, Square, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, ChevronRight, Play, Square, Trash2 } from "lucide-react";
+import { Fragment, useState } from "react";
 import { request } from "../../shared/api/client";
-import { EmptyState, Modal, PlatformMarks, Section, SkeletonRows, StatusPill } from "../../shared/components/Common";
+import { EmptyState, Section, SkeletonRows, StatusPill } from "../../shared/components/Common";
+import { PLATFORM_NAME, PlatformLogo } from "../../shared/components/PlatformLogo";
+import { ProfileAvatar } from "../../shared/components/ProfileAvatar";
 import VideoQueueSection from "../../shared/components/VideoQueueSection";
 import { usePolling } from "../../shared/hooks/usePolling";
 import { useI18n } from "../../shared/i18n";
 import type {
-  BrowserDiagnostic,
-  BrowserDiagnosticHistory,
+  PlatformKey,
+  ProfileConfig,
   ProfileSummary,
   RuntimeProfileState,
   RuntimeSnapshot,
-  TestUploadState,
 } from "../../shared/types";
-import { SeenStateModal, TestUploadModal } from "./components/TrackingModals";
+import { SeenStateModal } from "./components/TrackingModals";
 import "./tracking.css";
 
 function runtimeTone(status: string) {
@@ -52,56 +53,173 @@ function resourceTone(percent: number | undefined) {
   return "normal";
 }
 
+function clock(value?: string) {
+  if (!value) return "-";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString();
+}
+
+/** "3m 12s" style age of a timestamp, or "-". */
+function age(value?: string) {
+  if (!value) return "-";
+  const seconds = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000));
+  if (Number.isNaN(seconds)) return "-";
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+}
+
+type Localize = (vi: string, en: string, zh: string) => string;
+
+/** Memory in whole MB, or GB with one decimal from 1 GB up. */
+function formatMemory(megabytes: number): string {
+  return megabytes >= 1024 ? `${(megabytes / 1024).toFixed(1)} GB` : `${Math.round(megabytes)} MB`;
+}
+
+/** Time left until a running Profile scans its sources again: the last scan attempt plus its interval. */
+function nextScanIn(state: RuntimeProfileState | undefined, intervalMinutes: number, l: Localize): string {
+  if (!state?.active) return "-";
+  if (state.current_source) return l("Đang quét", "Scanning", "正在扫描");
+  const attempts = Object.values(state.source_health || {})
+    .map((item) => new Date(item.last_attempt_at).getTime())
+    .filter((time) => Number.isFinite(time));
+  if (!attempts.length || !intervalMinutes) return "-";
+  const seconds = Math.round((Math.max(...attempts) + intervalMinutes * 60_000 - Date.now()) / 1000);
+  if (seconds <= 0) return l("Sắp quét", "Due now", "即将扫描");
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+}
+
+function Stat({ label, value, tone, title }: { label: string; value: string; tone?: string; title?: string }) {
+  return (
+    <div className={`ops-stat ${tone || ""}`} title={title}>
+      <small>{label}</small>
+      <b>{value}</b>
+    </div>
+  );
+}
+
+function ProfileDetail({ state, l }: { state: RuntimeProfileState | undefined; l: Localize }) {
+  if (!state) {
+    return (
+      <div className="detail-empty">
+        {l("Hồ sơ chưa chạy: chưa có dữ liệu thời gian chạy.", "Profile has not run yet: no runtime data.", "配置文件尚未运行：暂无运行数据。")}
+      </div>
+    );
+  }
+  const sources = Object.values(state.source_health || {});
+  const resources = state.resources;
+  const rows: Array<[string, string]> = [
+    [l("Trạng thái", "Status", "状态"), `${state.status}${state.message ? ` · ${state.message}` : ""}`],
+    [l("Chạy từ", "Running since", "启动于"), state.started_at ? `${clock(state.started_at)} (${age(state.started_at)})` : "-"],
+    [
+      l("Quét OK gần nhất", "Last good scan", "最近成功扫描"),
+      state.last_successful_scan_at
+        ? `${clock(state.last_successful_scan_at)} (${age(state.last_successful_scan_at)} ${l("trước", "ago", "前")})`
+        : "-",
+    ],
+    [l("Đang quét", "Scanning", "正在扫描"), state.current_source || "-"],
+    [
+      l("Nguồn", "Sources", "来源"),
+      `${state.healthy_source_count}/${state.source_count} ${l("ổn", "healthy", "正常")} · ${state.failing_source_count} ${l("lỗi", "failing", "异常")}`,
+    ],
+    [
+      l("Trình duyệt", "Browser", "浏览器"),
+      resources
+        ? `${resources.browser_provider || "-"} · PID ${resources.browser_pids?.join(", ") || "-"} · ${resources.process_count} ${l("tiến trình", "processes", "进程")}`
+        : "-",
+    ],
+    [l("Tài nguyên", "Resources", "资源"), resources ? `${formatMemory(resources.ram_mb)} · CPU ${Math.round(resources.cpu_percent)}%` : "-"],
+  ];
+  return (
+    <div className="detail-grid">
+      <dl className="detail-kv">
+        {rows.map(([key, value]) => (
+          <Fragment key={key}>
+            <dt>{key}</dt>
+            <dd>{value}</dd>
+          </Fragment>
+        ))}
+        {state.last_error && (
+          <>
+            <dt>{l("Lỗi cuối", "Last error", "最后错误")}</dt>
+            <dd className="danger-text">{state.last_error}</dd>
+          </>
+        )}
+      </dl>
+      <div className="detail-sources">
+        <table>
+          <thead>
+            <tr>
+              <th>{l("Nguồn", "Source", "来源")}</th>
+              <th>{l("Quét gần nhất", "Last attempt", "最近尝试")}</th>
+              <th>{l("Thành công", "Last success", "最近成功")}</th>
+              <th>{l("Lỗi liên tiếp", "Consecutive failures", "连续失败")}</th>
+              <th>{l("Lỗi cuối", "Last error", "最后错误")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sources.length === 0 && (
+              <tr>
+                <td colSpan={5} className="detail-empty">
+                  {l("Chưa có dữ liệu theo nguồn.", "No per-source data yet.", "暂无按来源数据。")}
+                </td>
+              </tr>
+            )}
+            {sources.map((source) => (
+              <tr key={source.source_key}>
+                <td className="mono">{source.label}</td>
+                <td className="mono">{clock(source.last_attempt_at)}</td>
+                <td className="mono">{clock(source.last_success_at)}</td>
+                <td className={`mono ${source.consecutive_failures ? "danger-text" : ""}`}>{source.consecutive_failures}</td>
+                <td className="detail-error" title={source.last_error}>
+                  {source.last_error || "-"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** Profiles filed under "Tracking Douyin" in the Profiles tab (a label kept in this app). */
+function douyinProfileIds(): Set<string> {
+  try {
+    const groups = JSON.parse(localStorage.getItem("dyna-profile-groups") || "{}") as Record<string, string>;
+    return new Set(Object.keys(groups).filter((id) => groups[id] === "douyin"));
+  } catch {
+    return new Set();
+  }
+}
+
 export default function TrackingPage() {
   const { l } = useI18n();
   const profiles = usePolling<{ profiles: ProfileSummary[] }>("/api/profiles", 5000);
   const runtime = usePolling<RuntimeSnapshot>("/api/runtime", 1500);
-  const testUploads = usePolling<{ profiles: Record<string, TestUploadState> }>("/api/runtime/test-uploads", 2500);
-  const diagnosticHistory = usePolling<BrowserDiagnosticHistory>("/api/diagnostics/history?limit=12", 5000);
   const [busyAction, setBusyAction] = useState("");
   const [actionError, setActionError] = useState("");
   const [seenProfile, setSeenProfile] = useState<ProfileSummary | null>(null);
-  const [testProfile, setTestProfile] = useState<ProfileSummary | null>(null);
-  const [selectedDiagnostic, setSelectedDiagnostic] = useState<BrowserDiagnostic | null>(null);
-  const [diagnosticImage, setDiagnosticImage] = useState("");
-  const [diagnosticImageError, setDiagnosticImageError] = useState("");
+  const [togglingPlatform, setTogglingPlatform] = useState("");
 
-  async function openDiagnostic(item: BrowserDiagnostic) {
-    setSelectedDiagnostic(item);
-    setDiagnosticImage("");
-    setDiagnosticImageError("");
-    if (!item.screenshot_available) return;
-    try {
-      const result = await request<{ data_url: string }>(
-        `/api/diagnostics/history/${encodeURIComponent(item.event_id)}/screenshot`,
-      );
-      setDiagnosticImage(result.data_url);
-    } catch (caught) {
-      setDiagnosticImageError(caught instanceof Error ? caught.message : String(caught));
-    }
-  }
-
-  async function clearDiagnostics() {
-    if (
-      !window.confirm(
-        l(
-          "Xóa toàn bộ lịch sử lỗi và ảnh chụp?",
-          "Delete all error history and screenshots?",
-          "删除全部错误历史和截图？",
-        ),
-      )
-    ) {
-      return;
-    }
-    setBusyAction("clear-diagnostics");
+  /** Turn one publishing platform of a Profile on or off, saving it right away. */
+  async function togglePlatform(profile: ProfileSummary, platform: PlatformKey) {
+    const key = `${profile.id}:${platform}`;
+    setTogglingPlatform(key);
     setActionError("");
     try {
-      await request("/api/diagnostics/history", { method: "DELETE" });
-      await diagnosticHistory.refresh();
+      const latest = await request<{ profile: ProfileConfig }>(`/api/profiles/${encodeURIComponent(profile.id)}`);
+      const enabled = latest.profile[platform]?.enabled === true;
+      await request(`/api/profiles/${encodeURIComponent(profile.id)}`, {
+        method: "PUT",
+        body: { profile: { ...latest.profile, [platform]: { ...(latest.profile[platform] || {}), enabled: !enabled } } },
+      });
+      await profiles.refresh();
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : String(caught));
     } finally {
-      setBusyAction("");
+      setTogglingPlatform("");
     }
   }
 
@@ -118,34 +236,29 @@ export default function TrackingPage() {
     }
   }
 
-  async function startTestUpload() {
-    if (!testProfile) return;
-    const profile = testProfile;
-    setBusyAction(`test-${profile.id}`);
-    setActionError("");
-    try {
-      await request(`/api/runtime/profiles/${encodeURIComponent(profile.id)}/test-upload`, {
-        method: "POST",
-        body: { confirmed: true },
-      });
-      setTestProfile(null);
-      await testUploads.refresh();
-    } catch (caught) {
-      setActionError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setBusyAction("");
-    }
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  function toggleExpanded(id: string) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
-
+  // Only the Profiles filed under "Tracking Douyin" in the Profiles tab.
+  const douyinIds = douyinProfileIds();
+  const listedProfiles = (profiles.data?.profiles || []).filter((profile) => douyinIds.has(profile.id));
   const activeCount = runtime.data?.active_profile_ids.length || 0;
   const startableCount =
     profiles.data?.profiles.filter((profile) => profile.enabled && profile.enabled_source_count > 0).length || 0;
   const systemResources = runtime.data?.resources?.system;
+  const runtimeProfiles = Object.values(runtime.data?.profiles || {});
+  const sourceTotal = runtimeProfiles.reduce((sum, item) => sum + (item.source_count || 0), 0);
+  const sourceHealthy = runtimeProfiles.reduce((sum, item) => sum + (item.healthy_source_count || 0), 0);
+  const queueTotal = (profiles.data?.profiles || []).reduce((sum, item) => sum + (item.queue_count || 0), 0);
+  const errorTotal = (profiles.data?.profiles || []).reduce((sum, item) => sum + (item.error_count || 0), 0);
   const ramTone = resourceTone(systemResources?.ram_percent);
   const workload = runtime.data?.resources?.workload || {};
-  const latestTestResult = Object.values(testUploads.data?.profiles || {})
-    .filter((state) => !state.active && ["completed", "completed_with_errors", "failed"].includes(state.status))
-    .sort((left, right) => right.updated_at.localeCompare(left.updated_at))[0];
   const workloadLabel = (key: string, label: string) => {
     const item = workload[key];
     return item
@@ -155,39 +268,35 @@ export default function TrackingPage() {
 
   return (
     <div className="page-stack">
+      <div className="ops-strip">
+        <Stat label={l("Hồ sơ chạy", "Profiles running", "运行中")} value={`${activeCount}/${startableCount}`} tone={activeCount ? "good" : ""} />
+        <Stat
+          label={l("Nguồn ổn", "Sources healthy", "来源正常")}
+          value={`${sourceHealthy}/${sourceTotal}`}
+          tone={sourceTotal && sourceHealthy < sourceTotal ? "warn" : ""}
+        />
+        <Stat label={l("Hàng đợi", "Queue", "队列")} value={String(queueTotal)} />
+        <Stat label={l("Lỗi", "Errors", "错误")} value={String(errorTotal)} tone={errorTotal ? "bad" : ""} />
+        <Stat label="CPU" value={`${Math.round(systemResources?.cpu_percent ?? 0)}%`} tone={resourceTone(systemResources?.cpu_percent) === "normal" ? "" : "warn"} />
+        <Stat
+          label="RAM"
+          value={`${Math.round(systemResources?.ram_percent ?? 0)}%`}
+          tone={ramTone === "normal" ? "" : "warn"}
+          title={systemResources?.ram_used_mb ? `${systemResources.ram_used_mb} MB` : undefined}
+        />
+        <Stat
+          label={l("Tác vụ nền", "Workload", "后台任务")}
+          value={
+            [workloadLabel("download", l("Tải", "DL", "下载")), workloadLabel("ffmpeg", "FF"), workloadLabel("upload", l("Đăng", "Pub", "发布"))]
+              .filter(Boolean)
+              .join(" · ") || "-"
+          }
+        />
+      </div>
       <Section
-        title={l("Danh sách hồ sơ", "Profile list", "配置文件列表")}
+        title={l("Danh sách hồ sơ Tracking Douyin", "Douyin tracking profiles", "抖音跟踪配置文件列表")}
         action={
           <div className="inline-actions">
-            <span className="runtime-summary">
-              {activeCount}/{startableCount} {l("đang chạy", "running", "运行中")}
-            </span>
-            {systemResources && (
-              <>
-                <span
-                  className={`runtime-summary resource-summary resource-ram ${ramTone}`}
-                  title={
-                    ramTone === "danger"
-                      ? l("RAM đang ở mức cao", "RAM usage is high", "内存占用过高")
-                      : ramTone === "warning"
-                        ? l("RAM cần theo dõi", "RAM usage needs attention", "内存占用需要关注")
-                        : l("RAM ở mức bình thường", "RAM usage is normal", "内存占用正常")
-                  }
-                >
-                  RAM {systemResources.ram_percent ?? 0}%
-                </span>
-                <span className="runtime-summary resource-summary">CPU {systemResources.cpu_percent ?? 0}%</span>
-              </>
-            )}
-            <span className="runtime-summary resource-summary">
-              {[
-                workloadLabel("download", l("Tải", "Download", "下载")),
-                workloadLabel("ffmpeg", "FFmpeg"),
-                workloadLabel("upload", l("Đăng", "Publish", "发布")),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
             <button
               className="small-button success"
               disabled={Boolean(busyAction) || startableCount === 0 || activeCount >= startableCount}
@@ -214,97 +323,134 @@ export default function TrackingPage() {
         }
       >
         {actionError && <div className="action-error">{actionError}</div>}
-        {latestTestResult && (
-          <div
-            className={`test-upload-result ${latestTestResult.status === "completed" ? "success" : "warning"}`}
-            role="status"
-          >
-            <strong>
-              {l("Kết quả đăng thử", "Test-publish result", "测试发布结果")} — {latestTestResult.message}
-            </strong>
-            {latestTestResult.last_error && <span>{latestTestResult.last_error}</span>}
-            {Object.entries(latestTestResult.results || {}).map(([platform, result]) => (
-              <span key={platform}>
-                {platform === "facebook" ? "Facebook Reels" : platform === "youtube" ? "YouTube Shorts" : "TikTok"}:{" "}
-                {result?.ok ? l("Thành công", "Succeeded", "成功") : result?.message || l("Thất bại", "Failed", "失败")}
-              </span>
-            ))}
-          </div>
-        )}
         {profiles.loading && !profiles.data ? (
           <SkeletonRows />
         ) : profiles.error && !profiles.data ? (
           <EmptyState error message={profiles.error} />
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="grid-table">
               <thead>
                 <tr>
+                  <th className="expand-col" />
                   <th>{l("Hồ sơ", "Profile", "配置文件")}</th>
-                  <th>{l("Nguồn / chu kỳ", "Sources / interval", "来源 / 周期")}</th>
+                  <th>{l("Nguồn", "Sources", "来源")}</th>
                   <th>{l("Nền tảng đăng", "Publishing platforms", "发布平台")}</th>
-                  <th>{l("Hàng đợi", "Queue", "队列")}</th>
-                  <th>{l("Lỗi", "Errors", "错误")}</th>
+                  <th>{l("Chu kỳ", "Interval", "周期")}</th>
+                  <th>{l("Nguồn lỗi", "Failing sources", "异常来源")}</th>
+                  <th>{l("Quét OK gần nhất", "Last OK scan", "最近成功扫描")}</th>
+                  <th>{l("Quét lại sau", "Next scan in", "下次扫描")}</th>
+                  <th>{l("Thời gian chạy", "Uptime", "运行时间")}</th>
+                  <th>{l("Tiến trình", "Processes", "进程")}</th>
                   <th>RAM</th>
                   <th>CPU</th>
-                  <th>{l("Trạng thái", "Status", "状态")}</th>
                   <th>{l("Thao tác", "Actions", "操作")}</th>
                 </tr>
               </thead>
               <tbody>
-                {profiles.data?.profiles.map((profile) => {
+                {listedProfiles.map((profile) => {
                   const state = runtime.data?.profiles[profile.id];
                   const active = state?.active ?? profile.running;
                   const stopping = state?.status === "stopping";
                   const hasNoSources = !active && profile.enabled_source_count === 0;
                   const actionKey = `${active ? "stop" : "start"}-${profile.id}`;
-                  const testState = testUploads.data?.profiles[profile.id];
+                  const open = expanded.has(profile.id);
                   return (
-                    <tr key={profile.id}>
+                    <Fragment key={profile.id}>
+                    <tr className={open ? "expanded" : ""}>
+                      <td className="expand-col">
+                        <button
+                          className="row-toggle"
+                          onClick={() => toggleExpanded(profile.id)}
+                          aria-expanded={open}
+                          title={l("Xem chi tiết hồ sơ", "Show profile details", "查看详情")}
+                        >
+                          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        </button>
+                      </td>
                       <td>
                         <div className="profile-cell">
+                          <ProfileAvatar id={profile.id} name={profile.name} avatar={profile.avatar} size={24} />
                           <b>{profile.id}</b>
                           <span>{profile.name}</span>
                         </div>
                       </td>
                       <td>
-                        {profile.enabled_source_count}/{profile.source_count} {l("nguồn", "sources", "个来源")} ·{" "}
-                        {profile.source_platforms?.tiktok || 0} TikTok · {profile.source_platforms?.douyin || 0} Douyin
+                        {(() => {
+                          const tiktok = profile.source_platforms?.tiktok || 0;
+                          const douyin = profile.source_platforms?.douyin || 0;
+                          // Both platforms: total with the split. One platform: the split would repeat the total.
+                          if (tiktok && douyin)
+                            return (
+                              <>
+                                <b>{profile.source_count}</b> <small>({tiktok} TikTok, {douyin} Douyin)</small>
+                              </>
+                            );
+                          return (
+                            <>
+                              <b>{profile.source_count}</b> {douyin ? "Douyin" : tiktok ? "TikTok" : ""}
+                            </>
+                          );
+                        })()}
                       </td>
                       <td>
-                        <PlatformMarks platforms={profile.platforms} />
+                        <div className="platform-toggles" role="group" aria-label={l("Nền tảng đăng", "Publishing platforms", "发布平台")}>
+                          {(["tiktok", "youtube", "facebook"] as PlatformKey[]).map((platform) => {
+                            const on = profile.platforms[platform];
+                            return (
+                              <button
+                                key={platform}
+                                type="button"
+                                role="switch"
+                                aria-checked={on}
+                                className={`platform-toggle ${platform} ${on ? "on" : "off"}`}
+                                disabled={togglingPlatform === `${profile.id}:${platform}`}
+                                onClick={() => void togglePlatform(profile, platform)}
+                                title={
+                                  on
+                                    ? l(`Đang đăng lên ${PLATFORM_NAME[platform]} - bấm để tắt`, `Publishing to ${PLATFORM_NAME[platform]} - click to turn off`, `正在发布到 ${PLATFORM_NAME[platform]} - 点击关闭`)
+                                    : l(`Không đăng lên ${PLATFORM_NAME[platform]} - bấm để bật`, `Not publishing to ${PLATFORM_NAME[platform]} - click to turn on`, `不发布到 ${PLATFORM_NAME[platform]} - 点击开启`)
+                                }
+                              >
+                                <PlatformLogo platform={platform} />
+                                {PLATFORM_NAME[platform]}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </td>
-                      <td>{profile.queue_count}</td>
-                      <td className={profile.error_count ? "danger-text" : ""}>{profile.error_count}</td>
+                      <td className="mono">{profile.check_interval_minutes} {l("phút", "min", "分钟")}</td>
+                      <td
+                        className={`mono ${state?.failing_source_count ? "danger-text" : ""}`}
+                        title={state?.last_error || ""}
+                      >
+                        {state ? `${state.failing_source_count || 0}/${state.source_count || 0}` : "-"}
+                      </td>
+                      <td className="mono" title={state?.last_successful_scan_at || ""}>
+                        {state?.last_successful_scan_at
+                          ? `${clock(state.last_successful_scan_at)} (${age(state.last_successful_scan_at)})`
+                          : "-"}
+                      </td>
+                      <td className="mono" title={state?.current_source || ""}>
+                        {nextScanIn(state, profile.check_interval_minutes, l)}
+                      </td>
+                      <td className="mono" title={state?.started_at || ""}>
+                        {active && state?.started_at ? age(state.started_at) : "-"}
+                      </td>
+                      <td
+                        className="mono"
+                        title={state?.resources?.browser_pids?.length ? `PID ${state.resources.browser_pids.join(", ")}` : ""}
+                      >
+                        {state?.resources?.process_count || "-"}
+                      </td>
                       <td
                         className="resource-cell"
                         title={`${state?.resources?.process_count || 0} ${l("tiến trình trình duyệt", "browser processes", "个浏览器进程")}`}
                       >
-                        {state?.resources?.process_count ? `${state.resources.ram_mb} MB` : "-"}
+                        {state?.resources?.process_count ? formatMemory(state.resources.ram_mb) : "-"}
                       </td>
                       <td className="resource-cell">
-                        {state?.resources?.process_count ? `${state.resources.cpu_percent}%` : "-"}
-                      </td>
-                      <td>
-                        <div className="runtime-state-cell" title={state?.last_error || state?.message || ""}>
-                          <StatusPill
-                            text={runtimeLabel(state, profile.running, l)}
-                            tone={runtimeTone(state?.status || (profile.running ? "running" : "stopped"))}
-                          />
-                          {Boolean(state?.failing_source_count) && (
-                            <small>
-                              {state?.failing_source_count}/{state?.source_count}{" "}
-                              {l("nguồn lỗi", "sources failing", "个来源异常")}
-                            </small>
-                          )}
-                          {state?.last_successful_scan_at && (
-                            <small title={state.last_successful_scan_at}>
-                              {l("Quét OK", "Last OK", "最近成功")}{" "}
-                              {new Date(state.last_successful_scan_at).toLocaleTimeString()}
-                            </small>
-                          )}
-                          {state?.current_source && <small>{state.current_source}</small>}
-                        </div>
+                        {state?.resources?.process_count ? `${Math.round(state.resources.cpu_percent)}%` : "-"}
                       </td>
                       <td>
                         <div className="row-actions">
@@ -352,26 +498,17 @@ export default function TrackingPage() {
                                   ? l("Thử lại", "Retry", "重试")
                                   : l("Bắt đầu", "Start", "启动")}
                           </button>
-                          <button
-                            className={`icon-button ${testState?.active ? "active" : ""}`}
-                            disabled={active || Boolean(busyAction) || testState?.active}
-                            onClick={() => setTestProfile(profile)}
-                            title={
-                              active
-                                ? l(
-                                    "Dừng hồ sơ trước khi đăng thử",
-                                    "Stop the Profile before test publishing",
-                                    "测试发布前请停止配置文件",
-                                  )
-                                : testState?.message ||
-                                  l("Đăng thử video đầu tiên", "Test-publish the first video", "测试发布第一个视频")
-                            }
-                          >
-                            <FlaskConical size={15} />
-                          </button>
                         </div>
                       </td>
                     </tr>
+                    {open && (
+                      <tr className="detail-row">
+                        <td colSpan={13}>
+                          <ProfileDetail state={state} l={l} />
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -380,101 +517,19 @@ export default function TrackingPage() {
         )}
       </Section>
 
-      <Section
-        title={l("Lịch sử lỗi tự động", "Automatic error history", "自动错误历史")}
-        action={
-          <span className="runtime-summary">
-            {diagnosticHistory.data?.items?.length || 0} {l("lỗi gần nhất", "recent errors", "条最近错误")}
-            {Boolean(diagnosticHistory.data?.items?.length) && (
-              <button
-                type="button"
-                className="secondary-button"
-                style={{ marginLeft: 12 }}
-                disabled={Boolean(busyAction)}
-                onClick={() => void clearDiagnostics()}
-              >
-                <Trash2 size={14} /> {l("Xóa lỗi", "Clear errors", "清除错误")}
-              </button>
-            )}
-          </span>
-        }
-      >
-        {diagnosticHistory.error && !diagnosticHistory.data ? (
-          <EmptyState error message={diagnosticHistory.error} />
-        ) : !diagnosticHistory.data?.items?.length ? (
-          <EmptyState message={l("Chưa có ảnh lỗi nào.", "No error screenshots yet.", "暂无错误截图。")} />
-        ) : (
-          <div className="diagnostic-history-grid">
-            {diagnosticHistory.data.items.map((item) => (
-              <button
-                type="button"
-                className="diagnostic-history-card"
-                key={item.event_id}
-                onClick={() => void openDiagnostic(item)}
-              >
-                <div>
-                  <strong>{item.platform.toUpperCase()}</strong>
-                  <time>{new Date(item.occurred_at).toLocaleString()}</time>
-                </div>
-                <span>
-                  Profile {item.profile_id || "-"} · Video {item.video_id || "-"}
-                </span>
-                <p>{item.error || l("Lỗi không xác định", "Unknown error", "未知错误")}</p>
-                <small>
-                  {item.screenshot_available
-                    ? l("Bấm để xem ảnh", "Click to view screenshot", "点击查看截图")
-                    : item.screenshot_error || l("Không có ảnh", "No screenshot", "无截图")}
-                </small>
-              </button>
-            ))}
-          </div>
-        )}
-      </Section>
-
-      <VideoQueueSection onChanged={profiles.refresh} showFilters hidePublishCenter />
+      <VideoQueueSection
+        title={l("Hàng đợi đăng video Tracking Douyin", "Douyin tracking publish queue", "抖音跟踪发布队列")}
+        profileFilter={(profileId) => douyinProfileIds().has(profileId)}
+        onChanged={profiles.refresh}
+        showFilters
+        hidePublishCenter
+      />
       {seenProfile && (
         <SeenStateModal
           profile={seenProfile}
           active={runtime.data?.profiles[seenProfile.id]?.active ?? seenProfile.running}
           onClose={() => setSeenProfile(null)}
         />
-      )}
-      {testProfile && (
-        <TestUploadModal
-          profile={testProfile}
-          submitting={busyAction === `test-${testProfile.id}`}
-          onClose={() => setTestProfile(null)}
-          onConfirm={() => void startTestUpload()}
-        />
-      )}
-      {selectedDiagnostic && (
-        <Modal
-          title={`${selectedDiagnostic.platform.toUpperCase()} · Profile ${selectedDiagnostic.profile_id || "-"}`}
-          onClose={() => setSelectedDiagnostic(null)}
-          className="diagnostic-image-modal"
-        >
-          <div className="diagnostic-image-detail">
-            <p>{selectedDiagnostic.error}</p>
-            {diagnosticImageError ? (
-              <div className="action-error">{diagnosticImageError}</div>
-            ) : diagnosticImage ? (
-              <img
-                src={diagnosticImage}
-                alt={l("Ảnh màn hình lúc xảy ra lỗi", "Screenshot at failure", "错误发生时的截图")}
-              />
-            ) : selectedDiagnostic.screenshot_available ? (
-              <span>{l("Đang tải ảnh...", "Loading screenshot...", "正在加载截图...")}</span>
-            ) : (
-              <span>
-                {l(
-                  "Không chụp được ảnh cho lỗi này.",
-                  "No screenshot was captured for this error.",
-                  "此错误未能截取屏幕。",
-                )}
-              </span>
-            )}
-          </div>
-        </Modal>
       )}
     </div>
   );

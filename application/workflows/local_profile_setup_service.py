@@ -41,7 +41,6 @@ LOGIN_URLS = (
     "https://www.facebook.com/",
     "https://www.tiktok.com/",
     "https://studio.youtube.com/",
-    "https://www.douyin.com/",
 )
 ACTIVE_SETUP_STATUSES = {"starting", "running", "closing"}
 

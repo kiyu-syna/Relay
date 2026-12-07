@@ -1,22 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { request } from "../../../shared/api/client";
+import { useMemo, useState } from "react";
 import { usePolling } from "../../../shared/hooks/usePolling";
-import type { PlatformKey, PublishTarget, PublisherProfile, PublisherReadiness } from "../../../shared/types";
+import type { PlatformKey, PublishTarget, PublisherProfile } from "../../../shared/types";
 
-type PublishTargetsOptions = {
-  setError: Dispatch<SetStateAction<string>>;
-};
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-export function usePublishTargets({ setError }: PublishTargetsOptions) {
+/** Which Profiles and platforms the batch goes to. Sign-in is checked after the jobs are created, not here. */
+export function usePublishTargets(initial: Record<string, PlatformKey[]> = {}) {
   const profiles = usePolling<{ profiles: PublisherProfile[] }>("/api/publisher/profiles", 10_000);
-  const readiness = usePolling<PublisherReadiness>("/api/publisher/readiness", 2_000);
-  const [targets, setTargets] = useState<Record<string, PlatformKey[]>>({});
-  const [checkingReady, setCheckingReady] = useState(false);
-  const readinessRequestRef = useRef("");
+  const [targets, setTargets] = useState<Record<string, PlatformKey[]>>(initial);
 
   const selectedTargets = useMemo<PublishTarget[]>(
     () =>
@@ -25,49 +14,6 @@ export function usePublishTargets({ setError }: PublishTargetsOptions) {
         .map(([profileId, platforms]) => ({ profile_id: profileId, platforms })),
     [targets],
   );
-  const selectedTargetSignature = useMemo(
-    () =>
-      selectedTargets
-        .map((target) => `${target.profile_id}:${[...target.platforms].sort().join(",")}`)
-        .sort()
-        .join("|"),
-    [selectedTargets],
-  );
-  const readinessByKey = useMemo(
-    () => new Map((readiness.data?.checks || []).map((check) => [`${check.profile_id}:${check.platform}`, check])),
-    [readiness.data],
-  );
-  const selectedChecks = selectedTargets.flatMap((target) =>
-    target.platforms.map((platform) => readinessByKey.get(`${target.profile_id}:${platform}`)),
-  );
-  const selectedTargetsReady = selectedChecks.length > 0 && selectedChecks.every((check) => check?.ready);
-  const selectedTargetsChecking = selectedChecks.some((check) => check?.status === "checking");
-
-  useEffect(() => {
-    if (!selectedTargetSignature) {
-      readinessRequestRef.current = "";
-      return;
-    }
-    if (readinessRequestRef.current === selectedTargetSignature) return;
-    const requestedSignature = selectedTargetSignature;
-    readinessRequestRef.current = requestedSignature;
-    setCheckingReady(true);
-    void request<PublisherReadiness>("/api/publisher/readiness/refresh", {
-      method: "POST",
-      body: { targets: selectedTargets, force: true },
-      timeoutMs: 120_000,
-    })
-      .then(() => readiness.refresh())
-      .catch((error: unknown) => {
-        if (readinessRequestRef.current !== requestedSignature) return;
-        readinessRequestRef.current = "";
-        setError(errorText(error));
-      })
-      .finally(() => {
-        if (readinessRequestRef.current === requestedSignature) setCheckingReady(false);
-      });
-  }, [selectedTargetSignature, selectedTargets, readiness, setError]);
-
   function toggleProfile(profile: PublisherProfile) {
     if (!profile.available) return;
     setTargets((current) => {
@@ -97,10 +43,7 @@ export function usePublishTargets({ setError }: PublishTargetsOptions) {
   return {
     profiles,
     targets,
-    checkingReady,
     selectedTargets,
-    selectedTargetsReady,
-    selectedTargetsChecking,
     toggleProfile,
     togglePlatform,
   };

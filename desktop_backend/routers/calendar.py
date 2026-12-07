@@ -38,6 +38,7 @@ def register_routes(app, context, protected, *, calendar) -> None:
                 hours=payload.hours,
                 window_start=payload.window_start,
                 window_end=payload.window_end,
+                jitter_minutes=payload.jitter_minutes,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))

@@ -147,8 +147,6 @@ class ManualPublishService:
         )
         if not requested_items:
             raise ValueError("Hãy chọn ít nhất một video local.")
-        if len(requested_items) > 50:
-            raise ValueError("Mỗi lần chỉ được chọn tối đa 50 video.")
         if not request.targets:
             raise ValueError("Hãy chọn ít nhất một Profile để đăng.")
 
@@ -198,16 +196,6 @@ class ManualPublishService:
                 )
             normalized_targets.append(ManualPublishTarget(profile_id, platforms))
 
-        for target in normalized_targets:
-            readiness = self.ready_check.ensure_ready(
-                target.profile_id,
-                target.platforms,
-                force=False,
-            )
-            if not readiness.get("ready"):
-                detail = str(readiness.get("message") or "Tài khoản chưa sẵn sàng.")
-                raise RuntimeError(f"Kiểm tra sẵn sàng Profile {target.profile_id}: {detail}")
-
         batch_id = uuid4().hex[:12]
         batch_name = str(request.batch_name or "").strip()[:160]
         if not batch_name:
@@ -256,6 +244,15 @@ class ManualPublishService:
                         "job": result.get("job"),
                     }
                 )
+        # Sign-in is checked after the jobs exist (in the background); the scheduler holds a job
+        # back until its accounts are ready, so a missing session never blocks creating jobs.
+        try:
+            self.ready_check.start_checks(
+                ((target.profile_id, target.platforms) for target in normalized_targets),
+                force=False,
+            )
+        except Exception:  # noqa: BLE001 - a failed check must not undo the created jobs
+            logger.exception("Could not start the sign-in check after creating jobs")
         return {
             "ok": True,
             "batch_id": batch_id,

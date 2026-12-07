@@ -31,6 +31,7 @@ from services.runtime.workload_coordinator import workload_snapshot
 
 
 RuntimeListener = Callable[[dict], None]
+STOP_GRACE_SECONDS = 3.0
 PROFILE_START_STAGGER_SECONDS = 5.0
 SCAN_JITTER_MIN_SECONDS = 5.0
 SCAN_JITTER_MAX_SECONDS = 15.0
@@ -336,9 +337,55 @@ class TrackingRuntimeService:
             message="Đang dừng và đóng cửa sổ Profile",
         )
         logger.info("[Tiến trình theo dõi] Đã gửi lệnh dừng Profile %s.", profile_id)
-        if close_browsers:
+        if stop_event is not None:
+            threading.Thread(
+                target=self._close_then_finish_stop,
+                args=(profile_id, stop_event, close_browsers),
+                daemon=True,
+                name=f"finish-stop-{profile_id}",
+            ).start()
+        elif close_browsers:
             self._close_profile_browsers_async(profile_id)
         return snapshot
+
+    def _close_then_finish_stop(self, profile_id: str, stop_event: threading.Event, close_browsers: bool) -> None:
+        """Close the Profile's browsers, then show it as stopped at once instead of waiting out the whole grace period."""
+        if close_browsers:
+            closer = threading.Thread(
+                target=self._close_profile_browsers,
+                args=(str(profile_id),),
+                daemon=True,
+                name=f"close-profile-{profile_id}",
+            )
+            closer.start()
+            closer.join(STOP_GRACE_SECONDS)
+        else:
+            time.sleep(0.2)
+        self._finish_stop_if_stuck(profile_id, stop_event)
+
+    def _finish_stop_after_grace(self, profile_id: str, stop_event: threading.Event) -> None:
+        time.sleep(STOP_GRACE_SECONDS)
+        self._finish_stop_if_stuck(profile_id, stop_event)
+
+    def _finish_stop_if_stuck(self, profile_id: str, stop_event: threading.Event) -> None:
+        """Show the Profile as stopped when its thread is still winding down STOP_GRACE_SECONDS after Stop.
+
+        The thread ends by itself once its browser is closed; this only stops the screen from saying
+        "Đang dừng" while that happens. A Profile that was started again in the meantime is left alone.
+        """
+        with self._lock:
+            state = self._states.get(profile_id) or {}
+            if state.get("stop_event") is not stop_event or str(state.get("status")) != "stopping":
+                return
+        logger.info("[Tiến trình theo dõi] Profile %s chưa kết thúc luồng sau lệnh dừng; đánh dấu đã dừng.", profile_id)
+        self._set_state(
+            profile_id,
+            status="stopped",
+            message="Đã dừng",
+            current_source="",
+            stop_event=None,
+            thread=None,
+        )
 
     def start_all(self) -> dict:
         profiles = config.load_profile_configs()
@@ -493,7 +540,7 @@ class TrackingRuntimeService:
         timestamp = _now()
         with self._lock:
             state = self._states.setdefault(profile_id, {})
-            if str(state.get("status")) == "stopping":
+            if str(state.get("status")) in {"stopping", "stopped"}:
                 return self._public_state(profile_id, state)
             health = dict(state.get("source_health") or {})
             item = dict(health.get(source_key) or {})
@@ -865,9 +912,10 @@ class TrackingRuntimeService:
                             + scan_jitter
                         )
                         logger.info(
-                            "[Tiến trình theo dõi] Profile %s sẽ quét lại %s sau khoảng %s phút %.0f giây.",
+                            "[Tiến trình theo dõi] Profile %s sẽ quét lại %s lúc %s (sau khoảng %s phút %.0f giây).",
                             profile_id,
                             label_text,
+                            time.strftime("%H:%M:%S", time.localtime(next_scan_at[source_key])),
                             source["check_interval_minutes"],
                             scan_jitter,
                         )
@@ -878,7 +926,9 @@ class TrackingRuntimeService:
             stop_event.set()
             if watcher_session is not None:
                 watcher_session.close()
-            processing_executor.shutdown(wait=True, cancel_futures=True)
+            # Stopping must not wait for a video that is still being processed: closing the browser makes its
+            # upload fail at once, and anything else finishes in the background without holding the Profile.
+            processing_executor.shutdown(wait=False, cancel_futures=True)
 
     def _close_profile_browsers_async(self, profile_id: str) -> None:
         threading.Thread(

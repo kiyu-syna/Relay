@@ -29,13 +29,12 @@ export function usePublishCenter() {
     setMessage,
     setError,
   });
-  const targetSelection = usePublishTargets({ setError });
+  const targetSelection = usePublishTargets();
   const queue = usePublishQueue({ l, setMessage, setError });
   const itemsReady = parkUnscheduled ? draft.items.length > 0 && draft.missingCaptionCount === 0 : draft.validItems;
   const canSubmit =
     itemsReady &&
     targetSelection.selectedTargets.length > 0 &&
-    targetSelection.selectedTargetsReady &&
     Boolean(draft.batchName.trim()) &&
     !aiGenerating &&
     !submitting;

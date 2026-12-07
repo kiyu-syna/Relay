@@ -53,6 +53,27 @@ class DouyinSelectionServiceTests(unittest.TestCase):
             for video_id in ("10001", "10002", "10003")
         ]
 
+    def test_basket_becomes_a_draft_in_the_order_added(self):
+        draft = self.service.submit_basket(self.videos())
+        self.assertEqual(draft["status"], "ready")
+        self.assertEqual([item["video_id"] for item in draft["items"]], ["10001", "10002", "10003"])
+        self.assertEqual(self.service.active()["id"], draft["id"])
+        self.assertEqual(self.downloaded_ids, [])
+
+    def test_basket_does_not_hide_an_unfinished_draft(self):
+        first = self.service.submit_basket(self.videos())
+        with self.assertRaises(RuntimeError):
+            self.service.submit_basket(self.videos())
+        self.assertEqual(self.service.active()["id"], first["id"])
+        self.service.cancel(first["id"])
+        self.assertEqual(self.service.submit_basket(self.videos())["status"], "ready")
+
+    def test_basket_replaces_a_selection_left_open_and_leaves_nothing_behind_on_failure(self):
+        self.service.create("https://www.douyin.com/user/source")
+        with self.assertRaises(ValueError):
+            self.service.submit_basket([{"video_id": "x"}])
+        self.assertIsNone(self.service.active())
+
     def test_completes_selection_with_original_order_and_deduplicates_ids(self):
         session = self.service.create("https://www.douyin.com/user/source")
         items = self.videos()

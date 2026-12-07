@@ -158,6 +158,7 @@ class ExtensionUploadService:
                 {
                     "id": str(profile_id),
                     "name": str(profile.get("name") or f"Profile {profile_id}"),
+                    "avatar": str(profile.get("avatar") or ""),
                     "enabled": enabled,
                     "available": available,
                     "platforms": platforms,
@@ -461,8 +462,13 @@ class ExtensionUploadService:
         current = self.jobs.get_job(str(profile_id), str(video_id))
         if current is None or str(current.get("source_key") or "") not in INGEST_SOURCE_KEYS:
             return None
-        if not str(current.get("status") or "").startswith("failed"):
+        status = str(current.get("status") or "")
+        if not (status.startswith("failed") or status == "cancelled"):
             return current
+        running = self._threads.get(self._job_key(str(profile_id), str(video_id)))
+        if running and running.is_alive():
+            # A stopped upload whose browser step has not given up yet: starting again now would do nothing.
+            raise RuntimeError("Lượt đăng trước vẫn chưa dừng hẳn. Hãy đợi ít phút rồi thử lại.")
         download_path = Path(str(current.get("download_path") or ""))
         if not download_path.is_file():
             raise FileNotFoundError("Không còn bản sao video do Relay quản lý để thử lại.")
@@ -479,6 +485,6 @@ class ExtensionUploadService:
             "target_display_name": str(current.get("source_label") or LOCAL_SOURCE_LABEL),
             "enabled": True,
         }
-        self.jobs.retry_job(str(profile_id), str(video_id))
+        self.jobs.retry_job(str(profile_id), str(video_id), include_cancelled=True)
         self._start_processing(str(profile_id), profile, video, source, download_path)
         return self.jobs.get_job(str(profile_id), str(video_id))

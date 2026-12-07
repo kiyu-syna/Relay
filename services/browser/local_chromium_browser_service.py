@@ -11,7 +11,8 @@ from typing import Any
 import psutil
 from playwright.sync_api import sync_playwright
 
-from services.browser import shared_browser_pump
+from services.browser.dialogs import answer_browser_dialogs, answer_dialogs
+from services.browser import driver_watchdog, shared_browser_pump
 from services.browser.local_chromium_config import (
     LocalChromiumConfig,
     LocalChromiumError,
@@ -235,16 +236,27 @@ def _launch_args(
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-session-crashed-bubble",
+        "--disable-blink-features=AutomationControlled",
+        # Facebook and YouTube are reached over QUIC (UDP) first. On a network that drops UDP the tab can sit
+        # on about:blank until the page times out; plain TCP/HTTP2 has no such wait.
+        "--disable-quic",
+        # A window nobody looks at (hidden, behind others, minimised) must not be slowed down: Chromium otherwise
+        # freezes its tabs, and a page opened in one never gets to commit its first navigation.
+        "--disable-backgrounding-occluded-windows",
+        "--disable-renderer-backgrounding",
+        "--disable-background-timer-throttling",
     ]
+    # One --disable-features flag only (the last one wins), so every feature to switch off is collected here.
+    disabled_features = ["CalculateNativeWinOcclusion"]
     if safe_mode:
         args.extend(
             (
                 "--disable-extensions",
                 "--disable-gpu",
                 "--disable-background-mode",
-                "--disable-features=OptimizationHints",
             )
         )
+        disabled_features.append("OptimizationHints")
     elif resource_saving and not visible:
         args.extend(
             (
@@ -256,15 +268,17 @@ def _launch_args(
                 "--disable-sync",
                 "--mute-audio",
                 "--no-service-autorun",
-                "--renderer-process-limit=2",
+                # No renderer-process limit: tabs shared one process, so a Facebook upload in one tab starved the
+                # YouTube tab opened beside it (its first navigation never committed).
                 "--force-prefers-reduced-motion",
                 "--disable-background-networking",
                 "--disable-breakpad",
                 "--disable-domain-reliability",
                 "--js-flags=--max-old-space-size=256",
-                "--disable-features=OptimizationHints,MediaRouter,Translate,AutofillServerCommunication",
             )
         )
+        disabled_features.extend(("OptimizationHints", "MediaRouter", "Translate", "AutofillServerCommunication"))
+    args.append("--disable-features=" + ",".join(dict.fromkeys(disabled_features)))
     if config.background and (safe_mode or not config.headless) and not visible:
         args.extend(("--window-position=80,60", "--window-size=1280,720"))
     elif visible:
@@ -293,8 +307,10 @@ def local_chromium_launch_options(
             resource_saving=resource_saving,
         ),
     }
+    ignored_args = ["--enable-automation"]
     if not safe_mode and not resource_saving:
-        options["ignore_default_args"] = ["--disable-extensions"]
+        ignored_args.append("--disable-extensions")
+    options["ignore_default_args"] = ignored_args
     if options["headless"]:
         user_agent = _chrome_user_agent(config.executable_path)
         if user_agent:
@@ -357,6 +373,7 @@ def _launch_persistent_browser(
                     resource_saving=resource_saving,
                 )
             )
+            answer_dialogs(context)
             browser = LocalPersistentBrowser(context)
             _record_health(
                 config.key,
@@ -454,6 +471,7 @@ def _attach_to_running_browser(
         )
         if not browser.contexts:
             raise LocalChromiumError("Chromium đang chạy nhưng CDP không có context.")
+        answer_browser_dialogs(browser)
         return manager, playwright, AttachedLocalBrowser(browser)
     except Exception as exc:
         try:
@@ -584,6 +602,7 @@ def connected_local_chromium_profile(
                 _manager, playwright, browser = attached
                 _record_health(config.key, "healthy", attached=True)
                 shared_browser_pump.register(lambda ms: _pump_attachment(browser, ms))
+                watch = driver_watchdog.register(playwright)
                 try:
                     yield browser
                 finally:
@@ -592,6 +611,8 @@ def connected_local_chromium_profile(
                         playwright.stop()
                     except Exception:
                         pass
+                    finally:
+                        driver_watchdog.unregister(watch)
                     _release_active_session(config)
                 return
         raise LocalChromiumError(
@@ -606,6 +627,7 @@ def connected_local_chromium_profile(
         raise LocalChromiumError("Không kết nối được Chromium vừa mở qua CDP.")
     _manager, playwright, browser = attached
     shared_browser_pump.register(lambda ms: _pump_attachment(browser, ms))
+    watch = driver_watchdog.register(playwright)
     try:
         yield browser
     finally:
@@ -614,6 +636,8 @@ def connected_local_chromium_profile(
             playwright.stop()
         except Exception:
             pass
+        finally:
+            driver_watchdog.unregister(watch)
         _release_active_session(config)
         keeper.join(timeout=60)
 

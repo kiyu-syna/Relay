@@ -82,6 +82,17 @@ class VideoJobStoreTests(unittest.TestCase):
         self.assertEqual(job["platforms"]["tiktok"]["status"], "disabled")
         self.assertEqual(job["platforms"]["facebook"]["status"], "pending")
 
+    def test_post_url_is_saved_with_the_platform_and_kept_by_later_updates(self):
+        self.store.ensure_job("1", self.video, self.profile, "source-a", "Nguồn A")
+        self.store.set_platform_status(
+            "1", self.video.aweme_id, "youtube", "success", post_url="https://youtube.com/shorts/abcdefghijk"
+        )
+        self.store.set_platform_status("1", self.video.aweme_id, "youtube", "success")
+
+        job = VideoJobStore(self.store_path).get_job("1", self.video.aweme_id)
+
+        self.assertEqual(job["platforms"]["youtube"]["post_url"], "https://youtube.com/shorts/abcdefghijk")
+
     def test_job_persists_caption_download_and_platform_status(self):
         self.store.ensure_job("1", self.video, self.profile, "source-a", "Nguồn A")
         self.store.set_caption("1", self.video.aweme_id, "Caption #tag")
@@ -134,6 +145,23 @@ class VideoJobStoreTests(unittest.TestCase):
         self.assertFalse(self.store.claim("1", self.video.aweme_id))
         self.store.release("1", self.video.aweme_id)
         self.assertTrue(self.store.claim("1", self.video.aweme_id))
+
+    def test_stopped_job_is_retried_only_when_asked_and_keeps_finished_platforms(self):
+        self.store.ensure_job("1", self.video, self.profile)
+        self.store.set_caption("1", self.video.aweme_id, "Caption #tag")
+        self.store.set_download_path("1", self.video.aweme_id, "C:/video.mp4")
+        self.store.set_platform_status("1", self.video.aweme_id, "facebook", "success")
+        self.store.set_platform_status("1", self.video.aweme_id, "tiktok", "uploading")
+        self.store.set_status("1", self.video.aweme_id, "uploading")
+        self.store.cancel_job("1", self.video.aweme_id, "stopped")
+
+        untouched = self.store.retry_job("1", self.video.aweme_id)
+        self.assertEqual(untouched["status"], "cancelled")
+
+        retried = self.store.retry_job("1", self.video.aweme_id, include_cancelled=True)
+        self.assertEqual(retried["status"], "downloaded")
+        self.assertEqual(retried["platforms"]["facebook"]["status"], "success")
+        self.assertEqual(retried["platforms"]["tiktok"]["status"], "pending")
 
     def test_failed_job_can_be_retried_or_cancelled(self):
         self.store.ensure_job("1", self.video, self.profile)
@@ -253,16 +281,20 @@ class VideoJobStoreTests(unittest.TestCase):
         remaining = self.store.list_jobs()
         self.assertEqual([job["batch_id"] for job in remaining], ["batch-1"])
 
-    def test_reset_queue_refuses_to_partially_clear_when_a_job_is_active(self):
+    def test_reset_queue_cancels_a_job_that_is_being_processed_instead_of_refusing(self):
         second_video = make_video("456")
         self.store.ensure_job("1", self.video, self.profile)
         self.store.ensure_job("2", second_video, self.profile)
         self.assertTrue(self.store.claim("2", second_video.aweme_id))
 
-        with self.assertRaisesRegex(RuntimeError, "dừng Profile"):
-            self.store.dismiss_jobs()
+        result = self.store.dismiss_jobs()
 
-        self.assertEqual(len(self.store.list_jobs()), 2)
+        self.assertEqual(result["reset_count"], 2)
+        self.assertEqual(result["cancelled_active"], 1)
+        self.assertEqual(self.store.list_jobs(), [])
+        # The worker of the running video finds "cancelled" and stops further uploads.
+        running = self.store.get_job("2", second_video.aweme_id)
+        self.assertEqual(running["status"], "cancelled")
 
     def test_retry_preserves_platform_skipped_for_copyright(self):
         profile = {

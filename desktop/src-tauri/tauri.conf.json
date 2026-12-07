@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Relay",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.dynatool.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -27,7 +27,18 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' customprotocol: asset: http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' asset: http://127.0.0.1:* data: blob:; media-src 'self' asset: http://127.0.0.1:* blob:"
+      "csp": "default-src 'self' customprotocol: asset: http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' asset: http://127.0.0.1:* https: data: blob:; media-src 'self' asset: http://127.0.0.1:* blob: https:; frame-src https://open.douyin.com http://127.0.0.1:*"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENDOEREMDEyODVDMjJFMUYKUldRZkxzS0ZFdENOektLL2hjYVpMR1BzRDFIZXJ6Y3J4bTFuOUV3UmFucnh4aHFEaE9yS1VSeDQK",
+      "endpoints": [
+        "https://github.com/kiyu-syna/Dyna-Tool/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   },
   "bundle": {

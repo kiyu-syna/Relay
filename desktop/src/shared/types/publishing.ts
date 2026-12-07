@@ -36,6 +36,7 @@ export type Job = {
 export type PublisherProfile = {
   id: string;
   name: string;
+  avatar?: string;
   enabled: boolean;
   available: boolean;
   platforms: Record<PlatformKey, boolean>;

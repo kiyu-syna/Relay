@@ -1,6 +1,6 @@
 {
   "name": "dyna-tool-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "productName": "Relay",
   "private": true,
   "description": "Tauri and React desktop interface for Relay (Electron fallback retained)",
@@ -16,6 +16,7 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx}\" vite.config.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "release": "powershell -ExecutionPolicy Bypass -File scripts/release.ps1",
     "package:win": "powershell -ExecutionPolicy Bypass -File scripts/run-tauri.ps1 build --bundles nsis",
     "package:electron": "powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1",
     "package:tauri": "powershell -ExecutionPolicy Bypass -File scripts/run-tauri.ps1 build --bundles nsis",
@@ -31,6 +32,7 @@
     "@tauri-apps/plugin-opener": "^2.5.5",
     "lucide-react": "^0.468.0",
     "opencc-js": "^1.0.5",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -41,6 +43,7 @@
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
     "@types/node": "^22.10.5",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.3",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",

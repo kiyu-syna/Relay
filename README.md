@@ -1,200 +1,126 @@
 # Relay
 
-<div align="center">
+Relay is a Windows desktop application for finding, preparing and publishing short vertical videos to TikTok, YouTube Shorts and Facebook Reels.
 
-![Relay](desktop/src-tauri/icons/128x128.png)
+The interface is built with Tauri 2 and React. A local Python service does the work: it follows sources, downloads videos, drives the browser for uploads and keeps the job queue.
 
-### Automated Video Processing & Multi-Platform Publishing Powerhouse
+## Features
 
-[![Release](https://img.shields.io/github/v/release/kiyu-syna/Dyna-Tool?style=flat-square&color=blue)](https://github.com/kiyu-syna/Dyna-Tool/releases)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078d7?style=flat-square&logo=windows)](https://www.microsoft.com/windows)
-[![Python](https://img.shields.io/badge/Python-3.11+-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square&logo=tauri&logoColor=white)](https://tauri.app/)
-[![React](https://img.shields.io/badge/Frontend-React%2019-61dafb?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
+- **Profiles.** Each profile has its own browser session, target platforms, caption settings and schedule.
+- **Douyin tracking.** Watches the sources of a profile and queues new videos.
+- **Discovery.** Searches Douyin, filters and ranks the results, and keeps selected videos for later.
+- **Publishing.** Posts local files, links or videos sent from a phone, immediately or on a calendar, to several platforms in parallel.
+- **Captions.** Translates and writes captions with an AI provider configured in Settings.
+- **Telegram.** Sends job results and alerts, and accepts remote actions.
+- **Background operation.** Closing the window keeps Relay running in the system tray.
+- **Updates.** The installed application checks for new releases and installs them when you ask.
 
-**Relay** is an advanced desktop automation platform engineered for high-efficiency vertical video processing, content ingestion, and scheduled publishing across multiple platforms (TikTok, YouTube Shorts, Facebook Reels).
+The interface is available in Vietnamese, English, Simplified Chinese and Traditional Chinese.
 
-Built with a lightning-fast **Tauri v2 (Rust + WebView2 + React)** front-end and an asynchronous **Python** backend orchestration engine.
+### Optional integration: DynaCut
 
-[Features](#-key-features) • [Installation](#-installation--setup) • [Quick Start](#-quick-start) • [247-background-operation](#-247-background-operation) • [Project Structure](#-project-structure)
+DynaCut is a separate program that translates videos automatically. Relay does not require it. When it is installed on the same computer, the integration can be turned on or off under **Settings > Integrations**, and the translation actions appear in Discovery and Saved.
 
----
+## Installation
 
-</div>
+Requirements: Windows 10 or 11 (64-bit).
 
-## ✨ Key Features
+1. Download `Relay_<version>_x64-setup.exe` from the [Releases](https://github.com/kiyu-syna/Dyna-Tool/releases) page.
+2. Run the installer.
 
-- **⚡ Multi-Platform Publishing Automation**
-  - High-precision browser automation powered by Playwright and isolated Chrome profiles.
-  - Native upload pipelines for **TikTok**, **YouTube Studio (Shorts)**, and **Facebook Reels**.
-  - Advanced anti-detection, custom proxy support, and persistent session state handling.
+Relay downloads its own Chromium runtime from within the application. Some media operations also need `ffmpeg` and `ffprobe`, available on `PATH` or in `C:\ffmpeg\bin`.
 
-- **📥 Video Ingestion & Processing Pipeline**
-  - Automated tracking, vertical video parsing, and automated media transformation.
-  - Video format standardization, caption burning, and FFmpeg transcoding pipelines.
+### Browser extension
 
-- **🪟 Ultra-Lightweight Desktop Shell (Tauri v2)**
-  - Native Windows desktop application with negligible RAM footprint (~60MB idle vs. 300MB+ in Electron).
-  - **System Tray Integration:** Closes to the system tray (`[X]` hides to tray) to maintain continuous 24/7 background tasks without cluttering your taskbar.
+The extension adds a Relay button to Douyin videos so they can be sent to the application. It is loaded unpacked from `extensions/douyin_downloader_9.0.58`; see [extensions/README.txt](extensions/README.txt) for the steps.
 
-- **🔔 Telegram Bot & Remote Command Center**
-  - Real-time job status notifications, confirmation prompts, upload success/failure alerts, and system health monitoring.
+## Development
 
----
+Requirements:
 
-## 🏗️ Project Structure
+- Python 3.11 or later
+- Node.js 20 or later
+- Rust (stable)
+- Visual Studio Build Tools with the C++ workload
 
-```text
-Relay/
-├── main.py                      # Application bootstrap script
-├── Chay_Dyna_TreoMay.bat        # Optimized launcher for continuous background runtime
-├── Tao_Shortcut_Desktop.bat     # Windows desktop shortcut generator
-├── core/                        # Central configuration, logging, and shared utilities
-├── services/                    # Domain services (browser orchestration, media, tracking)
-├── profile_automation/          # Browser automation, upload pipelines, profile managers
-│   ├── uploaders/               # YouTube, TikTok, and Facebook uploader implementations
-│   └── profiles/                # Isolated channel profiles and settings
-├── desktop/                     # Tauri v2 + React 19 frontend application
-│   ├── src/                     # React UI components, virtual tables, and hooks
-│   └── src-tauri/               # Rust desktop shell, system tray, and native bridge
-├── desktop_backend/             # Python IPC/REST server serving desktop UI requests
-├── cloud/telegram-relay/        # Cloudflare Worker hosting the shared Telegram bot
-├── runtime/                     # Working directories, SQLite history, and temp cache (untracked)
-└── tests/                       # Cross-domain unit and integration test suites
-```
-
----
-
-## 💻 System Requirements
-
-- **Operating System:** Windows 10 (64-bit) or Windows 11
-- **Python:** Version 3.11 or higher
-- **Node.js:** Node.js 20+ and npm
-- **C++ Build Tools:** Visual Studio C++ Build Tools (required only when compiling Tauri from source)
-- **Browser:** Google Chrome or Chromium installed on the host machine
-
----
-
-## 📦 Installation & Setup
-
-### 1. Download Pre-built Release (Recommended for Users)
-If you simply want to use the application without building from source:
-1. Navigate to the **[Releases](https://github.com/kiyu-syna/Dyna-Tool/releases)** page.
-2. Download the latest installer: `Dyna_Setup.exe`.
-3. Run the installer to set up Relay with desktop and Start Menu shortcuts.
-
----
-
-### 2. Development Setup (From Source)
-
-#### Step 1: Clone the Repository
 ```powershell
 git clone https://github.com/kiyu-syna/Dyna-Tool.git
 cd Dyna-Tool
-```
-
-#### Step 2: Set Up Python Virtual Environment
-```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-#### Step 3: Install Desktop Dependencies & Build Assets
-```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 cd desktop
 npm ci
-npm run build
-cd ..
-```
-
-#### Step 4: Configure Local Settings
-Copy the example configuration to initialize your local settings:
-```powershell
-Copy-Item config/settings.example.json config/settings.json
-```
-> **Security Notice:** Never commit `config/settings.json`, API keys, or Telegram bot tokens into version control.
-
----
-
-## 🚀 Quick Start
-
-### Running in Development Mode
-Launch both the Tauri desktop UI and local backend services:
-```powershell
-.\.venv\Scripts\python.exe main.py
-```
-*Or directly through npm in the `desktop/` directory:*
-```powershell
-cd desktop
 npm run dev
 ```
 
----
+Development builds never update themselves.
 
-## 🌙 24/7 Background Operation
+### Tests
 
-Relay is engineered to run seamlessly around the clock on your workstation without causing UI lag or memory bottlenecks:
-
-1. **System Tray Mode:**
-   - Clicking the close button **`[X]`** hides the window directly to the Windows System Tray (next to the clock).
-   - Left-click the tray icon to toggle the window.
-   - Right-click the tray icon for options to show, hide, or completely quit the process.
-
-2. **Personal In-Place Launcher:**
-   - Execute `Chay_Dyna_TreoMay.bat` to launch the compiled release binary directly using your current workspace configurations and profiles without duplication.
-   - Run `Tao_Shortcut_Desktop.bat` to create a 1-click Desktop shortcut.
-
-3. **RAM & CPU Optimization Recommendations:**
-   - **Concurrency Limit:** Keep `MAX_CONCURRENT_UPLOADS` set to 1 or 2 in `config/settings.json` to avoid multi-browser memory spikes.
-   - **Windows Power Settings:** Set your screen to turn off after 5 minutes, but configure **Sleep** to **Never** when plugged in.
-
----
-
-## 🛠️ Building Standalone Binaries
-
-To produce standalone release executables and an NSIS Windows installer:
+From the project root:
 
 ```powershell
-cd desktop
+.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py"
+```
+
+From `desktop`:
+
+```powershell
+npm test
+```
+
+```powershell
+npm run lint
+```
+
+### Building an installer
+
+From `desktop`:
+
+```powershell
 npm run package:win
 ```
 
-The output installer will be packaged in:
-```text
-desktop/src-tauri/target/release/bundle/nsis/Dyna_0.1.0_x64-setup.exe
-```
+The installer is written to `desktop/src-tauri/target/release/bundle/nsis/`.
 
----
+### Releasing
 
-## 🧪 Testing
+Installed copies read `latest.json` from the latest GitHub release and accept only installers signed with the release key. The release script expects that key at `%USERPROFILE%\.tauri\relay.key`.
 
-Execute the test suites from the project root:
+Build a signed installer without publishing it:
 
 ```powershell
-# Run backend unit and integration tests
-.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py" -q
-
-# Run frontend test suite
-cd desktop
-npm run test
+npm run release -- -Version 0.2.0
 ```
 
----
+Build and publish it as a GitHub release (requires the GitHub CLI):
 
-## 🛡️ Security & Privacy
+```powershell
+npm run release -- -Version 0.2.0 -Publish -Notes "What changed"
+```
 
-- **Zero Credential Leaking:** User login sessions, SQLite activity history, and authentication tokens are kept isolated inside `runtime/` and local browser profile data directories.
-- **Git Safety:** Sensitive files, API secrets, and compiled distribution packages are enforced in `.gitignore`.
+Do not mark a release as a pre-release, or installed copies will not see it. Keep a backup of the key: without it, installed copies cannot receive further updates.
 
----
+## Project layout
 
-## 🙏 Acknowledgements & Third-Party Credits
+| Path | Contents |
+| --- | --- |
+| `desktop/src` | React interface |
+| `desktop/src-tauri` | Tauri shell, tray icon and updater |
+| `desktop_backend` | Local HTTP API used by the interface |
+| `application` | Use cases: tracking, discovery, publishing, processing |
+| `services` | Browser, media, integration and runtime services |
+| `profile_automation` | Upload automation and source watchers |
+| `core` | Configuration and shared utilities |
+| `cloud/telegram-relay` | Cloudflare Worker behind the Telegram bot |
+| `extensions` | Browser extension |
 
-- **[Tauri](https://tauri.app/)** - High-performance desktop application framework.
-- **[Playwright](https://playwright.dev/)** - Reliable end-to-end browser automation.
+## Data and privacy
 
----
+Profiles, browser sessions, settings and queue state stay on your computer. Profile configurations and `config/settings.json` are excluded from version control; do not commit credentials.
 
-## 📄 License
+## Third-party code
 
-This project is licensed under the [MIT License](LICENSE). See the LICENSE file for details.
+The Douyin request signing in `services/media_ingest/vendor/douyin` is adapted from [Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API) under the Apache License 2.0. See the notice and license in that folder.
+
+Use Relay only with content you have the right to publish, and follow the terms of each platform.

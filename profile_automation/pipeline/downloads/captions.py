@@ -122,9 +122,35 @@ def use_auto_translate(profile: dict) -> bool:
     return bool((profile.get("caption_options") or {}).get("auto_translate", False))
 
 
+def use_ai_generated_caption(profile: dict) -> bool:
+    options = profile.get("caption_options") or {}
+    return bool(options.get("ai_generate", False)) and bool(str(options.get("ai_generate_prompt") or "").strip())
+
+
+GENERATE_SYSTEM_PROMPT = (
+    "Bạn viết mô tả để đăng một video lên mạng xã hội. Hãy viết đúng MỘT mô tả hoàn chỉnh theo yêu cầu "
+    "của người dùng. Chỉ trả về nội dung mô tả cuối cùng: không giải thích, không đặt trong dấu ngoặc kép, "
+    "không thêm tiêu đề như 'Mô tả:'."
+)
+
+
+def generate_caption_from_prompt(prompt: str) -> str:
+    """A caption written by the configured AI from the prompt alone (the source video's own text is not used)."""
+    from services.translation.caption_translation_service import complete
+
+    text = complete(str(prompt).strip(), GENERATE_SYSTEM_PROMPT)
+    text = text.strip()
+    for prefix in ("Mô tả:", "Caption:", "Description:"):
+        if text.lower().startswith(prefix.lower()):
+            text = text[len(prefix):].strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in {'"', "'"}:
+        text = text[1:-1].strip()
+    return text[:10000]
+
+
 def use_source_original_caption(profile: dict, source_platform: str) -> bool:
-    # A translated caption replaces the raw source text in the uploaders.
-    if use_auto_translate(profile):
+    # A translated or AI-written caption replaces the raw source text in the uploaders.
+    if use_auto_translate(profile) or use_ai_generated_caption(profile):
         return False
     key = f"{str(source_platform or 'douyin').strip().casefold()}_use_original_desc"
     return bool((profile.get("caption_options") or {}).get(key, False))
@@ -138,7 +164,20 @@ def resolve_runtime_caption(
     source_platform: str = "douyin",
 ) -> Optional[str]:
     original = str(getattr(video, "desc", "") or "")
-    if use_auto_translate(profile) and original.strip():
+    if use_ai_generated_caption(profile):
+        try:
+            generated = generate_caption_from_prompt(str((profile.get("caption_options") or {}).get("ai_generate_prompt")))
+            if generated:
+                logger.info("[Profile %s] Đã tạo mô tả AI cho video %s.", profile_id, video.aweme_id)
+                return generated
+        except Exception as exc:  # noqa: BLE001 - the video is still published, with the default caption
+            logger.warning(
+                "[Profile %s] Tạo mô tả AI cho video %s thất bại, dùng mô tả mặc định: %s",
+                profile_id,
+                video.aweme_id,
+                exc,
+            )
+    elif use_auto_translate(profile) and original.strip():
         try:
             from services.translation.caption_translation_service import translate_caption
 

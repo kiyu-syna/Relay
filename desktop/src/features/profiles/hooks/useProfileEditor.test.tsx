@@ -73,4 +73,54 @@ describe("useProfileEditor", () => {
     expect(refresh).toHaveBeenCalledOnce();
     expect(result.current.message).toBe("Profile settings saved");
   });
+
+  it("saves an edit by itself shortly after typing stops, without pressing anything", async () => {
+    const initial = { id: "1", name: "Profile 1", enabled: true, browser: {}, tiktok: { enabled: true } } as ProfileConfig;
+    requestMock.mockImplementation(async (_path, options) =>
+      options?.method === "PUT"
+        ? ({ profile: (options.body as { profile: ProfileConfig }).profile } as never)
+        : ({ profile: initial } as never),
+    );
+    const { result } = renderHook(() => useProfileEditor((_vi, en) => en));
+    await waitFor(() => expect(result.current.profile?.id).toBe("1"));
+
+    vi.useFakeTimers();
+    try {
+      act(() => result.current.update({ name: "Typed" }));
+      expect(requestMock.mock.calls.some(([, options]) => options?.method === "PUT")).toBe(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    await waitFor(() => expect(result.current.hasChanges).toBe(false));
+    const put = requestMock.mock.calls.find(([, options]) => options?.method === "PUT");
+    expect((put?.[1]?.body as { profile: ProfileConfig }).profile.name).toBe("Typed");
+  });
+
+  it("does not keep retrying an edit that failed to save", async () => {
+    const initial = { id: "1", name: "Profile 1", enabled: true, browser: {}, tiktok: { enabled: true } } as ProfileConfig;
+    requestMock.mockImplementation(async (_path, options) => {
+      if (options?.method === "PUT") throw new Error("Chu kỳ kiểm tra phải lớn hơn 0 phút.");
+      return { profile: initial } as never;
+    });
+    const { result } = renderHook(() => useProfileEditor((_vi, en) => en));
+    await waitFor(() => expect(result.current.profile?.id).toBe("1"));
+
+    vi.useFakeTimers();
+    try {
+      act(() => result.current.update({ name: "Bad" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const puts = requestMock.mock.calls.filter(([, options]) => options?.method === "PUT");
+    expect(puts).toHaveLength(1);
+    expect(result.current.messageError).toBe(true);
+  });
 });

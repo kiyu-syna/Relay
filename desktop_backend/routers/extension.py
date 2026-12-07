@@ -3,11 +3,16 @@ from datetime import datetime
 from fastapi import HTTPException
 
 from desktop_backend.schemas import (
+    AssistantCaptionPayload,
     DouyinSelectionCompletePayload,
     DouyinSelectionCreatePayload,
     ExtensionJobPayload,
+    ExtensionSavePayload,
+    ExtensionTranslatePayload,
 )
 from application.publishing.extension_upload_service import ExtensionUploadRequest
+from services.assistant.ai_assistant_service import AiAssistantError
+from services.translation import caption_translation_service as translation
 
 
 def register_routes(app, context, extension_protected, *, APP_VERSION: str) -> None:
@@ -67,6 +72,30 @@ def register_routes(app, context, extension_protected, *, APP_VERSION: str) -> N
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
 
+    @app.post("/api/extension/basket", dependencies=extension_protected, status_code=201)
+    def extension_send_basket(payload: DouyinSelectionCompletePayload) -> dict:
+        try:
+            session = context.douyin_selections.submit_basket(
+                [item.model_dump() for item in payload.items]
+            )
+            return {"ok": True, "session": session}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+
+    @app.post("/api/extension/saved", dependencies=extension_protected, status_code=201)
+    def extension_save_video(payload: ExtensionSavePayload) -> dict:
+        """The Relay button on a Douyin video: keep it on the Saved tab, and with Shift translate it."""
+        try:
+            video_id = context.discovery.keep_from_browser(payload.model_dump(exclude={"translate"}))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        if payload.translate:
+            # Read by the desktop shell, which brings the window forward (see src-tauri/src/lib.rs).
+            print(f"DYNA_SHOW_EDIT {video_id}", flush=True)
+        return {"ok": True, "video_id": video_id}
+
     @app.post(
         "/api/extension/jobs",
         dependencies=extension_protected,
@@ -74,9 +103,13 @@ def register_routes(app, context, extension_protected, *, APP_VERSION: str) -> N
     )
     def extension_submit_job(payload: ExtensionJobPayload) -> dict:
         try:
-            return context.extension_uploads.submit(
-                ExtensionUploadRequest(**payload.model_dump())
-            )
+            data = payload.model_dump()
+            caption = str(data.pop("caption") or "").strip()
+            data["platforms"] = tuple(data["platforms"])
+            if caption:
+                data["description"] = caption
+                data["use_supplied_caption"] = True
+            return context.extension_uploads.submit(ExtensionUploadRequest(**data))
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
         except (ValueError, RuntimeError) as exc:
@@ -91,3 +124,30 @@ def register_routes(app, context, extension_protected, *, APP_VERSION: str) -> N
         if job is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy video trong hàng đợi Relay.")
         return {"job": job}
+
+    @app.post("/api/extension/captions/translate", dependencies=extension_protected)
+    def extension_translate_caption(payload: ExtensionTranslatePayload) -> dict:
+        """Translate a video's own description with the AI API saved in Settings."""
+        try:
+            return {"translated": translation.translate_to(payload.text, payload.language)}
+        except translation.NotConfiguredError as exc:
+            raise HTTPException(
+                status_code=412,
+                detail="Chưa có API AI. Mở Relay → Cài đặt → API AI, chọn DeepSeek và dán API key.",
+            ) from exc
+        except translation.TranslationError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.post("/api/extension/captions/generate", dependencies=extension_protected)
+    def extension_generate_caption(payload: AssistantCaptionPayload) -> dict:
+        try:
+            return context.assistant.generate_caption(
+                original_description=payload.original_description,
+                instruction=payload.instruction,
+                video_label=payload.video_label,
+            )
+        except AiAssistantError as exc:
+            headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+            raise HTTPException(
+                status_code=exc.status_code, detail=str(exc), headers=headers
+            ) from exc

@@ -1,6 +1,6 @@
 [package]
 name = "dyna"
-version = "0.1.0"
+version = "0.1.1"
 description = "Tauri desktop shell for Relay"
 authors = ["Relay"]
 license = ""
@@ -26,4 +26,5 @@ tauri = { version = "2.11.3", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
 tokio = { version = "1", features = ["time"] }

@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import hashlib
 import json
 import tempfile
@@ -48,13 +49,16 @@ class DesktopBackendStartupTests(unittest.IsolatedAsyncioTestCase):
     async def test_ready_signal_is_emitted_after_uvicorn_starts(self):
         server = object.__new__(desktop_api._ReadyServer)
         server._ready_line = "DYNA_API_READY test"
+        server._token = ""
+        server.config = Mock(host="127.0.0.1", port=1)
         events = []
 
         async def fake_startup(instance, sockets=None):
             events.append("listening")
             instance.started = True
 
-        with patch.object(desktop_api.uvicorn.Server, "startup", fake_startup):
+        # The real link file belongs to the app that is running.
+        with patch.object(desktop_api.uvicorn.Server, "startup", fake_startup), patch.object(desktop_api.link_file, "write_link"):
             with patch("builtins.print", side_effect=lambda *_args, **_kwargs: events.append("ready")):
                 await server.startup(sockets=[])
 
@@ -119,6 +123,89 @@ class DesktopApiTests(unittest.TestCase):
 
     def tearDown(self):
         self.profile_temp.cleanup()
+
+    # -- videos dropped on the publish list reach the backend as raw bytes --------------------
+
+    @contextlib.contextmanager
+    def media_dir(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict("os.environ", {"RELAY_MEDIA_DIR": folder}):
+            yield Path(folder).resolve()
+
+    def upload(self, name, body=b"video-bytes", token="test-token"):
+        return self.client.post(
+            "/api/local-media/upload",
+            params={"name": name, "access_token": token},
+            content=body,
+            headers={"Content-Type": "application/octet-stream"},
+        )
+
+    def test_dropped_video_is_stored_and_its_path_returned(self):
+        with self.media_dir() as folder:
+            response = self.upload("clip one.mp4", b"a" * 5000)
+
+            self.assertEqual(response.status_code, 200)
+            stored = Path(response.json()["path"])
+            self.assertEqual(stored.read_bytes(), b"a" * 5000)
+            self.assertEqual(stored.parent, folder / "media" / "dropped")
+            self.assertEqual(response.json()["bytes"], 5000)
+
+    def test_dropping_the_same_name_twice_keeps_both(self):
+        with self.media_dir():
+            first = self.upload("clip.mp4", b"1").json()["path"]
+            second = self.upload("clip.mp4", b"2").json()["path"]
+
+            self.assertNotEqual(first, second)
+            self.assertEqual(Path(first).read_bytes(), b"1")
+            self.assertEqual(Path(second).read_bytes(), b"2")
+
+    def test_dropped_video_upload_needs_the_app_token(self):
+        with self.media_dir():
+            self.assertEqual(self.upload("clip.mp4", token="wrong").status_code, 401)
+            self.assertEqual(self.upload("clip.mp4", token="").status_code, 401)
+
+    def test_dropped_upload_takes_only_videos_and_drops_folders_from_the_name(self):
+        with self.media_dir() as folder:
+            self.assertEqual(self.upload("notes.txt").status_code, 415)
+            self.assertEqual(self.upload("movie.exe").status_code, 415)
+            self.assertEqual(self.upload("empty.mp4", b"").status_code, 400)
+
+            response = self.upload("..\..\outside\clip.mp4")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(Path(response.json()["path"]).name, "clip.mp4")
+            self.assertFalse((folder.parent / "outside").exists())
+
+    def test_a_refused_upload_leaves_nothing_behind(self):
+        with self.media_dir() as folder, patch("services.media_ingest.dropped_upload.MAX_DROPPED_BYTES", 10):
+            self.assertEqual(self.upload("big.mp4", b"x" * 50).status_code, 413)
+            self.assertEqual(list((folder / "media" / "dropped").glob("*")), [])
+
+    def test_the_app_window_may_call_the_upload_but_other_sites_may_not(self):
+        asked = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "Content-Type"}
+        for origin in ("http://tauri.localhost", "http://127.0.0.1:5174"):
+            allowed = self.client.options("/api/local-media/upload", headers={"Origin": origin, **asked})
+            self.assertEqual(allowed.headers.get("access-control-allow-origin"), origin)
+        refused = self.client.options("/api/local-media/upload", headers={"Origin": "https://evil.example", **asked})
+        self.assertNotIn("access-control-allow-origin", refused.headers)
+
+    def test_telegram_notifications_can_be_muted_from_the_app(self):
+        with patch(
+            "services.integrations.telegram_service.set_telegram_muted", return_value=True
+        ) as set_muted:
+            response = self.client.post(
+                "/api/telegram/mute", json={"muted": True}, headers=self.headers
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"muted": True})
+        set_muted.assert_called_once_with(True)
+
+    def test_telegram_mute_reports_when_the_server_is_unreachable(self):
+        with patch("services.integrations.telegram_service.set_telegram_muted", return_value=None):
+            response = self.client.post(
+                "/api/telegram/mute", json={"muted": False}, headers=self.headers
+            )
+
+        self.assertEqual(response.status_code, 503)
 
     def test_api_requires_private_token(self):
         response = self.client.get("/api/health")
@@ -538,6 +625,17 @@ class DesktopApiTests(unittest.TestCase):
         selected_items = self.douyin_selections.complete.call_args.args[1]
         self.assertEqual(selected_items[0]["video_id"], "76620001")
 
+    def test_the_browser_button_saves_and_with_shift_asks_for_the_window(self):
+        video = {"video_id": "7700000000000000001", "download_url": "https://v.douyin.com/a.mp4"}
+        url = "/api/extension/saved"
+        kept = patch.object(desktop_api.DiscoveryService, "keep_from_browser", return_value=video["video_id"])
+        with kept, patch("builtins.print") as printed:
+            saved = self.client.post(url, json=video, headers=self.extension_headers)
+            self.assertEqual(saved.status_code, 201)
+            printed.assert_not_called()
+            self.client.post(url, json={**video, "translate": True}, headers=self.extension_headers)
+            printed.assert_called_once_with(f"DYNA_SHOW_EDIT {video['video_id']}", flush=True)
+
     def test_douyin_selection_can_start_directly_from_extension(self):
         selecting = {
             "id": "selection-direct",
@@ -638,6 +736,38 @@ class DesktopApiTests(unittest.TestCase):
         request = self.extension_uploads.submit.call_args.args[0]
         self.assertEqual(request.profile_id, "2")
         self.assertEqual(request.video_id, "7662")
+
+    def test_extension_job_carries_chosen_platforms_and_caption(self):
+        self.extension_uploads.submit.return_value = {"accepted": True, "duplicate": False, "job": {}}
+
+        response = self.client.post(
+            "/api/extension/jobs",
+            headers=self.extension_headers,
+            json={
+                "profile_id": "3",
+                "video_id": "7663",
+                "file_path": r"C:\Users\Tester\Downloads\7663.mp4",
+                "description": "tên file gốc",
+                "platforms": ["tiktok", "youtube"],
+                "caption": "Caption tự viết #gym",
+            },
+        )
+
+        self.assertEqual(response.status_code, 202)
+        request = self.extension_uploads.submit.call_args.args[0]
+        self.assertEqual(request.platforms, ("tiktok", "youtube"))
+        self.assertTrue(request.use_supplied_caption)
+        self.assertEqual(request.description, "Caption tự viết #gym")
+
+    def test_extension_generates_ai_caption(self):
+        response = self.client.post(
+            "/api/extension/captions/generate",
+            headers=self.extension_headers,
+            json={"original_description": "Mô tả gốc", "video_label": "7663"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["caption"], "Mô tả AI riêng #game")
 
     def test_publish_center_job_delegates_to_manual_service(self):
         self.manual_publish.submit.return_value = {

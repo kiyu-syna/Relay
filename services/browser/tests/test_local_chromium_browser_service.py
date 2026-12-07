@@ -178,10 +178,13 @@ class LocalChromiumBrowserServiceTests(unittest.TestCase):
 
             self.assertIn("--disable-extensions", options["args"])
             self.assertIn("--mute-audio", options["args"])
-            self.assertIn("--renderer-process-limit=2", options["args"])
+            # No renderer-process limit (tabs sharing a process starved each other), and windows are never backgrounded.
+            self.assertNotIn("--renderer-process-limit=2", options["args"])
+            self.assertIn("--disable-renderer-backgrounding", options["args"])
+            self.assertEqual(sum(arg.startswith("--disable-features=") for arg in options["args"]), 1)
             self.assertIn("--force-prefers-reduced-motion", options["args"])
             self.assertNotIn("--disable-gpu", options["args"])
-            self.assertNotIn("ignore_default_args", options)
+            self.assertEqual(options["ignore_default_args"], ["--enable-automation"])
 
     def test_launch_exposes_loopback_cdp_for_concurrent_scan(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -457,7 +460,7 @@ Browser logs:
 
             safe_options = second_chromium.launch_persistent_context.call_args.kwargs
             self.assertFalse(safe_options["headless"])
-            self.assertNotIn("ignore_default_args", safe_options)
+            self.assertEqual(safe_options["ignore_default_args"], ["--enable-automation"])
             self.assertIn("--disable-extensions", safe_options["args"])
             self.assertIn("--disable-gpu", safe_options["args"])
             self.assertEqual(service.get_local_chromium_health(profile)["status"], "recovered")

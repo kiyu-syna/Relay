@@ -2,9 +2,11 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
+    <!-- Douyin refuses most of its video links when the request names the page asking. -->
+    <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: http://127.0.0.1:* https://img.vietqr.io https://*.douyinpic.com; media-src 'self' blob: http://127.0.0.1:*; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:5174"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: http://127.0.0.1:* https:; media-src 'self' blob: http://127.0.0.1:* https:; frame-src https://open.douyin.com http://127.0.0.1:*; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:5174"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/relay-app-icon.png" />

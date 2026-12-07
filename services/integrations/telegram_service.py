@@ -116,6 +116,14 @@ def create_telegram_link_code() -> dict[str, Any]:
     return result
 
 
+def set_telegram_muted(muted: bool) -> bool | None:
+    """Mute or unmute Relay's Telegram notifications. Returns the new state, or None when it could not be set."""
+    result = _request("POST", "/api/telegram/mute", body={"muted": bool(muted)})
+    if result is None or "muted" not in result:
+        return None
+    return bool(result["muted"])
+
+
 def unlink_telegram() -> bool:
     return bool(_request("DELETE", "/api/telegram/link"))
 
@@ -231,6 +239,8 @@ def _profile(profile_id: str, profile_name: str = "") -> str:
 
 
 def send_new_video_notification(profile_id: str, profile_name: str, source_label: str, video: Any, platforms) -> None:
+    # Telegram only carries errors; a newly found video is not one.
+    return
     labels = {"tiktok": "TikTok", "facebook": "Facebook Reels", "youtube": "YouTube Shorts"}
     names = ", ".join(labels.get(str(item).lower(), str(item).title()) for item in (platforms or ())) or "Không có"
     _notify(
@@ -250,12 +260,15 @@ def send_video_upload_summary_notification(profile_id: str, profile_name: str, s
         state = states.get(platform) or {}
         if ok:
             success_count += 1
-            outcome = "Thành công"
+            post_url = str(state.get("post_url") or "")
+            outcome = "Thành công" + (f"\n  {post_url}" if post_url else "")
         else:
             error = str(state.get("last_error") or "") or str(results.get(platform) or "")
             outcome = f"Không thành công{f' - {error}' if error else ''}"
         lines.append(f"- {labels.get(str(platform).lower(), str(platform).title())}: {outcome}")
     total = len(platforms or ())
+    if success_count >= total:
+        return  # Telegram only carries errors.
     _notify(
         f"KẾT QUẢ XỬ LÝ VIDEO - ĐĂNG THÀNH CÔNG {success_count}/{total} NỀN TẢNG\n\n"
         f"Hồ sơ: {_profile(profile_id, profile_name)}\nNguồn: {source_label or '-'}\n"
@@ -284,12 +297,15 @@ def send_queue_video_notification(
         ok = results.get(platform) is True or str(state.get("status")) == "success"
         if ok:
             success_count += 1
-            outcome = "Thành công"
+            post_url = str(state.get("post_url") or "")
+            outcome = "Thành công" + (f"\n  {post_url}" if post_url else "")
         else:
             error = str(state.get("last_error") or "") or str(results.get(platform) or "")
             outcome = f"Không thành công{f' - {error}' if error else ''}"
         lines.append(f"- {labels.get(str(platform).lower(), str(platform).title())}: {outcome}")
     total_platforms = len(platforms or ())
+    if success_count >= total_platforms:
+        return  # Telegram only carries errors.
     total = int(progress.get("total") or 0)
     done = int(progress.get("completed") or 0)
     extras = []
@@ -314,7 +330,8 @@ def send_queue_video_notification(
 
 
 def send_missed_schedule_notification(moved: list[dict[str, str]], unplaced: int = 0) -> None:
-    """Tell the operator that videos missed their time because Relay was not running."""
+    """Videos that missed their time are rescheduled automatically, so this is no longer sent (errors only)."""
+    return
     lines = [f"RELAY LỠ LỊCH ĐĂNG {len(moved) + unplaced} VIDEO (ứng dụng không chạy đúng giờ).", ""]
     if moved:
         lines.append("Đã tự xếp lại:")

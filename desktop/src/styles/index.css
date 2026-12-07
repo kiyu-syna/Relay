@@ -46,7 +46,7 @@ tbody tr:hover td { background: var(--surface-2); }
 .profile-cell { display: flex; align-items: center; gap: 9px; }
 .profile-cell b { min-width: 24px; color: var(--accent); font-size: 13px; }
 .profile-cell span { color: var(--text); font-weight: 600; }
-.mono { font-family: "Consolas", monospace; }
+.mono { font-family: inherit; font-variant-numeric: tabular-nums; }
 .danger-text { color: var(--danger) !important; }
 .success-text { color: var(--success); }
 .status-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 9px; border-radius: 5px; background: var(--surface-3); color: var(--text-2); font-size: 12px; font-weight: 600; }
@@ -105,13 +105,6 @@ input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; padding: 0; a
 .modal-dialog > header { display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 16px; border-bottom: 1px solid var(--border); }.modal-dialog > header h2 { margin: 0; font-size: 16px; }
 .modal-body { min-height: 0; overflow: auto; padding: 16px; }
 .modal-dialog > footer { min-height: 57px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--surface-2); }
-.wechat-backdrop { z-index: 80; }
-.wechat-dialog { width: min(430px, 100%); max-height: calc(100vh - 48px); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 24px 80px rgba(0, 0, 0, .42); }
-.wechat-dialog > header { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--border); }
-.wechat-dialog > header h2 { margin: 0; font-size: 16px; }
-.wechat-dialog > header p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
-.wechat-qr-wrap { min-height: 0; padding: 16px; overflow: auto; background: #fff; }
-.wechat-qr-wrap img { display: block; width: 100%; height: auto; max-height: calc(100vh - 150px); object-fit: contain; }
 .modal-status { margin-right: auto; font-size: 12px; }
 .confirm-copy { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; }.confirm-copy svg { color: var(--danger); }.confirm-copy strong { font-size: 14px; }.confirm-copy p { margin: 7px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
 
@@ -167,3 +160,94 @@ input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; padding: 0; a
 .publish-now-button { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 .publish-schedule-note { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius: 7px; background: var(--accent-soft); color: var(--text-2, var(--text)); font-size: 12px; line-height: 1.5; }
 .publish-schedule-note svg { flex: none; margin-top: 2px; color: var(--accent); }
+/* A published platform whose post URL is known: the mark opens the post. */
+.platform-marks a.result-link { height: 22px; min-width: 27px; padding: 0 6px; gap: 3px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid color-mix(in srgb, var(--success, #2f9e5f) 45%, var(--border)); border-radius: 4px; color: var(--success, #2f9e5f); background: color-mix(in srgb, var(--success, #2f9e5f) 14%, var(--surface)); font-size: 11px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.platform-marks a.result-link:hover { text-decoration: underline; border-color: var(--success, #2f9e5f); }
+.platform-marks a.result-link svg { flex: 0 0 auto; opacity: .85; }
+
+/* ---- Density: an operations console, not a consumer app. Compact rows, small radii, no shadows. ---- */
+body { font-size: 13px; font-variant-numeric: tabular-nums; }
+.page-stack { gap: 10px; max-width: none; }
+.section, .modal-dialog, .caption-edit-dialog, .video-player-dialog { border-radius: 4px; box-shadow: none; }
+.section-header { min-height: 34px; padding: 4px 12px; }
+.section-header h2 { font-size: 13px; font-weight: 600; }
+th { height: 28px; padding: 0 10px; font-size: 11px; letter-spacing: .03em; }
+td { height: 34px; padding: 3px 10px; font-size: 12.5px; }
+.status-pill { min-height: 20px; padding: 0 7px; border-radius: 3px; font-size: 11px; }
+.icon-button { width: 28px; height: 28px; border-radius: 3px; }
+.small-button { min-height: 26px; padding: 0 9px; border-radius: 3px; font-size: 12px; }
+.small-button.destructive { min-height: 28px; }
+.primary-button { min-height: 30px; padding: 0 12px; border-radius: 3px; }
+.secondary-button { min-height: 28px; padding: 0 10px; border-radius: 3px; }
+input, textarea, select { min-height: 28px; padding: 3px 8px; border-radius: 3px; font-size: 12.5px; }
+textarea { min-height: 60px; }
+.form-grid { gap: 8px 12px; }
+.platform-marks span { height: 20px; border-radius: 3px; }
+.queue-thumb { min-height: 52px; border-radius: 3px; }
+.queue-thumb img { max-width: 84px; max-height: 52px; }
+.queue-video-link { min-height: 22px; border-radius: 3px; }
+.modal-dialog > header { min-height: 40px; }
+.modal-dialog { grid-template-rows: 44px minmax(0, 1fr) auto; }
+.modal-dialog > header h2 { font-size: 14px; }
+.modal-body { padding: 12px; }
+.modal-dialog > footer { min-height: 46px; padding: 8px 12px; }
+.empty-state { min-height: 60px; }
+
+/* Date/time fields (shared): text inputs in dd/mm/yyyy and 24-hour HH:mm, independent of the webview's language. */
+.dt-group { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.dt-field { min-height: 26px; padding: 2px 6px; font-family: inherit; font-variant-numeric: tabular-nums; font-size: 12px; text-align: center; }
+.dt-date { width: 112px; }
+.dt-time { width: 64px; }
+.dt-field.invalid, .dt-group.too-soon .dt-field { border-color: var(--danger); background: var(--danger-soft); }
+.dt-presets { width: 76px; min-height: 26px; padding: 2px 4px; font-size: 11px; color: var(--muted); cursor: pointer; }
+.pc-time .dt-group { flex: 1 1 auto; min-width: 0; }
+.schedule-edit-field .dt-field, .calendar-plan-field .dt-field { min-height: 30px; font-size: 13px; }
+.schedule-edit-field .dt-date, .calendar-plan-field .dt-date { width: 110px; }
+.schedule-edit-field .dt-time, .calendar-plan-field .dt-time { width: 70px; }
+
+/* Platform marks: the brand logo with the platform's full name. */
+.platform-marks { flex-wrap: wrap; gap: 4px; }
+.platform-marks span, .platform-marks a.result-link { width: auto; min-width: 0; height: 22px; padding: 0 7px 0 6px; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.platform-marks span.result { min-width: 0; }
+.platform-logo { flex: none; }
+.platform-logo.youtube { color: #ff0033; }
+.platform-logo.facebook { color: #1877f2; }
+.platform-logo.tiktok { color: var(--text); filter: drop-shadow(1px 0 0 #25f4ee) drop-shadow(-1px 0 0 #fe2c55); }
+/* A platform this video is not published to, or has no result yet: logo and name dimmed. */
+.platform-marks span:not(.active):not(.result-success):not(.result-failed):not(.result-uploading) .platform-logo { opacity: .75; filter: grayscale(.3); }
+.platform-marks span.result-failed .platform-logo, .platform-marks span.failed .platform-logo { color: #fff; filter: none; }
+.platform-marks span.result-skipped .platform-logo { opacity: .5; }
+.platform-marks { flex-wrap: nowrap; }
+.calendar-card .platform-marks, .calendar-day-row .platform-marks, .queue-platform-status .platform-marks { flex-wrap: wrap; }
+/* Narrow lists (profile picker): logos only, the names are in the table views. */
+.profile-picker .platform-marks span { font-size: 0; gap: 0; padding: 0 5px; }
+.platform-marks span, .platform-marks a.result-link { padding: 0 5px 0 4px; gap: 4px; font-size: 10.5px; }
+/* A mark keeps its own width: squeezed, its logo and arrow spilled over the marks beside it. */
+.platform-marks > span, .platform-marks > a.result-link { flex: none; }
+.platform-list { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; vertical-align: middle; }
+.platform-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
+.pc-matrix th.pc-matrix-platform { width: 74px; padding: 3px 2px; text-align: center; }
+.pc-matrix th.pc-matrix-platform > span { display: block; margin-top: 2px; font-size: 10px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-2); }
+.pc-matrix th.pc-matrix-platform .platform-logo { display: block; margin: 0 auto; }
+.pc-na { color: var(--muted); font-size: 10.5px; letter-spacing: .03em; opacity: .7; cursor: help; }
+
+/* Profile avatar: picture, or the first letter on a tile; used wherever a Profile is named. */
+.profile-avatar { flex: none; display: inline-grid; place-items: center; border-radius: 5px; object-fit: cover; vertical-align: middle; }
+.profile-avatar.placeholder { color: var(--accent); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); font-weight: 700; }
+img.profile-avatar { border: 1px solid var(--border-strong); background: var(--surface-3); }
+.profile-chip { display: inline-flex; align-items: center; gap: 6px; font-family: inherit; font-variant-numeric: tabular-nums; }
+.pc-profile { display: inline-flex; align-items: center; gap: 6px; }
+.pq-c-profile { white-space: nowrap; }
+.pq-c-profile .profile-avatar { margin-right: 6px; }
+.profile-cell .profile-avatar { margin-right: 2px; }
+.calendar-day-profile { display: inline-flex; align-items: center; gap: 5px; }
+.calendar-card-text small { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+
+/* Legibility: table headers and secondary text use the readable greys, not the faint ones. */
+th { color: var(--text-2); font-size: 11.5px; }
+.plat-table th, .pc-matrix th { font-size: 11px; }
+small { color: var(--text-2); }
+.empty-state { color: var(--text-2); }
+
+/* Placeholders stay readable on the dark surface. */
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }

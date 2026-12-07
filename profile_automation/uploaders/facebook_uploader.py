@@ -1,15 +1,17 @@
 import os
+import re
 import time
 from contextlib import ExitStack
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import Locator, Page
 
 import core.config as config
 from core.utils import logger
 from profile_automation.browser_utils import set_video_file_background
-from profile_automation.uploaders.base_uploader import BaseUploader, UploadUnconfirmed
+from profile_automation.uploaders.base_uploader import POST_URL_KEY, BaseUploader, UploadUnconfirmed
+from profile_automation.uploaders.first_navigation import goto_with_diagnostics
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
 from services.browser.shared_browser_pump import sleep as pump_sleep
@@ -149,6 +151,80 @@ def _has_enabled_visible_aria_button(page: Page, labels: tuple[str, ...]) -> boo
             except Exception:
                 continue
     return False
+
+
+REEL_LINK_PATTERN = re.compile(r"/reel/(\d+)")
+REEL_LOOKUP_SECONDS = 90
+REEL_LOOKUP_RELOAD_SECONDS = 15
+
+
+def reels_tab_url(profile_page_url: str) -> str:
+    """The Reels tab of the page whose profile URL Facebook redirected ``/me`` to."""
+    parsed = urlparse(str(profile_page_url or ""))
+    if not parsed.netloc.endswith("facebook.com"):
+        return ""
+    if parsed.path.rstrip("/").endswith("profile.php"):
+        page_id = parse_qs(parsed.query).get("id", [""])[0]
+        return f"https://www.facebook.com/profile.php?id={page_id}&sk=reels_tab" if page_id else ""
+    name = parsed.path.strip("/").split("/")[0]
+    return f"https://www.facebook.com/{name}/reels" if name else ""
+
+
+def reel_ids_from_hrefs(hrefs) -> list[str]:
+    """Reel ids in page order, without repeats."""
+    ids: list[str] = []
+    for href in hrefs or ():
+        match = REEL_LINK_PATTERN.search(str(href or ""))
+        if match and match.group(1) not in ids:
+            ids.append(match.group(1))
+    return ids
+
+
+def new_reel_url(before: list[str], after: list[str]) -> str:
+    """URL of the reel that appeared between two reads of the Reels tab (the first id not seen before)."""
+    for reel_id in after:
+        if reel_id not in before:
+            return f"https://www.facebook.com/reel/{reel_id}"
+    return ""
+
+
+def _read_reel_ids(page) -> list[str]:
+    page.mouse.wheel(0, 1200)
+    pump_sleep(1.5)
+    return reel_ids_from_hrefs(page.evaluate("() => [...document.querySelectorAll('a[href*=\"/reel/\"]')].map(a => a.href)"))
+
+
+def _snapshot_reels(browser, context, url: str) -> list[str] | None:
+    """Reel ids currently on the Reels tab, read in a separate tab. None when it could not be read."""
+    if not url:
+        return None
+    tab = None
+    try:
+        tab = create_background_page(browser, context)
+        tab.goto(url, wait_until="domcontentloaded", timeout=45000)
+        pump_sleep(5)
+        return _read_reel_ids(tab)
+    except Exception as exc:  # noqa: BLE001 - the link is a bonus; it must never fail the upload
+        logger.debug("Không đọc được danh sách Reels: %s", exc)
+        return None
+    finally:
+        _close_page_quietly(tab)
+
+
+def _find_new_reel_url(browser, context, url: str, before: list[str] | None, progress) -> str:
+    """After posting, wait for the new reel to show up on the Reels tab and return its URL."""
+    if before is None or not url:
+        return ""
+    deadline = time.monotonic() + REEL_LOOKUP_SECONDS
+    while time.monotonic() < deadline:
+        after = _snapshot_reels(browser, context, url)
+        found = new_reel_url(before, after or [])
+        if found:
+            progress(7, "Link Reel Facebook: %s", found)
+            return found
+        pump_sleep(REEL_LOOKUP_RELOAD_SECONDS)
+    progress(7, "Chưa thấy Reel mới trong danh sách sau %s giây; bỏ qua link.", REEL_LOOKUP_SECONDS, level="warning")
+    return ""
 
 
 def _facebook_publish_confirmation_signal(page: Page) -> str:
@@ -365,8 +441,17 @@ class FacebookUploader(BaseUploader):
                     return False
 
                 page_cleanup.push(record_failure_while_browser_is_open)
-                page.goto(profile_url, wait_until="domcontentloaded", timeout=60000)
+
+                page = goto_with_diagnostics(
+                    page,
+                    profile_url,
+                    wait_until="domcontentloaded",
+                    label="Facebook",
+                    profile=profile,
+                )
                 progress(3, "Trang Facebook đã tải xong.")
+                reels_url = reels_tab_url(page.url)
+                reels_before = _snapshot_reels(browser, context, reels_url)
 
                 progress(4, "Đang đưa tệp video vào trình soạn Facebook Reels.")
                 set_video_file_background(
@@ -399,18 +484,24 @@ class FacebookUploader(BaseUploader):
                 )
                 progress(5, "Facebook cho phép chuyển sang bước tiếp theo.")
 
-                for step in range(2):
-                    _click_aria_button(page, ("Tiếp", "Next"), timeout_ms=60000)
-                    progress(6, "Đã nhấn Tiếp %s/2.", step + 1)
-                    pump_sleep(2)
-
                 caption_box = page.locator(
                     'div[contenteditable="true"][role="textbox"]'
                     '[aria-placeholder="Mô tả thước phim của bạn..."]:visible, '
                     'div[contenteditable="true"][role="textbox"]'
                     '[aria-placeholder="Describe your reel..."]:visible'
                 ).first
-                caption_box.wait_for(state="visible", timeout=60000)
+                # A "Tiếp" click can be swallowed while Facebook re-renders the dialog,
+                # leaving it on "Chỉnh sửa thước phim". Keep clicking until the caption box shows.
+                for step in range(6):
+                    if _has_visible_match(caption_box):
+                        break
+                    _click_aria_button(page, ("Tiếp", "Next"), timeout_ms=60000)
+                    progress(6, "Đã nhấn Tiếp lần %s.", step + 1)
+                    for _ in range(8):
+                        pump_sleep(0.5)
+                        if _has_visible_match(caption_box):
+                            break
+                caption_box.wait_for(state="visible", timeout=30000)
                 caption_box.click()
                 page.keyboard.press("Control+A")
                 page.keyboard.press("Backspace")
@@ -444,6 +535,9 @@ class FacebookUploader(BaseUploader):
                 publish_confirmation = _wait_for_facebook_publish_confirmation(page)
                 if publish_confirmation:
                     progress(7, "Facebook đã xác nhận đăng (%s).", publish_confirmation)
+                    post_url = _find_new_reel_url(browser, context, reels_url, reels_before, progress)
+                    if post_url:
+                        profile[POST_URL_KEY] = post_url
                 else:
                     progress(
                         7,

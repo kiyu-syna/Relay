@@ -1,0 +1,55 @@
+/* Filter bar and header actions of the video queue (Tracking page and Publish Center). */
+.queue-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.queue-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--surface-2) 72%, var(--surface));
+}
+.queue-filter-bar button {
+  min-height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 650;
+}
+.queue-filter-bar button:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.queue-filter-bar button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.queue-filter-bar button.queue-filter-success.active {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.queue-filter-bar button.queue-filter-failed.active {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.queue-filter-bar > span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+@media (max-width: 850px) {
+  .queue-filter-bar {
+    flex-wrap: wrap;
+  }
+  .queue-filter-bar > span {
+    width: 100%;
+    margin: 3px 0 0;
+  }
+}

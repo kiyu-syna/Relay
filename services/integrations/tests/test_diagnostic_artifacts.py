@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from services.integrations import diagnostic_artifact_service as diagnostics_module
 from services.integrations.diagnostic_artifact_service import (
     browser_diagnostic_screenshot,
     list_browser_diagnostics,
@@ -54,3 +55,27 @@ class DiagnosticArtifactTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeleteOneDiagnosticTests(unittest.TestCase):
+    def test_only_the_chosen_event_is_removed(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            root = Path(directory) / "diagnostics"
+            for name in ("e1", "e2"):
+                folder = root / "20261117" / "profile_1" / name
+                folder.mkdir(parents=True)
+                (folder / "diagnostic.json").write_text(json.dumps({"event_id": name}), encoding="utf-8")
+            with patch.object(diagnostics_module, "logs_dir", return_value=Path(directory)):
+                self.assertTrue(diagnostics_module.delete_browser_diagnostic("e1"))
+                self.assertFalse((root / "20261117" / "profile_1" / "e1").exists())
+                self.assertTrue((root / "20261117" / "profile_1" / "e2").exists())
+
+    def test_unknown_or_unsafe_ids_delete_nothing(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            folder = Path(directory) / "diagnostics" / "20261117" / "profile_1" / "e1"
+            folder.mkdir(parents=True)
+            (folder / "diagnostic.json").write_text(json.dumps({"event_id": "e1"}), encoding="utf-8")
+            with patch.object(diagnostics_module, "logs_dir", return_value=Path(directory)):
+                for bad in ("nope", "../e1", "", "e1/.."):
+                    self.assertFalse(diagnostics_module.delete_browser_diagnostic(bad), bad)
+                self.assertTrue(folder.exists())

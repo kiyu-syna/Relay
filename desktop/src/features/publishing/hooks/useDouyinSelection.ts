@@ -14,6 +14,8 @@ type Options = {
   setError: Dispatch<SetStateAction<string>>;
 };
 
+const FINISHED = new Set(["published", "cancelled", "expired"]);
+
 function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
@@ -65,13 +67,6 @@ export function useDouyinSelection({ l, items, setItems, setBatchName, setMessag
         return remoteItems;
       });
       void window.dyna?.windowControl("focus");
-      setMessage(
-        l(
-          `Đã nhận ${remoteItems.length} video từ Douyin. Hãy kiểm tra mô tả, lịch và nơi đăng.`,
-          `Received ${remoteItems.length} Douyin videos. Review captions, schedules, and publishing targets.`,
-          `已收到 ${remoteItems.length} 个抖音视频，请检查文案、排期和发布目标。`,
-        ),
-      );
     } else if (next.status === "published") {
       setMessage(
         l(
@@ -100,7 +95,8 @@ export function useDouyinSelection({ l, items, setItems, setBatchName, setMessag
   useEffect(() => {
     const timer = window.setInterval(() => {
       const current = sessionRef.current;
-      const path = current?.id
+      // A finished draft is not followed any more, so that the next one is noticed.
+      const path = current?.id && !FINISHED.has(current.status)
         ? `/api/publisher/douyin-selections/${encodeURIComponent(current.id)}`
         : "/api/publisher/douyin-selections/active";
       void request<{ session: DouyinSelectionSession | null }>(path)

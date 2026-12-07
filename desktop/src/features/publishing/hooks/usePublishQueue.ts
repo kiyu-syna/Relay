@@ -19,7 +19,7 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
   const jobs = usePolling<{ jobs: Job[]; total: number }>("/api/publisher/jobs?limit=500", 2_000);
   const [busyJob, setBusyJob] = useState("");
 
-  async function jobAction(action: "retry" | "cancel", job: Job) {
+  async function jobAction(action: "retry" | "cancel" | "delete", job: Job) {
     const key = `${job.profile_id}:${job.video_id}:${action}`;
     setBusyJob(key);
     setError("");

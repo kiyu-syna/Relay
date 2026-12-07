@@ -247,8 +247,28 @@ async function readBody(request: Request): Promise<Json> {
   }
 }
 
+// Muting lives in its own table so a worker deployed before the table exists keeps working (not muted).
+async function isMuted(env: Env, deviceId: string): Promise<boolean> {
+  try {
+    const row = await env.DB.prepare("SELECT muted FROM device_prefs WHERE device_id = ?").bind(deviceId).first<{ muted: number }>();
+    return Boolean(row?.muted);
+  } catch {
+    return false;
+  }
+}
+
+async function setMuted(env: Env, deviceId: string, muted: boolean): Promise<void> {
+  await env.DB.prepare(
+    "INSERT INTO device_prefs (device_id, muted, updated_at) VALUES (?, ?, ?) " +
+      "ON CONFLICT(device_id) DO UPDATE SET muted = excluded.muted, updated_at = excluded.updated_at",
+  )
+    .bind(deviceId, muted ? 1 : 0, Date.now())
+    .run();
+}
+
 async function notify(env: Env, device: Device, text: string, cancelJob?: Json | null): Promise<boolean> {
   if (!device.chat_id) return false;
+  if (await isMuted(env, device.device_id)) return false;
   const payload: Json = { chat_id: device.chat_id, text: text.slice(0, 4000), disable_web_page_preview: true };
   const jobProfile = String(cancelJob?.profile_id ?? "").trim();
   const jobVideo = String(cancelJob?.video_id ?? "").trim();
@@ -274,7 +294,19 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
         chat_name: device.chat_name || "",
         linked_at: device.linked_at ? new Date(device.linked_at).toISOString() : null,
         bot_username: botUsername(env),
+        notifications_muted: await isMuted(env, device.device_id),
       });
+    }
+
+    if (path === "/api/telegram/mute" && method === "POST") {
+      const body = await readBody(request);
+      if (typeof body.muted !== "boolean") return fail(422, "Giá trị muted phải là true hoặc false");
+      try {
+        await setMuted(env, device.device_id, body.muted);
+      } catch {
+        return fail(503, "Máy chủ Relay chưa được cập nhật để hỗ trợ tắt thông báo");
+      }
+      return json({ muted: body.muted });
     }
 
     if (path === "/api/telegram/link-code" && method === "POST") {
@@ -311,6 +343,7 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
       const file = image as File;
       if (file.size > 10 * 1024 * 1024) return fail(413, "Ảnh chẩn đoán vượt quá 10 MB");
       if (!device.chat_id) return json({ delivered: false });
+      if (await isMuted(env, device.device_id)) return json({ delivered: false, muted: true });
       const out = new FormData();
       out.set("chat_id", device.chat_id);
       out.set("caption", text.slice(0, 1024));
@@ -459,6 +492,28 @@ async function handleMessage(env: Env, message: Json): Promise<void> {
       chat_id: chatId,
       text: "Đã liên kết Telegram với Relay. Từ giờ bạn sẽ nhận thông báo tại đây.",
     });
+    return;
+  }
+
+  const command = text.match(/^\/(tat|mute|bat|unmute)(?:@\w+)?(?:\s|$)/i);
+  if (command) {
+    const device = await deviceForChat(env, chatId);
+    if (!device) {
+      await telegram(env, "sendMessage", { chat_id: chatId, text: "Telegram này chưa được liên kết với Relay." });
+      return;
+    }
+    const mute = ["tat", "mute"].includes(command[1].toLowerCase());
+    try {
+      await setMuted(env, device.device_id, mute);
+      await telegram(env, "sendMessage", {
+        chat_id: chatId,
+        text: mute
+          ? "Đã tắt thông báo từ Relay. Gửi /bat để bật lại."
+          : "Đã bật lại thông báo từ Relay. Gửi /tat để tắt.",
+      });
+    } catch {
+      await telegram(env, "sendMessage", { chat_id: chatId, text: "Máy chủ Relay chưa hỗ trợ tắt thông báo. Hãy cập nhật máy chủ." });
+    }
     return;
   }
 

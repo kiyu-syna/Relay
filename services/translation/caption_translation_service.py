@@ -169,3 +169,30 @@ def complete(user_text: str, system_prompt: str = "", *, max_chars: int = MAX_SO
 def translate_caption(text: str, prompt: str = "") -> str:
     """Translate ``text`` with the configured API."""
     return complete(text, str(prompt or "").strip() or DEFAULT_PROMPT)
+
+
+# The languages the browser extension offers, by the code it sends.
+LANGUAGES = {
+    "vi": "tiếng Việt",
+    "en": "tiếng Anh (English)",
+    "zh-Hant": "tiếng Trung phồn thể (繁體中文)",
+    "th": "tiếng Thái",
+    "id": "tiếng Indonesia",
+    "ja": "tiếng Nhật",
+    "ko": "tiếng Hàn",
+    "es": "tiếng Tây Ban Nha",
+    "pt": "tiếng Bồ Đào Nha",
+}
+
+
+def translate_to(text: str, language: str) -> str:
+    """Translate a video's own description into one of ``LANGUAGES``."""
+    name = LANGUAGES.get(str(language or ""))
+    if name is None:
+        raise TranslationError("Ngôn ngữ dịch không được hỗ trợ.")
+    return complete(
+        text,
+        f"Dịch mô tả video sau sang {name}, tự nhiên như người bản xứ viết trên mạng xã hội. "
+        "Giữ nguyên emoji, @tên tài khoản và tên riêng; dịch cả nội dung hashtag và giữ dấu #. "
+        "Chỉ trả về bản dịch, không giải thích, không thêm ngoặc kép.",
+    )

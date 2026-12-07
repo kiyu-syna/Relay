@@ -4,6 +4,12 @@ import ProfilesPage from "./ProfilesPage";
 import { useProfilesController } from "./hooks/useProfilesController";
 
 vi.mock("./hooks/useProfilesController", () => ({ useProfilesController: vi.fn() }));
+vi.mock("../browser/hooks/useBrowserAutomation", () => ({ useBrowserAutomation: () => ({ profiles: {}, busyIds: [] }) }));
+vi.mock("../browser/components/ProfileSignIn", () => ({
+  BrowserMessage: () => null,
+  PlatformSignInStatus: () => null,
+  ProfileSignInActions: () => null,
+}));
 
 const controllerMock = vi.mocked(useProfilesController);
 const update = vi.fn();

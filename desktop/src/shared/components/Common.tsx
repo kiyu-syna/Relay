@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, Inbox, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, Inbox, X } from "lucide-react";
 import { useEffect } from "react";
 import { useI18n } from "../i18n";
+import { PLATFORM_NAME, PlatformLogo } from "./PlatformLogo";
 import type { PlatformKey } from "../types";
 
 export function Section({
@@ -41,7 +42,7 @@ export function StatusPill({
   );
 }
 
-export type PlatformResult = { status?: string; last_error?: string };
+export type PlatformResult = { status?: string; last_error?: string; post_url?: string };
 
 const RESULT_SYMBOL: Record<string, string> = { success: "✓", failed: "✕", skipped: "–" };
 
@@ -75,16 +76,45 @@ export function PlatformMarks({
       uploading: l("Đang đăng", "Publishing", "正在发布"),
     })[status] || l("Chưa đăng", "Not published yet", "尚未发布");
   const resultMark = (platform: PlatformKey, shortLabel: string, title: string) => {
-    if (!enabled.has(platform)) return <span title={title}>{shortLabel}</span>;
+    if (!enabled.has(platform)) {
+      return (
+        <span title={title}>
+          <PlatformLogo platform={platform} />
+          {PLATFORM_NAME[platform]}
+        </span>
+      );
+    }
     const result = results?.[platform];
     const status = String(result?.status || "pending");
     const detail = String(result?.last_error || "").trim();
+    const postUrl = status === "success" ? String(result?.post_url || "").trim() : "";
+    if (postUrl) {
+      return (
+        <a
+          className="result result-success result-link"
+          href={postUrl}
+          title={`${title} · ${l("Bấm để mở bài đăng", "Click to open the post", "点击打开帖子")}
+${postUrl}`}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void window.dyna?.openExternal(postUrl);
+          }}
+        >
+          <PlatformLogo platform={platform} />
+          {PLATFORM_NAME[platform]}
+          {/* Green with the arrow already says it is up and opens. */}
+          <ExternalLink size={11} aria-hidden="true" />
+        </a>
+      );
+    }
     return (
       <span
         className={`result result-${status}`}
         title={`${title} · ${resultText(status)}${detail ? ` — ${detail}` : ""}`}
       >
-        {shortLabel}
+        <PlatformLogo platform={platform} />
+        {PLATFORM_NAME[platform]}
         {RESULT_SYMBOL[status] ? <b>{RESULT_SYMBOL[status]}</b> : null}
       </span>
     );
@@ -101,7 +131,8 @@ export function PlatformMarks({
             : title
         }
       >
-        {shortLabel}
+        <PlatformLogo platform={platform} />
+        {PLATFORM_NAME[platform]}
       </span>
     );
   return (

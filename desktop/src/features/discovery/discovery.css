@@ -1,0 +1,202 @@
+/* The page is as tall as the window: the boxes stay put and only the rows scroll. */
+.discovery { display: flex; flex-direction: column; height: 100%; max-width: none; }
+.discovery > * { flex: none; }
+.discovery > .disc-list { display: flex; flex: 1; flex-direction: column; min-height: 260px; }
+.disc-setup, .disc-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
+.disc-options { gap: 8px 14px; border-top: 1px solid var(--border); }
+.disc-profile { width: auto; max-width: 220px; }
+.disc-keywords { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 260px; }
+/* Two lines: the profile with the scan button, then the keywords; the labels line the fields up. */
+.disc-setup > button:last-child { order: 1; margin-left: auto; }
+.disc-setup > .disc-keywords { order: 2; flex-basis: 100%; gap: 8px; }
+.disc-label, .disc-keywords > b { min-width: 230px; color: var(--text); font-size: 12.5px; white-space: nowrap; }
+.disc-keywords input { flex: 1; min-width: 200px; max-width: 360px; }
+.disc-inline select.on { border-color: var(--accent); color: var(--accent); }
+.disc-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--surface-2); color: var(--text); font-size: 12px; }
+button.disc-chip { cursor: pointer; }
+.disc-chip button { display: grid; place-items: center; padding: 2px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.disc-chip button:hover { color: var(--danger); }
+.disc-inline { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.disc-inline select { width: auto; min-width: 0; }
+.disc-inline input[type="number"] { width: 76px; }
+.disc-check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; white-space: nowrap; cursor: pointer; }
+.disc-notice { padding: 8px 14px; border-top: 1px solid var(--border); color: var(--success); background: var(--success-soft); font-size: 12px; }
+.disc-last { padding: 7px 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+
+.disc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.disc-count { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+/* ---- Videos DynaCut is editing ----------------------------------------- */
+.disc-bar { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: var(--surface-3); }
+.disc-bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+.disc-bar.done i { background: var(--success); }
+.disc-bar.failed i, .disc-bar.cancelled i { background: var(--danger); }
+.section > .disc-bar { height: 3px; border-radius: 0; }
+/* A button in the corner and the small list it opens. */
+.disc-fab, .disc-tray { position: fixed; right: 18px; bottom: 16px; z-index: 40; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: 0 10px 34px rgba(0, 0, 0, .45); }
+.disc-fab { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 14px; border-radius: 20px; color: var(--text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.disc-fab:hover { border-color: var(--accent); }
+.disc-fab svg { color: var(--accent); }
+.disc-fab b, .disc-tray h3 b { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; color: var(--accent); background: var(--accent-soft); font-size: 12px; }
+.disc-tray { display: flex; flex-direction: column; width: 420px; max-height: min(520px, calc(100vh - 90px)); overflow: hidden; border-radius: 10px; }
+.disc-tray > header { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--border); }
+.disc-tray h3 { display: flex; flex: 1; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; }
+.disc-edits { margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.disc-edits li { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; font-size: 12.5px; }
+.disc-edits li + li { border-top: 1px solid var(--border); }
+.disc-edits .pc-thumb, .disc-edits .disc-edit-cover { flex: none; width: 46px; height: 58px; }
+.disc-edits .pc-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.disc-edits li > div { display: grid; flex: 1; gap: 5px; min-width: 0; }
+.disc-edit-cover { border-radius: 3px; object-fit: cover; background: var(--surface-3); }
+.disc-edit-progress { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.disc-edit-progress .disc-bar { flex: 1; }
+.disc-edit-state { overflow: hidden; color: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.disc-edit-state.done { color: var(--success); }
+.disc-edit-state.failed { color: var(--danger); }
+.disc-edit-actions { display: flex; flex: none; gap: 4px; }
+/* Room under the last row, so the corner button covers nothing. */
+.main-area:has(.disc-fab) .disc-scroll, .main-area:has(.disc-fab) .content-scroll > div:not(.page-fill) { padding-bottom: 56px; }
+.disc-global { display: contents; }
+
+/* ---- Video table ------------------------------------------------------- */
+.discovery, .disc-global {
+  --disc-like: #c2255c;
+  --disc-share: var(--success);
+  --disc-save: var(--warning);
+}
+:root[data-theme="dark"] .discovery, :root[data-theme="dark"] .disc-global { --disc-like: #ff7d9c; }
+
+/* Its own scroll area, so the column names stay on screen in a long list. */
+.disc-scroll { flex: 1; min-height: 0; overscroll-behavior: contain; scroll-padding-top: 36px; }
+.disc-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.disc-table th, .disc-table td { padding: 0 10px; text-align: left; white-space: nowrap; border-right: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); }
+.disc-table th:last-child, .disc-table td:last-child { border-right: 0; }
+.disc-table thead th { position: sticky; top: 0; z-index: 2; height: 36px; background: var(--surface-3); border-bottom: 1px solid var(--border-strong); color: var(--text-2); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.disc-table th button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.disc-table th button:hover, .disc-table th button.on { color: var(--text); }
+.disc-table th button.on span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--accent); }
+.disc-table th.like svg:first-child { color: var(--disc-like); }
+.disc-table th.share svg:first-child { color: var(--disc-share); }
+.disc-table th.save svg:first-child { color: var(--disc-save); }
+.disc-table td { height: 64px; font-size: 13px; color: var(--text); background: var(--surface); }
+.disc-table tbody tr:nth-child(even) td { background: var(--surface-2); }
+.disc-table tbody tr { cursor: pointer; }
+.disc-table tbody tr:hover td { background: var(--accent-soft); }
+.disc-table tbody tr.picked td { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+.disc-table tbody tr.watched td { box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
+.disc-table .disc-num { text-align: right; font-variant-numeric: tabular-nums; }
+.disc-table .disc-actions-col { width: 1%; }
+
+.disc-table th.disc-pick, .disc-table td.disc-pick { width: 40px; padding: 0 8px; text-align: center; }
+
+.disc-table .disc-video-col { width: 1%; }
+.disc-video { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 10px; width: 260px; padding: 5px 0; }
+.disc-cover { width: 40px; height: 54px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-3); cursor: pointer; }
+.disc-cover:hover { border-color: var(--accent); }
+.disc-video .pc-thumb { width: 40px; height: 54px; }
+.disc-video .pc-thumb img { object-fit: cover; }
+.disc-video .pc-thumb-play { display: none; }
+.disc-cover img, .disc-cover i { display: block; width: 100%; height: 100%; object-fit: cover; }
+.disc-video p { margin: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-size: 13.5px; font-weight: 500; }
+.disc-video small { display: flex; align-items: center; gap: 7px; margin-top: 5px; overflow: hidden; color: var(--muted); font-size: 11.5px; }
+.disc-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.disc-tag { display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; font-size: 10.5px; line-height: 16px; }
+.disc-tag.used { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 45%, var(--border)); }
+
+/* Likes, shares and saves: the numbers looked at first, each with its own colour. */
+.disc-table td.disc-metric { min-width: 74px; font-size: 15.5px; font-weight: 700; }
+.disc-table td.disc-metric.like { color: var(--disc-like); }
+.disc-table td.disc-metric.share { color: var(--disc-share); }
+.disc-table td.disc-metric.save { color: var(--disc-save); }
+
+
+.disc-table td.disc-rate { font-size: 14.5px; font-weight: 700; }
+.disc-table td.disc-soft { color: var(--text-2); }
+.disc-age { display: inline-block; min-width: 34px; padding: 1px 7px; border-radius: 4px; text-align: center; color: var(--text-2); }
+.disc-age.fresh { color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+
+/* ---- Watching a video without leaving the app -------------------------- */
+.disc-preview { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); width: min(980px, 96vw); height: min(860px, calc(100vh - 92px)); overflow: hidden; border: 1px solid var(--border-strong); border-radius: 6px; outline: none; background: var(--surface); box-shadow: 0 18px 60px rgba(0, 0, 0, .45); }
+.disc-preview.editing { grid-template-columns: minmax(360px, 440px) minmax(0, 1fr) 300px; width: min(1440px, 100%); }
+.disc-preview.settings-only { grid-template-columns: minmax(0, 1fr); width: min(520px, 96vw); }
+.disc-settings[hidden] { display: none; }
+/* Loading ahead of the click: laid out, but out of sight. */
+.disc-offstage { position: fixed; top: 0; left: -10000px; visibility: hidden; pointer-events: none; }
+.disc-settings { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border); }
+.disc-settings > header { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; }
+.disc-settings-body { position: relative; flex: 1; min-height: 0; }
+.disc-settings iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--surface); }
+.disc-settings-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; margin: 0; padding: 20px; color: var(--muted); font-size: 12.5px; text-align: center; background: var(--surface); }
+.disc-preview.compare { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 300px; width: min(1440px, 100%); }
+/* Only groups the two videos; each is its own column of the window. */
+.disc-pair { display: contents; }
+.disc-preview.publishing { grid-template-columns: minmax(0, 1fr) 270px 350px; width: min(1320px, 100%); }
+.disc-preview.compare.publishing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 270px 350px; width: min(1660px, 100%); }
+/* The close button belongs to the window's corner, which is the publish column's. */
+.disc-preview.publishing { position: relative; }
+.disc-preview.publishing .disc-side > header button { position: absolute; top: 6px; right: 8px; z-index: 2; }
+.disc-publish { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; padding: 12px 14px; overflow-y: auto; border-left: 1px solid var(--border); }
+.disc-publish > * { flex: none; }
+.disc-publish h3 { margin: 0; color: var(--text-2); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.disc-publish textarea { width: 100%; min-height: 120px; resize: vertical; padding: 8px; font-size: 13px; line-height: 1.5; }
+.disc-publish-ai, .disc-publish-row { display: flex; align-items: center; gap: 6px; }
+.disc-publish-ai input, .disc-publish-row input { flex: 1; min-width: 0; font-size: 12px; }
+.disc-publish-ai button, .disc-publish-row button { flex: none; }
+.disc-tpls { display: flex; flex-wrap: wrap; gap: 5px; max-height: 62px; overflow-y: auto; }
+.disc-tpl { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 26px; padding: 0 9px; overflow: hidden; border: 1px solid var(--border); border-radius: 13px; color: var(--text-2); background: transparent; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.disc-tpl:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text); }
+.disc-tpl[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.disc-tpl.add { border-style: dashed; color: var(--muted); }
+.disc-tpl:disabled { opacity: .45; cursor: default; }
+.disc-publish-note { color: var(--danger); font-size: 11.5px; }
+.disc-publish-preview { display: grid; gap: 3px; padding: 7px 9px; border: 1px dashed var(--border-strong); border-radius: 5px; font-size: 12px; }
+.disc-publish-preview b { color: var(--muted); font-size: 10.5px; text-transform: uppercase; }
+.disc-publish-preview p { max-height: 90px; margin: 0; overflow-y: auto; white-space: pre-wrap; }
+.disc-publish .pc-time-cell { flex-wrap: wrap; }
+.disc-publish .pc-matrix .pc-matrix-platform { width: 46px; padding: 0; }
+.disc-publish .pc-matrix th.pc-matrix-platform > span { display: none; }
+.disc-publish-end { display: grid; gap: 8px; margin-top: auto; }
+.disc-publish-end small { color: var(--muted); font-size: 11.5px; text-align: center; }
+.disc-stage.edited { border-left: 1px solid var(--border); }
+.disc-stage-tag { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 3px 8px; border-radius: 4px; color: #fff; font-size: 11.5px; font-weight: 600; background: rgba(0, 0, 0, .65); pointer-events: none; }
+.disc-stage { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #000; }
+.disc-stage video { flex: 1; width: 100%; min-height: 0; background: #000; }
+/* Douyin's player is drawn 324 by 720; it is centred here and scaled down to fit. */
+.disc-embed { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.disc-embed iframe { position: absolute; top: 50%; left: 50%; width: 324px; height: 720px; border: 0; background: #000; }
+.disc-stage-note { margin: 0; padding: 8px 12px; color: #c9d1df; background: #12161d; font-size: 12px; line-height: 1.5; }
+.disc-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 10px 14px 12px; overflow-y: auto; border-left: 1px solid var(--border); }
+.disc-side > header { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.disc-side-about b { color: var(--text); font-size: 13.5px; }
+.disc-side-about { display: flex; flex-direction: column; gap: 8px; }
+.disc-text { --tone: var(--warning); --tone-soft: var(--warning-soft); padding: 8px 10px 9px; border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--border)); border-left: 3px solid var(--tone); border-radius: 5px; background: var(--tone-soft); }
+.disc-text.translated { --tone: var(--accent); --tone-soft: var(--accent-soft); }
+.disc-text span { display: block; color: var(--tone); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.disc-text p { max-height: 132px; margin: 4px 0 0; overflow-y: auto; color: var(--text); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.disc-text.original p { font-size: 13.5px; }
+.disc-side dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: none; gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 5px; background: var(--border); }
+.disc-side dl[hidden] { display: none; }
+.disc-side dl > div { padding: 7px 8px; background: var(--surface-2); }
+.disc-side dt { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.disc-side dd { margin: 3px 0 0; color: var(--text); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.disc-side dl > .wide { grid-column: span 2; }
+.disc-side dl .like dd { color: var(--disc-like); }
+.disc-side dl .share dd { color: var(--disc-share); }
+.disc-side dl .save dd { color: var(--disc-save); }
+.disc-side > .disc-tag { align-self: flex-start; }
+.disc-side-actions { display: grid; gap: 8px; margin-top: auto; }
+.disc-side-actions small { color: var(--muted); font-size: 11.5px; text-align: center; }
+.disc-pick-button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); background: var(--accent-soft); font-size: 13px; font-weight: 600; cursor: pointer; }
+.disc-pick-button.on { color: #fff; border-color: #1769e0; background: #1769e0; }
+.disc-pick-button:disabled { cursor: default; opacity: .5; }
+.disc-edit-button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; font-size: 13px; }
+.disc-side-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.disc-keys { display: grid; flex: none; gap: 5px; margin: 0; padding: 10px 0 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 11.5px; list-style: none; }
+.disc-keys kbd { display: inline-block; min-width: 20px; margin-right: 4px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: 3px; color: var(--text-2); background: var(--surface-2); font: inherit; text-align: center; }
+
+.disc-save-button.on { border-color: var(--accent); color: var(--accent); }
+button.disc-tag { cursor: pointer; }
+.disc-tag.failed { color: var(--danger); }
+button.disc-edit-title { display: -webkit-box; overflow: hidden; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.4; text-align: left; cursor: pointer; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+button.disc-edit-title:hover:enabled { color: var(--accent); }
+button.disc-edit-title:disabled { cursor: default; }

@@ -52,3 +52,7 @@ __pycache__/
 .idea/
 *.iml
 config/ai_translation.json
+
+# Personal channel profiles
+profile_automation/profiles/*.json
+!profile_automation/profiles/profile_example.json

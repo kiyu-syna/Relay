@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 
 import core.config as config
 from desktop_backend import link_file
+from services.browser import driver_watchdog
 from core.runtime_paths import logs_dir
 from application.tracking.sources import (
     DEFAULT_SOURCE_INTERVAL_MINUTES,
@@ -59,13 +60,18 @@ from application.publishing.manual_publish_service import (
 )
 from application.publishing.calendar_service import CalendarService
 from application.publishing.douyin_selection_service import DouyinSelectionService
+from application.discovery.edit_batches import EditBatchService
+from application.discovery.service import DiscoveryService
+from application.discovery.translate import translate_many
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
 from application.workflows.telegram_remote_action_worker import TelegramRemoteActionWorker
 
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 DYNA_EXTENSION_ID = "ibdfeimkglcmdejppabkaidpippniiob"
 DYNA_EXTENSION_ORIGIN = f"chrome-extension://{DYNA_EXTENSION_ID}"
+# Where the desktop window's page comes from: packaged app, and the dev server.
+APP_WINDOW_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost", "http://127.0.0.1:5174"]
 PROFILE_DIR = Path(config.BASE_DIR) / "profile_automation" / "profiles"
 LOG_FILE = logs_dir() / "system.log"
 SETTINGS_FILE = Path(config.SETTINGS_FILE)
@@ -96,6 +102,7 @@ class ApiContext:
         douyin_selections: DouyinSelectionService | None = None,
         local_profiles: LocalProfileSetupService | None = None,
         assistant: AiAssistantService | None = None,
+        discovery: DiscoveryService | None = None,
     ):
         self.token = token
         self.jobs = job_store or VideoJobStore()
@@ -112,6 +119,8 @@ class ApiContext:
             self.manual_publish
         )
         self.local_profiles = local_profiles or LocalProfileSetupService(self.profiles)
+        self.discovery = discovery or DiscoveryService(self.douyin_selections, translator=translate_many)
+        self.edits = EditBatchService(self.discovery)
         self.assistant = assistant or AiAssistantService()
         self.telegram_remote_actions = TelegramRemoteActionWorker(self.runtime, self.manual_publish, self.jobs)
 
@@ -120,6 +129,7 @@ class ApiContext:
         resumed_imported_jobs = self.extension_uploads.resume_pending_jobs()
         self.manual_publish.start_scheduler()
         self.telegram_remote_actions.start()
+        self.discovery.start_scheduler()
         if resumed_imported_jobs:
             from core.utils import logger
 
@@ -163,6 +173,7 @@ def _profile_summary(
         "id": profile_id,
         "name": str(profile.get("name") or f"Profile {profile_id}"),
         "enabled": bool(profile.get("enabled", True)),
+        "avatar": str(profile.get("avatar") or ""),
         "source_count": len(sources),
         "enabled_source_count": sum(bool(source.get("enabled", True)) for source in sources),
         "source_platforms": {
@@ -223,6 +234,7 @@ def create_app(
     douyin_selection_service: DouyinSelectionService | None = None,
     local_profile_setup_service: LocalProfileSetupService | None = None,
     ai_assistant_service: AiAssistantService | None = None,
+    discovery_service: DiscoveryService | None = None,
     start_background_services: bool = False,
 ) -> FastAPI:
     context = ApiContext(
@@ -236,6 +248,7 @@ def create_app(
         douyin_selections=douyin_selection_service,
         local_profiles=local_profile_setup_service,
         assistant=ai_assistant_service,
+        discovery=discovery_service,
     )
     if start_background_services:
         context.start_background_services()
@@ -248,7 +261,8 @@ def create_app(
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[DYNA_EXTENSION_ORIGIN],
+        # The extension, and the app's own window, which sends dropped videos straight to the backend.
+        allow_origins=[DYNA_EXTENSION_ORIGIN, *APP_WINDOW_ORIGINS],
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "X-Dyna-Extension-Id"],
@@ -287,9 +301,12 @@ def create_app(
         assistant,
         browser,
         calendar as calendar_routes,
+        discovery as discovery_routes,
+        edit_batches,
         extension,
         jobs,
         logs,
+        media_ingest,
         processing,
         profiles,
         publishing,
@@ -308,6 +325,9 @@ def create_app(
     )
     publishing.register_routes(app, context, protected)
     processing.register_routes(app, context, protected)
+    media_ingest.register_routes(app, context, protected, media_protected)
+    discovery_routes.register_routes(app, context, protected)
+    edit_batches.register_routes(app, context, protected)
     calendar_routes.register_routes(app, context, protected, calendar=context.calendar)
     system.register_routes(app, protected, APP_VERSION=APP_VERSION)
     assistant.register_routes(app, context, protected)
@@ -373,6 +393,8 @@ def main() -> None:
     if not args.token:
         raise SystemExit("Missing desktop API token")
 
+    # The reason a browser driver exits is printed on its stderr; keep it in a file next to the other logs.
+    driver_watchdog.install_driver_log(logs_dir())
     sock = _bound_socket(args.host, args.port)
     actual_port = int(sock.getsockname()[1])
     ready = json.dumps(

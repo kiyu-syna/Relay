@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 import threading
 import time
 from datetime import datetime
@@ -16,6 +17,8 @@ from services.runtime.workload_coordinator import WorkloadCancelled
 _LOCK = threading.RLock()
 PLATFORM_NAMES = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube"}
 DEFAULT_INTERVAL_MINUTES = {"tiktok": 10, "facebook": 0, "youtube": 0}
+# Extra wait on top of the configured gap, up to this share of it, so uploads do not run on a metronome.
+INTERVAL_JITTER = 0.25
 
 
 def _file_path(platform: str) -> Path:
@@ -60,6 +63,13 @@ def interval_seconds(profile: dict, platform: str) -> float:
     if minutes <= 0:
         return 0.0
     return max(10.0, minutes * 60.0)
+
+
+def jittered_interval(seconds: float, jitter: float = INTERVAL_JITTER, rng: random.Random | None = None) -> float:
+    """``seconds`` plus a random extra of up to ``jitter`` times it; the configured gap is never shortened."""
+    if seconds <= 0 or jitter <= 0:
+        return max(0.0, float(seconds))
+    return float(seconds) * (1.0 + (rng or random).uniform(0.0, jitter))
 
 
 def record_upload(platform: str, account_id: str, timestamp: float | None = None) -> None:

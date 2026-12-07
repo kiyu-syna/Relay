@@ -119,6 +119,48 @@ class PlanScheduleTests(unittest.TestCase):
             plan_schedule(videos(count=6), **args).assignments,
         )
 
+    def test_jitter_moves_slots_within_the_range_and_the_same_day(self):
+        args = dict(start_day=TOMORROW, now=NOW, per_day=2, hours=["12:00", "19:00"], jitter_minutes=20, seed="s")
+        plan = plan_schedule(videos(count=20), **args)
+        offsets = set()
+        for item in plan.assignments:
+            when = datetime.fromisoformat(item["scheduled_at"])
+            self.assertEqual(when.date().isoformat(), item["local_date"])
+            base = 12 if when.hour < 15 else 19
+            offsets.add(round((when - local(when.date(), base)).total_seconds() / 60))
+        self.assertTrue(all(-20 <= value <= 20 for value in offsets))
+        self.assertGreater(len(offsets), 3)
+
+    def test_jitter_is_repeatable_and_off_by_default(self):
+        args = dict(start_day=TOMORROW, now=NOW, per_day=2, hours=["12:00", "19:00"])
+        self.assertEqual(
+            plan_schedule(videos(count=6), jitter_minutes=15, seed="s", **args).assignments,
+            plan_schedule(videos(count=6), jitter_minutes=15, seed="s", **args).assignments,
+        )
+        plain = plan_schedule(videos(count=4), **args).assignments
+        for item in plain:
+            when = datetime.fromisoformat(item["scheduled_at"])
+            self.assertIn((when.hour, when.minute), [(12, 0), (19, 0)])
+
+    def test_jitter_still_respects_the_minimum_gap(self):
+        plan = plan_schedule(
+            videos(count=6), start_day=TOMORROW, now=NOW, per_day=3, hours=["10:00", "10:30", "11:00"],
+            min_gaps={"1": 60}, jitter_minutes=25, seed="s",
+        )
+        by_day = {}
+        for item in plan.assignments:
+            by_day.setdefault(item["local_date"], []).append(datetime.fromisoformat(item["scheduled_at"]))
+        for moments in by_day.values():
+            moments.sort()
+            for earlier, later in zip(moments, moments[1:]):
+                self.assertGreaterEqual(later - earlier, timedelta(minutes=60))
+
+    def test_slots_less_than_two_hours_apart_warn(self):
+        close = plan_schedule(videos(count=2), start_day=TOMORROW, now=NOW, per_day=2, hours=["12:00", "13:00"])
+        spaced = plan_schedule(videos(count=2), start_day=TOMORROW, now=NOW, per_day=2, hours=["12:00", "15:00"])
+        self.assertTrue(any("2 giờ" in warning for warning in close.warnings))
+        self.assertFalse(any("2 giờ" in warning for warning in spaced.warnings))
+
     def test_fewer_hours_than_per_day_warns(self):
         plan = plan_schedule(videos(count=2), start_day=TOMORROW, now=NOW, per_day=3, hours=["17:00"])
         self.assertTrue(any("khung giờ" in warning for warning in plan.warnings))

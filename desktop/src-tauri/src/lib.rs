@@ -1,3 +1,5 @@
+mod update;
+
 use rand::RngCore;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -406,6 +408,17 @@ fn start_backend(app: tauri::AppHandle, state: BackendState) -> Result<(), Strin
                         );
                     }
                 }
+            } else if let Some(video_id) = line.strip_prefix("DYNA_SHOW_EDIT ") {
+                // Shift on the browser's Relay button: come forward with that video's settings.
+                if let Some(window) = stdout_app.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    // Windows may refuse focus to a program in the background; this still puts it on top.
+                    let _ = window.set_always_on_top(true);
+                    let _ = window.set_always_on_top(false);
+                    let _ = window.set_focus();
+                }
+                let _ = stdout_app.emit("dyna:show-edit", video_id.trim());
             } else if !line.trim().is_empty() {
                 let _ = stdout_app.emit("dyna:backend-log", line);
             }
@@ -576,6 +589,20 @@ fn job_media_url(
     ))
 }
 
+/// Where the page sends a video dropped onto it. The access token is added here so the page never has to hold it.
+#[tauri::command]
+fn local_upload_url(state: tauri::State<'_, BackendState>) -> Result<String, String> {
+    let info = state.info().ok_or("Backend chưa sẵn sàng")?;
+    let base_url = info
+        .get("baseUrl")
+        .and_then(Value::as_str)
+        .ok_or("Backend URL is unavailable")?;
+    Ok(format!(
+        "{base_url}/api/local-media/upload?access_token={}",
+        state.token
+    ))
+}
+
 fn media_url(
     state: &BackendState,
     id: String,
@@ -717,11 +744,15 @@ pub fn run() {
         .manage(state.clone())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             backend_info,
             dyna_api,
             job_media_url,
-            open_log_window
+            local_upload_url,
+            open_log_window,
+            update::check_update,
+            update::install_update
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

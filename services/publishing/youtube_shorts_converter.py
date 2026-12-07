@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from core.utils import logger
@@ -105,6 +107,9 @@ def convert_to_youtube_shorts(
         "libx264",
         "-preset",
         preset,
+        # Half the cores: the browsers that are publishing at the same time need CPU to answer their pages.
+        "-threads",
+        str(max(1, (os.cpu_count() or 2) // 2)),
         "-crf",
         str(crf),
         "-pix_fmt",
@@ -135,7 +140,14 @@ def convert_to_youtube_shorts(
             priority=priority,
             cancel_event=cancel_event,
         ):
-            result = subprocess.run(command, capture_output=True, text=True, check=False)
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                check=False,
+                # Below-normal priority and no console window, so the conversion never starves the browser automation.
+                creationflags=(0x00004000 | 0x08000000) if sys.platform == "win32" else 0,
+            )
     except OSError as exc:
         raise YouTubeShortsConversionError(f"Could not run FFmpeg: {exc}") from exc
 

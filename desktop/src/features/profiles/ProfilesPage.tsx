@@ -1,25 +1,33 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../shared/i18n";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   CircleUserRound,
   FolderOpen,
   ListFilter,
   Plus,
   RadioTower,
-  Save,
+  RefreshCw,
   Share2,
   Trash2,
 } from "lucide-react";
 import { EmptyState, Modal, PlatformMarks, SkeletonRows } from "../../shared/components/Common";
 import { profilePlatforms as platforms } from "./constants";
-import { ProcessingSection } from "./ProcessingSection";
+import RunModeSwitch from "../browser/components/RunModeSwitch";
+import { PlatformLogo } from "../../shared/components/PlatformLogo";
+import AvatarPicker from "./AvatarPicker";
+import CaptionPromptTest from "./CaptionPromptTest";
+import { BrowserMessage, PlatformSignInStatus, ProfileSignInActions } from "../browser/components/ProfileSignIn";
+import { useBrowserAutomation } from "../browser/hooks/useBrowserAutomation";
 import { useProfilesController } from "./hooks/useProfilesController";
 import { tiktokInputValue } from "./utils";
 import "./profiles.css";
 
-type CaptionMode = "default" | "original" | "translate" | "telegram";
+type ProfileGroup = "douyin" | "normal";
+type CaptionMode = "default" | "original" | "translate" | "generate";
 
 /** Times like "12:00, 19:30"; the list is saved when the field loses focus. */
 function PublishHoursField({ hours, onChange }: { hours: string[]; onChange(hours: string[]): void }) {
@@ -45,7 +53,8 @@ function PublishHoursField({ hours, onChange }: { hours: string[]; onChange(hour
       </span>
       <input
         value={text}
-        placeholder="17:00"
+        placeholder="17:00, 19:30"
+        title={l("Có thể nhập nhiều giờ, cách nhau bằng dấu phẩy", "Several times may be entered, separated by commas", "可输入多个时间，用逗号分隔")}
         onChange={(event) => setText(event.target.value)}
         onBlur={() => {
           const parsed = text
@@ -55,43 +64,6 @@ function PublishHoursField({ hours, onChange }: { hours: string[]; onChange(hour
           onChange(parsed.length ? parsed : ["17:00"]);
         }}
       />
-    </label>
-  );
-}
-
-function PlatformNumberSetting({
-  title,
-  hint,
-  unit,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  title: string;
-  hint: string;
-  unit: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange(value: number): void;
-}) {
-  return (
-    <label className="platform-setting">
-      <span>
-        <strong>{title}</strong>
-        <small>{hint}</small>
-      </span>
-      <span className="platform-number">
-        <input
-          type="number"
-          min={min}
-          max={max}
-          value={value}
-          onChange={(event) => onChange(Number(event.target.value) || 0)}
-        />
-        {unit && <em>{unit}</em>}
-      </span>
     </label>
   );
 }
@@ -120,7 +92,6 @@ export default function ProfilesPage() {
     sourceTestError,
     sources,
     hasChanges,
-    enabledPlatformCount,
     update,
     updatePlatform,
     save,
@@ -134,7 +105,51 @@ export default function ProfilesPage() {
     addBulkSources,
     testSource,
   } = useProfilesController();
+  const browser = useBrowserAutomation();
+  // Sign-in actions and the browser-settings save share one message; show it next to whichever was used last.
+  // Changing the run mode saves right away, once the new value is in state (saveDetails reads it from there).
+  const runModeSavePending = useRef(false);
+  const savedHeadless = browser.profiles[selectedId]?.browser?.headless;
+  useEffect(() => {
+    if (!runModeSavePending.current) return;
+    runModeSavePending.current = false;
+    void browser.saveDetails(selectedId);
+  }, [savedHeadless]);
 
+  const [sourcesCollapsed, setSourcesCollapsedState] = useState(() => {
+    try {
+      return localStorage.getItem("dyna-sources-collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  function setSourcesCollapsed(collapsed: boolean) {
+    setSourcesCollapsedState(collapsed);
+    try {
+      localStorage.setItem("dyna-sources-collapsed", collapsed ? "1" : "0");
+    } catch {
+      // Remembering it is a convenience only.
+    }
+  }
+  // Only a label to tell profiles apart (no logic depends on it); kept in this browser.
+  const [groups, setGroups] = useState<Record<string, ProfileGroup>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("dyna-profile-groups") || "{}");
+    } catch {
+      return {};
+    }
+  });
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropGroup, setDropGroup] = useState<ProfileGroup | null>(null);
+  function moveToGroup(id: string, group: ProfileGroup) {
+    const next = { ...groups, [id]: group };
+    setGroups(next);
+    try {
+      localStorage.setItem("dyna-profile-groups", JSON.stringify(next));
+    } catch {
+      // The grouping is a convenience only.
+    }
+  }
   const [bulkText, setBulkText] = useState("");
 
   const currentCaptions: string[] = profile
@@ -194,8 +209,8 @@ export default function ProfilesPage() {
   if (summaries.error && !summaries.data) return <EmptyState error message={summaries.error} />;
 
   const captionOptions = profile?.caption_options || {};
-  const captionMode: CaptionMode = captionOptions.telegram_use_custom_caption
-    ? "telegram"
+  const captionMode: CaptionMode = captionOptions.ai_generate
+    ? "generate"
     : captionOptions.auto_translate
       ? "translate"
       : captionOptions.tiktok_use_original_desc || captionOptions.douyin_use_original_desc
@@ -222,9 +237,9 @@ export default function ProfilesPage() {
       ),
     },
     {
-      id: "telegram",
-      title: l("Nhập qua Telegram", "Send via Telegram", "通过 Telegram 输入"),
-      hint: l("Bạn trả lời caption cho từng video", "You reply with a caption for each video", "为每个视频回复文案"),
+      id: "generate",
+      title: l("Tạo mô tả AI", "AI-written caption", "AI 生成文案"),
+      hint: l("AI viết mô tả mới theo prompt của bạn", "AI writes a new caption from your prompt", "AI 按您的提示词撰写新文案"),
     },
   ];
   function setCaptionOption(patch: Record<string, unknown>) {
@@ -236,7 +251,7 @@ export default function ProfilesPage() {
       tiktok_use_original_desc: mode === "original",
       douyin_use_original_desc: mode === "original",
       auto_translate: mode === "translate",
-      telegram_use_custom_caption: mode === "telegram",
+      ai_generate: mode === "generate",
     });
   }
 
@@ -260,29 +275,81 @@ export default function ProfilesPage() {
           </div>
         </header>
         <div>
-          {summaries.data?.profiles.map((item) => (
-            <button
-              key={item.id}
-              className={`${selectedId === item.id ? "selected" : ""} ${item.enabled ? "enabled" : "disabled"}`}
-              onClick={() => selectProfile(item.id)}
-            >
-              <b>{item.id}</b>
-              <span>
-                <strong>
-                  {item.name}
-                  <i
-                    className="profile-enabled-dot"
-                    title={item.enabled ? l("Đang bật", "Enabled", "已启用") : l("Đang tắt", "Disabled", "已禁用")}
-                  />
-                </strong>
-                <small>
-                  {item.source_count} {l("nguồn", "sources", "个来源")} · {item.check_interval_minutes}{" "}
-                  {l("phút", "minutes", "分钟")}
-                </small>
-              </span>
-              <PlatformMarks platforms={item.platforms} />
-            </button>
-          ))}
+          {(
+            [
+              ["douyin", l("Tracking Douyin", "Douyin tracking", "抖音跟踪")],
+              ["normal", l("Đăng thường", "Regular posting", "普通发布")],
+            ] as [ProfileGroup, string][]
+          ).map(([group, title]) => {
+            const members = (summaries.data?.profiles || []).filter((item) => (groups[item.id] || "normal") === group);
+            return (
+              <Fragment key={group}>
+                <div
+                  className={`profile-group-head ${dropGroup === group ? "drop" : ""}`}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDropGroup(group);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const id = event.dataTransfer.getData("text/plain") || dragId;
+                    if (id) moveToGroup(id, group);
+                    setDragId(null);
+                    setDropGroup(null);
+                  }}
+                >
+                  <span>{title}</span>
+                  <small className="mono">{members.length}</small>
+                </div>
+                {members.map((item) => (
+                  <Fragment key={item.id}>
+                <button
+                  key={item.id}
+                  draggable
+                  onDragStart={(event) => {
+                    setDragId(item.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", item.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setDropGroup(null);
+                  }}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDropGroup(group);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const id = event.dataTransfer.getData("text/plain") || dragId;
+                    if (id) moveToGroup(id, group);
+                    setDragId(null);
+                    setDropGroup(null);
+                  }}
+                  className={`${selectedId === item.id ? "selected" : ""} ${item.enabled ? "enabled" : "disabled"} ${dragId === item.id ? "dragging" : ""}`}
+                  onClick={() => selectProfile(item.id)}
+                >
+                  <b className={item.avatar ? "has-avatar" : ""}>{item.avatar ? <img src={item.avatar} alt="" /> : item.id}</b>
+                  <span>
+                    <strong>
+                      {item.name}
+                      <i
+                        className="profile-enabled-dot"
+                        title={item.enabled ? l("Đang bật", "Enabled", "已启用") : l("Đang tắt", "Disabled", "已禁用")}
+                      />
+                    </strong>
+                    <small>
+                      {item.source_count} {l("nguồn", "sources", "个来源")} · {item.check_interval_minutes}{" "}
+                      {l("phút", "minutes", "分钟")}
+                    </small>
+                  </span>
+                  <PlatformMarks platforms={item.platforms} onlyEnabled />
+                </button>
+                  </Fragment>
+                ))}
+              </Fragment>
+            );
+          })}
         </div>
       </aside>
 
@@ -293,7 +360,7 @@ export default function ProfilesPage() {
           <>
             <div className="editor-toolbar">
               <div className="profile-editor-title">
-                <span>{profile.id}</span>
+                <AvatarPicker id={profile.id} avatar={profile.avatar} onChange={(avatar) => update({ avatar })} />
                 <div>
                   <h2>{profile.name}</h2>
                   <p>
@@ -316,17 +383,50 @@ export default function ProfilesPage() {
                 </label>
               </div>
               <div className="toolbar-actions">
-                {message && (
-                  <span className={messageError ? "save-message error" : "save-message"}>
-                    {messageError ? <AlertTriangle size={14} /> : <Check size={14} />}
-                    {message}
-                  </span>
+                <div>
+                  <ProfileSignInActions browser={browser} editorProfile={profile} />
+                </div>
+                {browser.profiles[profile.id] && (
+                  <RunModeSwitch
+                    profileId={profile.id}
+                    headless={browser.profiles[profile.id].browser?.headless === true}
+                    disabled={browser.busyIds.includes(profile.id)}
+                    onChange={(mode) => {
+                      runModeSavePending.current = true;
+                      browser.setBrowserRunMode(profile.id, mode);
+                    }}
+                  />
                 )}
-                {hasChanges && !message && (
-                  <span className="unsaved-message">
-                    {l("Có thay đổi chưa lưu", "Unsaved changes", "有未保存的更改")}
-                  </span>
-                )}
+                <span
+                  className={`autosave-state ${saving ? "saving" : messageError ? "error" : hasChanges ? "pending" : "saved"}`}
+                  role="status"
+                  title={message || undefined}
+                >
+                  {saving ? (
+                    <>
+                      <RefreshCw size={13} className="spin" />
+                      {l("Đang lưu...", "Saving...", "正在保存...")}
+                    </>
+                  ) : messageError ? (
+                    <>
+                      <AlertTriangle size={13} />
+                      <span className="autosave-error">{message}</span>
+                      <button className="small-button" onClick={() => void save()}>
+                        {l("Thử lại", "Retry", "重试")}
+                      </button>
+                    </>
+                  ) : hasChanges ? (
+                    <>
+                      <i aria-hidden="true" />
+                      {l("Chưa lưu · tự lưu...", "Unsaved · autosaving...", "未保存 · 自动保存中...")}
+                    </>
+                  ) : (
+                    <>
+                      <Check size={13} />
+                      {l("Đã lưu tự động", "Saved automatically", "已自动保存")}
+                    </>
+                  )}
+                </span>
                 <button
                   className="icon-button danger"
                   onClick={() => setDeleteOpen(true)}
@@ -334,35 +434,18 @@ export default function ProfilesPage() {
                 >
                   <Trash2 size={16} />
                 </button>
-                <button className="primary-button" onClick={() => void save()} disabled={saving || !hasChanges}>
-                  <Save size={16} />
-                  {saving ? l("Đang lưu", "Saving", "正在保存") : l("Lưu thay đổi", "Save changes", "保存更改")}
-                </button>
               </div>
             </div>
 
-            <div className="profile-summary-strip">
-              <div>
-                <span>{l("Nguồn theo dõi", "Tracking sources", "跟踪来源")}</span>
-                <strong>
-                  {sources.filter((source) => source.enabled !== false).length}/{sources.length}
-                </strong>
-                <small>
-                  {l(
-                    `${sources.filter((source) => source.platform === "tiktok").length} TikTok · ${sources.filter((source) => source.platform === "douyin").length} Douyin`,
-                    `${sources.filter((source) => source.platform === "tiktok").length} TikTok · ${sources.filter((source) => source.platform === "douyin").length} Douyin`,
-                    `${sources.filter((source) => source.platform === "tiktok").length} TikTok · ${sources.filter((source) => source.platform === "douyin").length} 抖音`,
-                  )}
-                </small>
+            {browser.message && (
+              <div className="profile-browser-message">
+                <BrowserMessage browser={browser} />
               </div>
-              <div>
-                <span>{l("Nền tảng đăng", "Publishing platforms", "发布平台")}</span>
-                <strong>{enabledPlatformCount}/3</strong>
-                <small>{l("đã chọn", "selected", "已选择")}</small>
-              </div>
-            </div>
+            )}
 
-            <section className="form-section">
+            <div className="editor-columns">
+              <div className="editor-col">
+            <section className="form-section" data-section="general">
               <div className="profile-section-heading">
                 <span>
                   <CircleUserRound size={18} />
@@ -473,43 +556,13 @@ export default function ProfilesPage() {
                       />
                     </div>
                   )}
-                  {captionMode === "original" && (
-                    <div className="caption-mode-detail">
-                      <label className="switch-row">
-                        <input
-                          type="checkbox"
-                          checked={profile.caption_options?.tiktok_use_original_desc === true}
-                          disabled={
-                            profile.caption_options?.tiktok_use_original_desc === true &&
-                            profile.caption_options?.douyin_use_original_desc !== true
-                          }
-                          onChange={(event) => setCaptionOption({ tiktok_use_original_desc: event.target.checked })}
-                        />
-                        <span>{l("Video từ TikTok", "Videos from TikTok", "来自 TikTok 的视频")}</span>
-                      </label>
-                      <label className="switch-row">
-                        <input
-                          type="checkbox"
-                          checked={profile.caption_options?.douyin_use_original_desc === true}
-                          disabled={
-                            profile.caption_options?.douyin_use_original_desc === true &&
-                            profile.caption_options?.tiktok_use_original_desc !== true
-                          }
-                          onChange={(event) => setCaptionOption({ douyin_use_original_desc: event.target.checked })}
-                        />
-                        <span>
-                          {l("Video từ Douyin (tiếng Trung)", "Videos from Douyin (Chinese)", "来自抖音的视频（中文）")}
-                        </span>
-                      </label>
-                    </div>
-                  )}
                   {captionMode === "translate" && (
                     <label className="translate-prompt-field">
                       <span>
                         {l(
-                          "Prompt dịch (để trống để dùng prompt mặc định). API AI được cấu hình trong Cài đặt.",
-                          "Translation prompt (leave empty for the default prompt). The AI API is set in Settings.",
-                          "翻译提示词（留空使用默认提示词）。AI API 在“设置”中配置。",
+                          "Prompt dịch",
+                          "Translation prompt",
+                          "翻译提示词",
                         )}
                       </span>
                       <textarea
@@ -524,270 +577,272 @@ export default function ProfilesPage() {
                       />
                     </label>
                   )}
-                  {captionMode === "telegram" && (
-                    <div className="caption-mode-detail">
-                      <label className="switch-row">
-                        <input
-                          type="checkbox"
-                          checked={profile.caption_options?.telegram_pin_caption_message === true}
-                          onChange={(event) => setCaptionOption({ telegram_pin_caption_message: event.target.checked })}
-                        />
-                        <span>{l("Ghim tin nhắn", "Pin the message", "置顶消息")}</span>
-                      </label>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </section>
-
-            <ProcessingSection profile={profile} onChange={update} />
-
-            <section className="form-section">
-              <div className="profile-section-heading">
-                <span>
-                  <ListFilter size={18} />
-                </span>
-                <div>
-                  <h3>{l("Bộ lọc video", "Video filters", "视频筛选")}</h3>
-                  <p>
-                    {l(
-                      "Chỉ tiếp nhận video đáp ứng các điều kiện bên dưới",
-                      "Only accept videos matching the conditions below",
-                      "仅接收符合以下条件的视频",
-                    )}
-                  </p>
-                </div>
-              </div>
-              <div className="form-grid">
-                <label>
-                  <span>{l("Độ dài tối đa (giây)", "Maximum duration (seconds)", "最长时长（秒）")}</span>
-                  <input
-                    type="number"
-                    min="1"
-                    value={profile.filters?.max_duration_seconds || 120}
-                    onChange={(event) =>
-                      update({
-                        filters: { ...(profile.filters || {}), max_duration_seconds: Number(event.target.value) },
-                      })
-                    }
-                  />
-                </label>
-              </div>
-            </section>
-
-            <section className="form-section">
-              <div className="form-section-title">
-                <div className="profile-section-heading">
-                  <span>
-                    <RadioTower size={18} />
-                  </span>
-                  <div>
-                    <h3>{l("Nguồn theo dõi", "Tracking sources", "跟踪来源")}</h3>
-                    <p>
-                      {l(
-                        "Theo dõi đồng thời profile TikTok và Douyin trong cùng một hàng đợi",
-                        "Monitor TikTok and Douyin Profiles in one queue",
-                        "在同一队列中跟踪 TikTok 和抖音配置文件",
-                      )}
-                    </p>
-                  </div>
-                </div>
-                <div className="inline-actions">
-                  <button className="secondary-button" onClick={() => addSource("tiktok")}>
-                    <Plus size={15} />
-                    TikTok
-                  </button>
-                  <button className="secondary-button" onClick={() => addSource("douyin")}>
-                    <Plus size={15} />
-                    Douyin
-                  </button>
-                </div>
-              </div>
-              <div className="bulk-source-add">
-                <textarea
-                  rows={3}
-                  value={bulkSources}
-                  onChange={(event) => setBulkSources(event.target.value)}
-                  placeholder={l(
-                    "Mỗi dòng: @username (TikTok) hoặc sec_uid (Douyin).\nCó thể dùng: Tên gọi | định danh.",
-                    "One per line: @username (TikTok) or sec_uid (Douyin).\nYou can use: Display name | identifier.",
-                    "每行一个：@username（TikTok）或 sec_uid（抖音）。\n也可使用：显示名称 | 标识。",
-                  )}
-                />
-                <button className="small-button" disabled={!bulkSources.trim()} onClick={addBulkSources}>
-                  <Plus size={14} />
-                  {l("Thêm các nguồn", "Add sources", "添加多个来源")}
-                </button>
-              </div>
-              {sourceTestMessage && (
-                <div className={`source-test-result ${sourceTestError ? "error" : "success"}`}>{sourceTestMessage}</div>
-              )}
-              <div className="source-list">
-                {sources.map((source, index) => (
-                  <div className="source-row" key={index}>
-                    <b>{String(index + 1).padStart(2, "0")}</b>
-                    <select
-                      className={`source-platform-select ${source.platform}`}
-                      value={source.platform}
-                      onChange={(event) => updateSource(index, "platform", event.target.value)}
-                    >
-                      <option value="tiktok">TikTok</option>
-                      <option value="douyin">Douyin</option>
-                    </select>
-                    <input
-                      placeholder={l("Tên gợi nhớ", "Display name", "备注名称")}
-                      value={source.display_name || ""}
-                      onChange={(event) => updateSource(index, "display_name", event.target.value)}
-                    />
-                    {source.platform === "tiktok" ? (
-                      <input
-                        className="mono"
-                        placeholder="@username"
-                        value={tiktokInputValue(source)}
-                        onChange={(event) => updateTikTokUsername(index, event.target.value)}
+                  {captionMode === "generate" && (
+                    <label className="translate-prompt-field">
+                      <span>{l("Prompt tạo mô tả", "Caption prompt", "文案提示词")}</span>
+                      <textarea
+                        rows={4}
+                        value={profile.caption_options?.ai_generate_prompt || ""}
+                        placeholder={l(
+                          "Viết một mô tả ngắn, vui, kèm 3 hashtag về chủ đề giải trí.",
+                          "Write a short, fun caption with 3 hashtags about entertainment.",
+                          "写一条简短有趣的文案，带 3 个娱乐话题标签。",
+                        )}
+                        onChange={(event) => setCaptionOption({ ai_generate_prompt: event.target.value })}
                       />
-                    ) : (
-                      <input
-                        className="mono"
-                        placeholder="sec_uid"
-                        value={source.sec_uid || ""}
-                        onChange={(event) => updateSource(index, "sec_uid", event.target.value)}
-                      />
-                    )}
-                    <label className="compact-check">
-                      <input
-                        type="checkbox"
-                        checked={source.enabled !== false}
-                        onChange={(event) => updateSource(index, "enabled", event.target.checked)}
-                      />
-                      <span>{l("Bật", "On", "开启")}</span>
                     </label>
-                    <button
-                      className="small-button source-test-button"
-                      disabled={testingSource >= 0}
-                      onClick={() => void testSource(index)}
-                    >
-                      {testingSource === index ? l("Đang test", "Testing", "测试中") : "Test"}
-                    </button>
-                    <button
-                      className="icon-button danger"
-                      onClick={() => removeSource(index)}
-                      title={l("Xóa nguồn", "Delete source", "删除来源")}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                ))}
+                  )}
+                  {captionMode === "generate" && (
+                    <CaptionPromptTest prompt={profile.caption_options?.ai_generate_prompt || ""} />
+                  )}
+                </div>
               </div>
             </section>
 
-            <section className="form-section">
-              <div className="profile-section-heading">
-                <span>
-                  <Share2 size={18} />
-                </span>
-                <div>
-                  <h3>{l("Nền tảng đăng", "Publishing platforms", "发布平台")}</h3>
-                  <p>
-                    {l(
-                      "Chọn nơi đăng; TikTok → TikTok và Douyin → Douyin luôn tự động bị chặn",
-                      "Choose destinations; TikTok → TikTok and Douyin → Douyin are always blocked automatically",
-                      "选择发布位置；TikTok → TikTok 和抖音 → 抖音始终会被自动阻止",
-                    )}
-                  </p>
-                </div>
               </div>
-              <PublishHoursField
-                hours={profile.publish_hours || ["17:00"]}
-                onChange={(hours) => update({ publish_hours: hours })}
-              />
-              <div className="platform-config-grid">
-                {platforms.map(([key, label]) => (
-                  <div
-                    className={`platform-config ${key} ${profile[key]?.enabled === true ? "enabled" : ""}`}
-                    key={key}
-                  >
-                    <header>
-                      <span>{key === "youtube" ? "▶" : key === "facebook" ? "f" : "♪"}</span>
-                      <div>
-                        <strong>{label}</strong>
-                        <small>
-                          {profile[key]?.enabled === true
-                            ? l("Đang sử dụng", "Enabled", "使用中")
-                            : l("Chưa bật", "Disabled", "未启用")}
+              <div className="editor-col">
+            {(groups[profile.id] || "normal") === "douyin" && (
+              <section className="form-section" data-section="sources">
+                <div className="form-section-title">
+                  <div className="profile-section-heading">
+                    <span>
+                      <RadioTower size={18} />
+                    </span>
+                    <div>
+                      <h3>
+                        {l("Nguồn theo dõi", "Tracking sources", "跟踪来源")}
+                        <small className="source-count mono">
+                          {sources.filter((source) => source.enabled !== false).length}/{sources.length}
                         </small>
-                      </div>
-                      <label className="switch-row">
+                      </h3>
+                      <p>
+                        {l(
+                          "Theo dõi đồng thời profile TikTok và Douyin trong cùng một hàng đợi",
+                          "Monitor TikTok and Douyin Profiles in one queue",
+                          "在同一队列中跟踪 TikTok 和抖音配置文件",
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="inline-actions">
+                    <button
+                      className="small-button"
+                      onClick={() => setSourcesCollapsed(!sourcesCollapsed)}
+                      aria-expanded={!sourcesCollapsed}
+                      title={sourcesCollapsed ? l("Mở rộng danh sách nguồn", "Expand the source list", "展开来源列表") : l("Thu gọn danh sách nguồn", "Collapse the source list", "收起来源列表")}
+                    >
+                      {sourcesCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                      {sourcesCollapsed ? l("Mở rộng", "Expand", "展开") : l("Thu gọn", "Collapse", "收起")}
+                    </button>
+                    <button className="secondary-button" onClick={() => addSource("tiktok")}>
+                      <Plus size={15} />
+                      TikTok
+                    </button>
+                    <button className="secondary-button" onClick={() => addSource("douyin")}>
+                      <Plus size={15} />
+                      Douyin
+                    </button>
+                  </div>
+                </div>
+                {!sourcesCollapsed && (
+                  <>
+                <div className="bulk-source-add">
+                  <textarea
+                    rows={3}
+                    value={bulkSources}
+                    onChange={(event) => setBulkSources(event.target.value)}
+                    placeholder={l(
+                      "Mỗi dòng: @username (TikTok) hoặc sec_uid (Douyin).\nCó thể dùng: Tên gọi | định danh.",
+                      "One per line: @username (TikTok) or sec_uid (Douyin).\nYou can use: Display name | identifier.",
+                      "每行一个：@username（TikTok）或 sec_uid（抖音）。\n也可使用：显示名称 | 标识。",
+                    )}
+                  />
+                  <button className="small-button" disabled={!bulkSources.trim()} onClick={addBulkSources}>
+                    <Plus size={14} />
+                    {l("Thêm các nguồn", "Add sources", "添加多个来源")}
+                  </button>
+                </div>
+                {sourceTestMessage && (
+                  <div className={`source-test-result ${sourceTestError ? "error" : "success"}`}>{sourceTestMessage}</div>
+                )}
+                <div className="source-list">
+                  {sources.map((source, index) => (
+                    <div className="source-row" key={index}>
+                      <b>{String(index + 1).padStart(2, "0")}</b>
+                      <select
+                        className={`source-platform-select ${source.platform}`}
+                        value={source.platform}
+                        onChange={(event) => updateSource(index, "platform", event.target.value)}
+                      >
+                        <option value="tiktok">TikTok</option>
+                        <option value="douyin">Douyin</option>
+                      </select>
+                      <input
+                        placeholder={l("Tên gợi nhớ", "Display name", "备注名称")}
+                        value={source.display_name || ""}
+                        onChange={(event) => updateSource(index, "display_name", event.target.value)}
+                      />
+                      {source.platform === "tiktok" ? (
+                        <input
+                          className="mono"
+                          placeholder="@username"
+                          value={tiktokInputValue(source)}
+                          onChange={(event) => updateTikTokUsername(index, event.target.value)}
+                        />
+                      ) : (
+                        <input
+                          className="mono"
+                          placeholder="sec_uid"
+                          value={source.sec_uid || ""}
+                          onChange={(event) => updateSource(index, "sec_uid", event.target.value)}
+                        />
+                      )}
+                      <label className="compact-check">
                         <input
                           type="checkbox"
-                          checked={profile[key]?.enabled === true}
-                          onChange={(event) => updatePlatform(key, "enabled", event.target.checked)}
+                          checked={source.enabled !== false}
+                          onChange={(event) => updateSource(index, "enabled", event.target.checked)}
                         />
                         <span>{l("Bật", "On", "开启")}</span>
                       </label>
-                    </header>
-                    <div className="platform-settings">
-                      <PlatformNumberSetting
-                        title={l("Tối đa mỗi ngày", "Daily maximum", "每日上限")}
-                        hint={l("0 = không giới hạn", "0 = no limit", "0 = 不限制")}
-                        unit={l("video", "videos", "个视频")}
-                        value={profile[key]?.daily_limit ?? 0}
-                        min={0}
-                        max={200}
-                        onChange={(value) => updatePlatform(key, "daily_limit", Math.max(0, value))}
-                      />
-                      <PlatformNumberSetting
-                        title={l("Cách nhau tối thiểu", "Minimum gap", "最小间隔")}
-                        hint={
-                          key === "tiktok"
-                            ? l("giữa hai lần đăng", "between two posts", "两次发布之间")
-                            : l("0 = không giãn cách", "0 = no gap", "0 = 不间隔")
-                        }
-                        unit={l("phút", "min", "分钟")}
-                        value={profile[key]?.min_interval_minutes ?? (key === "tiktok" ? 10 : 0)}
-                        min={key === "tiktok" ? 1 : 0}
-                        max={1440}
-                        onChange={(value) =>
-                          updatePlatform(key, "min_interval_minutes", Math.max(key === "tiktok" ? 1 : 0, value))
-                        }
-                      />
+                      <button
+                        className="small-button source-test-button"
+                        disabled={testingSource >= 0}
+                        onClick={() => void testSource(index)}
+                      >
+                        {testingSource === index ? l("Đang test", "Testing", "测试中") : "Test"}
+                      </button>
+                      <button
+                        className="icon-button danger"
+                        onClick={() => removeSource(index)}
+                        title={l("Xóa nguồn", "Delete source", "删除来源")}
+                      >
+                        <Trash2 size={15} />
+                      </button>
                     </div>
-                    {key === "youtube" && (
-                      <details className="platform-advanced">
-                        <summary>
-                          {l("Chất lượng video (nâng cao)", "Video quality (advanced)", "视频质量（高级）")}
-                        </summary>
-                        <div className="platform-settings">
-                          <label className="platform-setting">
-                            <span>
-                              <strong>Preset FFmpeg</strong>
-                              <small>{l("chậm hơn = đẹp hơn", "slower = better", "越慢越好")}</small>
-                            </span>
-                            <select
-                              value={profile.youtube?.preset || "slow"}
-                              onChange={(event) => updatePlatform("youtube", "preset", event.target.value)}
-                            >
-                              {["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"].map((preset) => (
-                                <option key={preset}>{preset}</option>
-                              ))}
-                            </select>
-                          </label>
-                          <PlatformNumberSetting
-                            title="CRF"
-                            hint={l("thấp hơn = chất lượng cao hơn", "lower = higher quality", "越低质量越高")}
-                            unit=""
-                            value={profile.youtube?.crf ?? 16}
-                            min={0}
-                            max={51}
-                            onChange={(value) => updatePlatform("youtube", "crf", value)}
-                          />
-                        </div>
-                      </details>
-                    )}
+                  ))}
+                </div>
+                  </>
+                )}
+              </section>
+            )}
+
+            <section className="form-section" data-section="platforms">
+              <div className="form-section-title">
+                <div className="profile-section-heading">
+                  <span>
+                    <Share2 size={18} />
+                  </span>
+                  <div>
+                    <h3>{l("Nền tảng đăng", "Publishing platforms", "发布平台")}</h3>
                   </div>
-                ))}
+                </div>
+                <PublishHoursField
+                  hours={profile.publish_hours || ["17:00"]}
+                  onChange={(hours) => update({ publish_hours: hours })}
+                />
               </div>
+              <table className="plat-table">
+                <thead>
+                  <tr>
+                    <th>{l("Nền tảng", "Platform", "平台")}</th>
+                    <th className="plat-c-on">{l("Bật", "On", "启用")}</th>
+                    <th title={l("0 = không giới hạn", "0 = no limit", "0 = 不限制")}>
+                      {l("Tối đa/ngày", "Max/day", "每日上限")}
+                    </th>
+                    <th title={l("Khoảng cách tối thiểu giữa hai lần đăng", "Minimum gap between two posts", "两次发布的最小间隔")}>{l("Cách nhau", "Gap", "间隔")}</th>
+                    <th>{l("Đăng nhập", "Sign-in", "登录")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {platforms.map(([key, label]) => {
+                    const enabled = profile[key]?.enabled === true;
+                    const minGap = key === "tiktok" ? 1 : 0;
+                    return (
+                      <Fragment key={key}>
+                        <tr className={enabled ? "on" : "off"}>
+                          <td className="plat-name">
+                            <PlatformLogo platform={key} size={15} />
+                            {label}
+                          </td>
+                          <td className="plat-c-on">
+                            <label className="plat-switch" title={enabled ? l("Đang bật", "On", "已启用") : l("Đang tắt", "Off", "已关闭")}>
+                              <input
+                                type="checkbox"
+                                checked={enabled}
+                                onChange={(event) => updatePlatform(key, "enabled", event.target.checked)}
+                                aria-label={`${label}: ${l("Bật", "On", "启用")}`}
+                              />
+                              <i aria-hidden="true" />
+                            </label>
+                          </td>
+                          <td>
+                            <span className="plat-num">
+                              <input
+                                type="number"
+                                min={0}
+                                max={200}
+                                value={profile[key]?.daily_limit ?? 0}
+                                onChange={(event) => updatePlatform(key, "daily_limit", Math.max(0, Number(event.target.value) || 0))}
+                              />
+                              <em>{l("video", "videos", "个")}</em>
+                            </span>
+                          </td>
+                          <td>
+                            <span className="plat-num">
+                              <input
+                                type="number"
+                                min={minGap}
+                                max={1440}
+                                value={profile[key]?.min_interval_minutes ?? (key === "tiktok" ? 10 : 0)}
+                                onChange={(event) =>
+                                  updatePlatform(key, "min_interval_minutes", Math.max(minGap, Number(event.target.value) || 0))
+                                }
+                              />
+                              <em>{l("phút", "min", "分钟")}</em>
+                            </span>
+                          </td>
+                          <td className="plat-status">
+                            {enabled ? <PlatformSignInStatus browser={browser} profileId={profile.id} platform={key} /> : <span className="plat-dash">-</span>}
+                          </td>
+                        </tr>
+                        {key === "youtube" && enabled && (
+                          <tr className="plat-sub">
+                            <td colSpan={5}>
+                              <span className="plat-sub-label">{l("Chất lượng video", "Video quality", "视频质量")}</span>
+                              <label>
+                                Preset
+                                <select
+                                  value={profile.youtube?.preset || "slow"}
+                                  onChange={(event) => updatePlatform("youtube", "preset", event.target.value)}
+                                >
+                                  {["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"].map((preset) => (
+                                    <option key={preset}>{preset}</option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label>
+                                CRF
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={51}
+                                  value={profile.youtube?.crf ?? 16}
+                                  onChange={(event) => updatePlatform("youtube", "crf", Number(event.target.value) || 0)}
+                                />
+                              </label>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
             </section>
+
+              </div>
+            </div>
           </>
         )}
       </div>
@@ -802,7 +857,7 @@ export default function ProfilesPage() {
               </button>
               <button
                 className="primary-button"
-                disabled={saving || !createId.trim()}
+                disabled={saving}
                 onClick={() => void createProfile()}
               >
                 <Plus size={15} />
@@ -813,19 +868,13 @@ export default function ProfilesPage() {
         >
           <div className="form-grid">
             <label>
-              <span>{l("Mã hồ sơ", "Profile ID", "配置文件 ID")}</span>
-              <input
-                autoFocus
-                inputMode="numeric"
-                value={createId}
-                onChange={(event) => setCreateId(event.target.value.replace(/\D/g, ""))}
-                placeholder={l("Ví dụ: 6", "Example: 6", "例如：6")}
-              />
-            </label>
-            <label>
               <span>{l("Tên hồ sơ", "Profile name", "配置文件名称")}</span>
               <input
+                autoFocus
                 value={createName}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !saving) void createProfile();
+                }}
                 onChange={(event) => setCreateName(event.target.value)}
                 placeholder={l("Tự điền nếu để trống", "Generated when left blank", "留空时自动填写")}
               />

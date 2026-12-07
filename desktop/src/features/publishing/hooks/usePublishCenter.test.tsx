@@ -68,10 +68,7 @@ describe("usePublishCenter publishing flow", () => {
         setData: vi.fn(),
       },
       targets: { "1": ["tiktok"] },
-      checkingReady: false,
       selectedTargets: [{ profile_id: "1", platforms: ["tiktok"] }],
-      selectedTargetsReady: true,
-      selectedTargetsChecking: false,
       toggleProfile: vi.fn(),
       togglePlatform: vi.fn(),
     });

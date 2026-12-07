@@ -6,6 +6,7 @@ from application.tracking.profile_diagnostics_service import run_profile_diagnos
 from services.integrations.diagnostic_artifact_service import (
     browser_diagnostic_screenshot,
     clear_browser_diagnostics,
+    delete_browser_diagnostic,
     list_browser_diagnostics,
 )
 from services.runtime.overview_service import build_overview_snapshot
@@ -37,6 +38,13 @@ def register_routes(app, context, protected, *, _profile_summary) -> None:
     @app.get("/api/runtime", dependencies=protected)
     def runtime_status() -> dict:
         return context.runtime.snapshot()
+
+    @app.get("/api/runtime/busy", dependencies=protected)
+    def runtime_busy() -> dict:
+        # Asked before an app update, which closes Relay and would cut running work in half.
+        jobs = sum(bool(job.get("active")) for job in context.jobs.list_jobs(include_dismissed=True))
+        tests = sum(bool(state.get("active")) for state in context.test_uploads.snapshot().values())
+        return {"busy": jobs + tests}
 
     @app.get("/api/runtime/test-uploads", dependencies=protected)
     def test_upload_status() -> dict:
@@ -79,6 +87,12 @@ def register_routes(app, context, protected, *, _profile_summary) -> None:
     @app.delete("/api/diagnostics/history", dependencies=protected)
     def clear_diagnostic_history() -> dict:
         return {"ok": True, "removed": clear_browser_diagnostics()}
+
+    @app.delete("/api/diagnostics/history/{event_id}", dependencies=protected)
+    def delete_diagnostic(event_id: str) -> dict:
+        if not delete_browser_diagnostic(event_id):
+            raise HTTPException(status_code=404, detail="Không tìm thấy lỗi này.")
+        return {"ok": True}
 
     @app.get("/api/diagnostics/history/{event_id}/screenshot", dependencies=protected)
     def diagnostic_screenshot(event_id: str) -> dict:

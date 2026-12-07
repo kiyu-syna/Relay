@@ -1,5 +1,5 @@
 import { ArrowRight, Ban, RotateCcw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { formatDateTime, request } from "../api/client";
 import { usePolling } from "../hooks/usePolling";
 import { useI18n } from "../i18n";
@@ -24,6 +24,8 @@ import {
   videoUrl,
 } from "./JobCells";
 import { EmptyState, PlatformMarks, Section, SkeletonRows, StatusPill } from "./Common";
+import { ProfileAvatar, useProfileDirectory } from "./ProfileAvatar";
+import "./video-queue.css";
 
 export type QueueFilter = "all" | "processing" | "success" | "failed";
 
@@ -36,6 +38,12 @@ type VideoQueueSectionProps = {
   onFilterChange?: (filter: QueueFilter) => void;
   onViewAll?: () => void;
   hidePublishCenter?: boolean;
+  /** Replaces "Hàng đợi video". */
+  title?: string;
+  /** Only jobs of these Profiles are listed (and counted). */
+  profileFilter?: (profileId: string) => boolean;
+  /** Extra buttons in the header, before the reset button. */
+  extraActions?: ReactNode;
 };
 
 export default function VideoQueueSection({
@@ -47,8 +55,12 @@ export default function VideoQueueSection({
   onFilterChange,
   onViewAll,
   hidePublishCenter = false,
+  title,
+  profileFilter,
+  extraActions,
 }: VideoQueueSectionProps) {
   const { l } = useI18n();
+  const directory = useProfileDirectory();
   const jobs = usePolling<{ jobs: Job[]; total: number }>(
     hidePublishCenter ? "/api/jobs?limit=500&exclude_batches=true" : "/api/jobs?limit=500",
     3000,
@@ -61,8 +73,10 @@ export default function VideoQueueSection({
   const [localFilter, setLocalFilter] = useState<QueueFilter>("all");
   const activeFilter = controlledFilter ?? localFilter;
 
+  const scopedJobs = (jobs.data?.jobs || []).filter((job) => !profileFilter || profileFilter(job.profile_id));
+  const totalJobs = profileFilter ? scopedJobs.length : jobs.data?.total || 0;
   let waitingCount = 0;
-  const queueRows = orderQueueRows(jobs.data?.jobs || []).map((job, index) => ({
+  const queueRows = orderQueueRows(scopedJobs).map((job, index) => ({
     job,
     ordinal: index + 1,
     waitingPosition: queueGroup(job) === "waiting" ? ++waitingCount : 0,
@@ -122,12 +136,12 @@ export default function VideoQueueSection({
 
   async function resetQueue() {
     if (
-      !jobs.data?.total ||
+      !totalJobs ||
       !window.confirm(
         l(
-          `Reset toàn bộ ${jobs.data.total} video trong hàng đợi? File video gốc sẽ được giữ nguyên.`,
-          `Reset all ${jobs.data.total} videos in the queue? Original video files will be kept.`,
-          `重置队列中的全部 ${jobs.data.total} 个视频？原始视频文件将保留。`,
+          `Reset toàn bộ ${totalJobs} video trong hàng đợi? File video gốc sẽ được giữ nguyên.`,
+          `Reset all ${totalJobs} videos in the queue? Original video files will be kept.`,
+          `重置队列中的全部 ${totalJobs} 个视频？原始视频文件将保留。`,
         ),
       )
     )
@@ -146,6 +160,7 @@ export default function VideoQueueSection({
 
   const action = (
     <div className="queue-section-actions">
+      {extraActions}
       {onViewAll && (
         <button className="small-button primary" onClick={onViewAll}>
           {l("Sang tab Theo dõi", "Open Tracking", "前往跟踪")}
@@ -155,10 +170,10 @@ export default function VideoQueueSection({
       {showReset && (
         <button
           className="small-button danger queue-reset-button"
-          disabled={!jobs.data?.total || Boolean(busyAction)}
+          disabled={!totalJobs || Boolean(busyAction)}
           onClick={() => void resetQueue()}
           title={
-            !jobs.data?.total
+            !totalJobs
               ? l("Hàng đợi đang trống", "The queue is empty", "队列为空")
               : l("Xóa sạch toàn bộ hàng đợi", "Clear the entire queue", "清空整个队列")
           }
@@ -166,7 +181,7 @@ export default function VideoQueueSection({
           <Trash2 size={14} />
           {busyAction === "queue-reset"
             ? l("Đang reset...", "Resetting...", "正在重置...")
-            : !jobs.data?.total
+            : !totalJobs
               ? l("Hàng đợi trống", "Queue empty", "队列为空")
               : l("Reset hàng đợi", "Reset queue", "重置队列")}
         </button>
@@ -176,7 +191,7 @@ export default function VideoQueueSection({
 
   return (
     <Section
-      title={`${l("Hàng đợi video", "Video queue", "视频队列")}${jobs.data ? ` · ${activeFilter === "all" ? jobs.data.total : filteredRows.length}` : ""}`}
+      title={`${title || l("Hàng đợi video", "Video queue", "视频队列")}${jobs.data ? ` · ${activeFilter === "all" ? totalJobs : filteredRows.length}` : ""}`}
       action={action}
     >
       {error && <div className="action-error">{error}</div>}
@@ -239,7 +254,12 @@ export default function VideoQueueSection({
               {visibleRows.map(({ job, ordinal, waitingPosition }) => (
                 <tr key={`${job.profile_id}:${job.video_id}`}>
                   <td className="queue-index-column">{ordinal}</td>
-                  <td>P{job.profile_id}</td>
+                  <td>
+                    <span className="profile-chip">
+                      <ProfileAvatar id={job.profile_id} name={directory[job.profile_id]?.name} avatar={directory[job.profile_id]?.avatar} size={20} />
+                      P{job.profile_id}
+                    </span>
+                  </td>
                   <td>
                     <div className="queue-video-cell">
                       {job.media_available || videoUrl(job) ? (

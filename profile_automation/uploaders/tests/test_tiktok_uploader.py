@@ -198,3 +198,140 @@ class TikTokUploaderLoggingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TikTokPostButtonTests(unittest.TestCase):
+    def test_prefers_tiktoks_own_post_button_test_id(self):
+        page = Mock()
+        by_id = page.locator.return_value
+        by_id.count.return_value = 1
+
+        button = tiktok_uploader._find_post_button(page)
+
+        self.assertIs(button, by_id.last)
+        page.locator.assert_called_once_with('button[data-e2e="post_video_button"]')
+        page.get_by_role.assert_not_called()
+
+    def test_uses_a_button_named_exactly_post_when_the_test_id_is_missing(self):
+        page = Mock()
+        page.locator.return_value.count.return_value = 0
+        exact = page.get_by_role.return_value
+        exact.count.return_value = 2
+
+        button = tiktok_uploader._find_post_button(page)
+
+        self.assertIs(button, exact.last)
+
+    def test_falls_back_to_the_broad_match_when_no_exact_button(self):
+        page = Mock()
+        page.locator.return_value.count.return_value = 0
+        page.get_by_role.return_value.count.return_value = 0
+
+        button = tiktok_uploader._find_post_button(page)
+
+        self.assertIs(button, page.locator.return_value.last)
+
+    def test_exit_prompt_is_cancelled_to_keep_the_draft(self):
+        page = Mock()
+        dialog = page.locator.return_value.first
+        dialog.is_visible.return_value = True
+        cancel = dialog.get_by_role.return_value
+        cancel.count.return_value = 1
+        cancel.first.is_visible.return_value = True
+
+        self.assertTrue(tiktok_uploader._cancel_exit_prompt(page))
+        cancel.first.click.assert_called_once()
+
+    def test_no_exit_prompt_means_nothing_is_clicked(self):
+        page = Mock()
+        page.locator.return_value.first.is_visible.return_value = False
+
+        self.assertFalse(tiktok_uploader._cancel_exit_prompt(page))
+
+    def test_a_covered_post_button_falls_back_to_a_forced_click(self):
+        page = Mock()
+        page.url = tiktok_uploader.UPLOAD_URL
+        button = Mock()
+        button.click.side_effect = [RuntimeError("element intercepts pointer events"), None]
+        with patch.object(
+            tiktok_uploader, "_wait_for_publish_confirmation", return_value='text="Manage posts"'
+        ):
+            tiktok_uploader._click_post_and_confirm(
+                page, button, ignore=frozenset(), is_safe=True, progress=Mock()
+            )
+
+        self.assertEqual(button.click.call_args_list[1].kwargs, {"force": True})
+
+
+class TikTokPostButtonNameTests(unittest.TestCase):
+    def test_only_the_post_button_matches_not_the_posts_menu_or_neighbours(self):
+        matches = tiktok_uploader.POST_BUTTON_NAME.match
+
+        for name in ("Post", "Đăng", " Đăng "):
+            self.assertTrue(matches(name), name)
+        # The side menu item "Posts"/"Bài đăng" and the buttons beside Post must not match.
+        for name in ("Posts", "Bài đăng", "Hủy bỏ", "Discard", "Save draft", "Post now", "Thời điểm đăng"):
+            self.assertFalse(matches(name), name)
+
+
+class TikTokPostRequestWatchTests(unittest.TestCase):
+    def test_finds_ids_in_nested_responses(self):
+        found = tiktok_uploader._find_post_ids({"data": {"item": {"item_id": "7731234567890123456", "n": 1}}, "id": "12"})
+
+        self.assertEqual(found, ["item_id=7731234567890123456"])
+
+    def test_records_xhr_calls_and_post_ids(self):
+        page = Mock()
+        seen = tiktok_uploader.watch_post_requests(page)
+        capture = page.on.call_args.args[1]
+        response = Mock()
+        response.url = "https://www.tiktok.com/tiktok/web/project/post/v1/?x=1"
+        response.status = 200
+        response.request.resource_type = "xhr"
+        response.request.method = "POST"
+        response.headers = {"content-type": "application/json"}
+        response.json.return_value = {"item_id": "7731234567890123456"}
+
+        capture(response)
+
+        self.assertEqual(len(seen), 1)
+        self.assertIn("POST www.tiktok.com/tiktok/web/project/post/v1/ 200", seen[0])
+        self.assertIn("item_id=7731234567890123456", seen[0])
+
+    def test_ignores_static_resources_and_survives_odd_responses(self):
+        page = Mock()
+        seen = tiktok_uploader.watch_post_requests(page)
+        capture = page.on.call_args.args[1]
+        image = Mock()
+        image.request.resource_type = "image"
+        broken = Mock()
+        broken.request.resource_type = "xhr"
+        broken.request.method = "POST"
+        broken.url = "https://x.test/a"
+        broken.headers = {"content-type": "application/json"}
+        broken.json.side_effect = ValueError("not json")
+
+        capture(image)
+        capture(broken)
+
+        self.assertEqual(seen, [])
+
+
+class TikTokPostUrlTests(unittest.TestCase):
+    def test_takes_the_id_from_the_call_that_created_the_post(self):
+        from profile_automation.uploaders.tiktok_uploader import tiktok_post_url
+
+        requests = [
+            "POST www.tiktok.com/tiktok/web/project/post/v1/ 200 ids[item_id=7716499139118320903]",
+            # The list of posts names older videos.
+            "POST www.tiktok.com/tiktok/creator/manage/item_list/v1/ 200 ids[item_id=7666701261923749138]",
+        ]
+
+        self.assertEqual(tiktok_post_url(requests), "https://www.tiktok.com/@/video/7716499139118320903")
+
+    def test_no_link_when_that_call_was_not_seen(self):
+        from profile_automation.uploaders.tiktok_uploader import tiktok_post_url
+
+        requests = ["POST www.tiktok.com/tiktok/creator/manage/item_list/v1/ 200 ids[item_id=7666701261923749138]"]
+
+        self.assertEqual(tiktok_post_url(requests), "")

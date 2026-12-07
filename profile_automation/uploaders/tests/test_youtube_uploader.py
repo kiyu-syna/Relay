@@ -35,58 +35,51 @@ class YouTubeUploaderTests(unittest.TestCase):
 
         self.assertEqual(result, YOUTUBE_CHECK_PENDING)
 
-    def test_publish_confirmation_accepts_visible_success_text(self):
+    @staticmethod
+    def _studio(radio_visible: bool):
+        radios = Mock()
+        radios.count.return_value = 1
+        radios.nth.return_value.is_visible.return_value = radio_visible
         page = Mock()
+        page.is_closed.return_value = False
+        page.locator.return_value = radios
+        return page
 
-        def get_by_text(text, exact=False):
-            item = Mock()
-            item.is_visible.return_value = text == "Video published"
-            matches = Mock()
-            matches.count.return_value = 1
-            matches.nth.return_value = item
-            return matches
+    def test_not_published_while_the_visibility_step_is_still_open(self):
+        page = self._studio(radio_visible=True)
+        # Words like this sit on the page before the button is pressed.
+        page.get_by_text.return_value.count.return_value = 1
 
-        page.get_by_text.side_effect = get_by_text
-        page.url = "https://studio.youtube.com/channel/test/videos/upload"
+        self.assertEqual(_youtube_publish_confirmation_signal(page), "")
 
-        signal = _youtube_publish_confirmation_signal(page)
+    def test_published_once_the_visibility_step_is_gone(self):
+        self.assertEqual(
+            _youtube_publish_confirmation_signal(self._studio(radio_visible=False)),
+            "visibility_step_closed",
+        )
 
-        self.assertEqual(signal, 'text="Video published"')
+    def test_a_closed_tab_is_not_a_confirmation(self):
+        page = self._studio(radio_visible=False)
+        page.is_closed.return_value = True
 
-    def test_publish_confirmation_accepts_current_vietnamese_success_heading(self):
-        page = Mock()
-
-        def get_by_text(text, exact=False):
-            item = Mock()
-            item.is_visible.return_value = text == "Đã đăng video"
-            matches = Mock()
-            matches.count.return_value = 1
-            matches.nth.return_value = item
-            return matches
-
-        page.get_by_text.side_effect = get_by_text
-        page.url = "https://studio.youtube.com/channel/test/videos/upload"
-
-        signal = _youtube_publish_confirmation_signal(page)
-
-        self.assertEqual(signal, 'text="Đã đăng video"')
+        self.assertEqual(_youtube_publish_confirmation_signal(page), "")
 
     def test_publish_confirmation_wait_polls_until_signal_appears(self):
         page = Mock()
         with (
             patch(
                 "profile_automation.uploaders.youtube_uploader._youtube_publish_confirmation_signal",
-                side_effect=["", 'text="Đã xuất bản video"'],
+                side_effect=["", "visibility_step_closed"],
             ) as confirmation,
             patch(
                 "profile_automation.uploaders.youtube_uploader.time.monotonic",
                 side_effect=[10, 10],
             ),
-            patch("profile_automation.uploaders.youtube_uploader.time.sleep") as sleep,
+            patch("profile_automation.uploaders.youtube_uploader.pump_sleep") as sleep,
         ):
             signal = _wait_for_youtube_publish_confirmation(page)
 
-        self.assertEqual(signal, 'text="Đã xuất bản video"')
+        self.assertEqual(signal, "visibility_step_closed")
         self.assertEqual(confirmation.call_count, 2)
         sleep.assert_called_once_with(2)
 
@@ -181,3 +174,89 @@ class YouTubeUploaderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdvanceToVisibilityStepTests(unittest.TestCase):
+    def _page(self, visible_after_clicks: int):
+        state = {"clicks": 0}
+
+        radio = unittest.mock.MagicMock()
+        radio.count.return_value = 1
+        radio.nth.return_value.is_visible.side_effect = lambda: state["clicks"] >= visible_after_clicks
+
+        next_button = unittest.mock.MagicMock()
+        next_button.evaluate.side_effect = lambda *_: state.__setitem__("clicks", state["clicks"] + 1)
+
+        page = unittest.mock.MagicMock()
+
+        def locator(selector):
+            holder = unittest.mock.MagicMock()
+            if "PUBLIC" in selector:
+                return radio
+            holder.first = next_button
+            return holder
+
+        page.locator.side_effect = locator
+        page.frames = []
+        return page, state
+
+    def test_keeps_pressing_next_until_visibility_step_shows(self):
+        from profile_automation.uploaders import youtube_uploader as module
+
+        page, state = self._page(visible_after_clicks=4)
+        with unittest.mock.patch.object(module, "pump_sleep"):
+            module._advance_to_visibility_step(page)
+
+        self.assertEqual(state["clicks"], 4)
+
+    def test_stops_immediately_when_already_on_visibility_step(self):
+        from profile_automation.uploaders import youtube_uploader as module
+
+        page, state = self._page(visible_after_clicks=0)
+        with unittest.mock.patch.object(module, "pump_sleep"):
+            module._advance_to_visibility_step(page)
+
+        self.assertEqual(state["clicks"], 0)
+
+
+class YouTubePostUrlTests(unittest.TestCase):
+    def test_picks_the_video_link_and_ignores_studio_and_channel_links(self):
+        from profile_automation.uploaders.youtube_uploader import youtube_video_url_from_links
+
+        hrefs = [
+            "https://studio.youtube.com/video/Vz3cF95eZSY/edit",
+            "https://www.youtube.com/channel/UCpu483Og4GIbxbTFgdJTCEA",
+            "https://youtube.com/shorts/Vz3cF95eZSY",
+        ]
+
+        self.assertEqual(youtube_video_url_from_links(hrefs), "https://youtube.com/shorts/Vz3cF95eZSY")
+
+    def test_normalises_watch_and_short_links_to_a_shorts_url(self):
+        from profile_automation.uploaders.youtube_uploader import youtube_video_url_from_links
+
+        self.assertEqual(
+            youtube_video_url_from_links(["https://www.youtube.com/watch?v=abcdefghijk&t=3"]),
+            "https://youtube.com/shorts/abcdefghijk",
+        )
+        self.assertEqual(
+            youtube_video_url_from_links(["https://youtu.be/abcdefghijk"]),
+            "https://youtube.com/shorts/abcdefghijk",
+        )
+
+    def test_returns_empty_when_there_is_no_video_link(self):
+        from profile_automation.uploaders.youtube_uploader import youtube_video_url_from_links
+
+        self.assertEqual(youtube_video_url_from_links(["https://www.youtube.com/", "", None]), "")
+
+    def test_remember_keeps_the_first_link_and_never_raises(self):
+        from profile_automation.uploaders import youtube_uploader as module
+        from profile_automation.uploaders.base_uploader import POST_URL_KEY
+
+        page = Mock()
+        page.evaluate.return_value = ["https://youtube.com/shorts/abcdefghijk"]
+        profile = {}
+        module._remember_youtube_post_url(page, profile, Mock())
+        page.evaluate.side_effect = RuntimeError("page closed")
+        module._remember_youtube_post_url(page, profile, Mock())
+
+        self.assertEqual(profile[POST_URL_KEY], "https://youtube.com/shorts/abcdefghijk")
