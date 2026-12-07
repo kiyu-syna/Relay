@@ -4,7 +4,7 @@
 
 ![Relay](desktop/src-tauri/icons/128x128.png)
 
-### Tự động xử lý và đăng video lên nhiều nền tảng
+### Tự động xử lý và đăng video lên TikTok, YouTube Shorts và Facebook Reels
 
 [![Release](https://img.shields.io/github/v/release/kiyu-syna/Relay?style=flat-square&color=blue)](https://github.com/kiyu-syna/Relay/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078d7?style=flat-square)](https://www.microsoft.com/windows)
@@ -12,13 +12,11 @@
 
 **Tiếng Việt** | [English](README.en.md) | [中文](README.zh.md)
 
-**Relay** là ứng dụng desktop giúp tìm, chuẩn bị và lên lịch đăng video dọc lên TikTok, YouTube Shorts và Facebook Reels.
+**Relay** là ứng dụng desktop giúp tìm, chuẩn bị và lên lịch đăng video lên TikTok, YouTube Shorts và Facebook Reels.
 
-Relay đăng bài bằng cách **điều khiển trình duyệt thật qua Playwright**, không dùng API đăng bài của các nền tảng.
+Cơ chế: **điều khiển trình duyệt thật qua Playwright**, không dùng API.
 
-Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**, phần xử lý chạy bằng **Python** ngay trên máy bạn.
-
-[Tính năng](#tính-năng-chính) • [Cơ chế](#cơ-chế-hoạt-động) • [Cài đặt](#cài-đặt) • [Chạy nhanh](#chạy-nhanh) • [Chạy nền 24/7](#chạy-nền-247) • [Cấu trúc dự án](#cấu-trúc-dự-án)
+Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python** 100% locally.
 
 ---
 
@@ -43,8 +41,7 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**, phần xử l�
   - Bản cài đặt tự báo khi có phiên bản mới.
 
 - **Tích hợp DynaCut (tùy chọn)**
-  - DynaCut là phần mềm riêng để tự động dịch video. Relay không bắt buộc phải có nó.
-  - Khi máy đã cài DynaCut, bạn bật hoặc tắt ở **Cài đặt > Tích hợp**.
+  - DynaCut là phần mềm riêng để tự động dịch video. Link tải: https://dynacut.site/
 
 Giao diện hỗ trợ tiếng Việt, tiếng Anh, tiếng Trung giản thể và phồn thể.
 
@@ -61,37 +58,6 @@ Relay **không** gọi API đăng bài của TikTok, YouTube hay Facebook. Nó d
 - **Mỗi hồ sơ một trình duyệt riêng**, các tài khoản không dùng chung cookie.
 - **Đánh đổi:** khi nền tảng đổi giao diện, phần đăng bài có thể lỗi và cần cập nhật Relay. Khi nền tảng đòi CAPTCHA hoặc xác minh, bạn phải tự xử lý trong trình duyệt.
 
-### Kiến trúc
-
-```mermaid
-flowchart TD
-    UI["Giao diện React"] --> Shell["Vỏ Tauri (Rust)"]
-    Shell --> API["Backend Python<br/>127.0.0.1"]
-    Ext["Tiện ích Douyin"] --> API
-    API --> Browser["Chromium riêng<br/>của từng hồ sơ"]
-    Browser --> Platforms["TikTok / YouTube / Facebook"]
-```
-
-Vỏ Tauri khởi động backend Python trên máy và tự khởi động lại nếu backend dừng. Giao diện gọi backend qua vỏ Tauri bằng một token tạo mới mỗi lần mở ứng dụng.
-
-### Vòng đời của một video
-
-1. **Vào hàng đợi.** Video đến từ kênh đang theo dõi (kiểm tra theo chu kỳ của từng nguồn) hoặc do bạn thêm thủ công. Hàng đợi được lưu xuống đĩa.
-2. **Caption.** Relay tạo caption theo cài đặt của hồ sơ.
-3. **Tải và kiểm tra.** Video được tải về, rồi kiểm tra tệp có hợp lệ và có âm thanh.
-4. **Xử lý (tùy chọn).** Hồ sơ có bật xử lý ngoài thì video đi qua DynaCut trước.
-5. **Đăng.** Các nền tảng của hồ sơ được đăng song song, dùng phiên đăng nhập sẵn trong Chromium của hồ sơ đó.
-6. **Kết thúc.** Relay ghi lại kết quả từng nền tảng. Đăng thành công hết thì tệp tải về được xóa.
-
-### Khi có sự cố
-
-- Đăng lại một video lỗi sẽ bỏ qua các nền tảng đã đăng thành công.
-- Mỗi nền tảng có thể đặt giới hạn số video mỗi ngày; nền tảng từ chối vì vượt hạn mức sẽ được tạm dừng.
-- Video hẹn giờ bị lỡ quá 30 phút (ví dụ máy tắt) được xếp sang khung giờ trống tiếp theo.
-
-### Tự cập nhật
-
-Bản cài đặt đọc `latest.json` từ bản phát hành mới nhất trên GitHub. Khi bạn bấm cập nhật, Relay tải bộ cài, kiểm tra chữ ký rồi mới cài, và không cài khi đang có video xử lý.
 
 ---
 
