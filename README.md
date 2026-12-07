@@ -12,8 +12,6 @@
 
 **Tiếng Việt** | [English](README.en.md) | [中文](README.zh.md)
 
-**Relay** là ứng dụng desktop giúp tìm, chuẩn bị và lên lịch đăng video lên TikTok, YouTube Shorts và Facebook Reels.
-
 Cơ chế: **điều khiển trình duyệt thật qua Playwright**, không dùng API.
 
 Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python** 100% locally.
