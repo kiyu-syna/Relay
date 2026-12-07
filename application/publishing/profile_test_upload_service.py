@@ -185,41 +185,10 @@ class ProfileTestUploadService:
                 summary,
                 f" | {result_details}" if result_details else "",
             )
-            try:
-                from services.integrations.telegram_service import send_video_upload_summary_notification
-
-                platform_states = {
-                    platform: {
-                        "status": "success" if item.get("ok") else "failed",
-                        "last_error": "" if item.get("ok") else str(item.get("message") or "Đăng thất bại."),
-                    }
-                    for platform, item in results.items()
-                }
-                send_video_upload_summary_notification(
-                    profile_id,
-                    str(profile.get("name") or profile_id),
-                    str(
-                        source.get("display_name")
-                        or source.get("unique_id")
-                        or source.get("target_sec_uid")
-                        or source_name
-                    ),
-                    video,
-                    list(results),
-                    {platform: bool(item.get("ok")) for platform, item in results.items()},
-                    platform_states=platform_states,
-                )
-            except Exception:
-                logger.exception("[ĐĂNG THỬ] Không gửi được thông báo tổng kết Telegram")
         except Exception as exc:
             error = str(exc)
             logger.error(f"[ĐĂNG THỬ] Profile {profile_id}: {error}")
             self._update(profile_id, status="failed", active=False, message="Test đăng video thất bại.", last_error=error)
-            try:
-                from services.integrations.telegram_service import send_error_notification
-                send_error_notification(f"Lỗi luồng test đăng video: {error}", profile_id=profile_id)
-            except Exception:
-                logger.exception("[ĐĂNG THỬ] Không gửi được thông báo lỗi Telegram")
         finally:
             if video_path and os.path.exists(video_path):
                 try:

@@ -162,8 +162,6 @@ export type ProfileConfig = {
   caption_options?: {
     tiktok_use_original_desc?: boolean;
     douyin_use_original_desc?: boolean;
-    telegram_use_custom_caption?: boolean;
-    telegram_pin_caption_message?: boolean;
     ai_generate?: boolean;
     ai_generate_prompt?: string;
     auto_translate?: boolean;
@@ -209,7 +207,6 @@ export type SeenSource = {
 
 export type DiagnosticsResult = {
   api_url: string;
-  telegram: { ok: boolean; message: string };
   ffprobe: { ok: boolean; path: string; message: string };
   profiles: Array<{
     profile_id: string;

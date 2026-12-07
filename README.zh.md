@@ -14,6 +14,8 @@
 
 **Relay** 是一款桌面应用，用于查找、整理竖屏短视频，并定时发布到 TikTok、YouTube Shorts 和 Facebook Reels。
 
+Relay 通过 **Playwright 控制真实浏览器**来发布视频，不使用各平台的发布 API。
+
 界面使用 **Tauri v2（Rust + WebView2 + React）**，处理任务由运行在本机的 **Python** 后端完成。
 
 [主要功能](#主要功能) • [工作原理](#工作原理) • [安装](#安装) • [快速开始](#快速开始) • [全天后台运行](#全天后台运行) • [项目结构](#项目结构)
@@ -25,7 +27,7 @@
 ## 主要功能
 
 - **多平台发布**
-  - 基于 Playwright 的浏览器自动化，每个配置文件使用独立的登录会话。
+  - 使用 Playwright 控制真实浏览器而非调用 API，每个配置文件使用独立的登录会话。
   - 发布到 **TikTok**、**YouTube Shorts** 和 **Facebook Reels**，可立即发布或按计划发布。
 
 - **视频来源**
@@ -40,9 +42,6 @@
   - 关闭窗口后缩小到系统托盘，任务继续运行。
   - 安装版会在有新版本时提示更新。
 
-- **Telegram**
-  - 推送发布结果和错误提醒，并支持远程指令。
-
 - **DynaCut 集成（可选）**
   - DynaCut 是用于自动翻译视频的独立软件，Relay 不依赖它。
   - 安装 DynaCut 后，可在 **设置 > 集成** 中开启或关闭。
@@ -53,6 +52,15 @@
 
 ## 工作原理
 
+### 控制浏览器，而非调用 API
+
+Relay **不会**调用 TikTok、YouTube 或 Facebook 的发布 API。它使用 **Playwright** 控制真实的 Chromium，像您手动操作一样使用网页：打开上传页面、选择视频文件、填写文案、点击发布，然后等待平台确认。
+
+- **无需 API 密钥**，不必注册开发者应用，也不用等待平台审核。
+- 在配置文件的浏览器中**登录一次**即可，会话会保留供下次使用。
+- **每个配置文件使用独立浏览器**，账号之间不共享 Cookie。
+- **代价：** 平台界面改版后，发布功能可能失效，需要更新 Relay。平台要求验证码或身份验证时，需要您在浏览器中手动完成。
+
 ### 架构
 
 ```mermaid
@@ -62,7 +70,6 @@ flowchart TD
     Ext["抖音扩展"] --> API
     API --> Browser["每个配置文件独立的<br/>Chromium"]
     Browser --> Platforms["TikTok / YouTube / Facebook"]
-    API <--> Worker["Cloudflare Worker"] <--> Telegram["Telegram 机器人"]
 ```
 
 Tauri 外壳在本机启动 Python 后端，后端停止时会自动重启。界面通过外壳访问后端，访问令牌在每次启动应用时重新生成。
@@ -70,11 +77,11 @@ Tauri 外壳在本机启动 Python 后端，后端停止时会自动重启。界
 ### 一个视频的处理流程
 
 1. **进入队列。** 视频来自跟踪的账号（按各来源的间隔检查）或由您手动添加。队列保存在磁盘上。
-2. **文案。** Relay 按配置文件的设置生成文案；若已开启，则等待您通过 Telegram 发送文案。
+2. **文案。** Relay 按配置文件的设置生成文案。
 3. **下载与检查。** 下载视频后，检查文件是否有效且包含音频。
 4. **处理（可选）。** 启用了外部处理的配置文件会先把视频交给 DynaCut。
 5. **发布。** 使用该配置文件 Chromium 中已登录的会话，并行发布到各平台。
-6. **结束。** Relay 记录各平台结果并通过 Telegram 通知。全部成功后删除下载的文件。
+6. **结束。** Relay 记录各平台结果。全部成功后删除下载的文件。
 
 ### 出现问题时
 
@@ -106,7 +113,6 @@ Relay/
 │   └── src-tauri/               # Rust 外壳、系统托盘、自动更新
 ├── desktop_backend/             # 为界面提供服务的 Python API
 ├── extensions/                  # 抖音浏览器扩展
-├── cloud/telegram-relay/        # Telegram 机器人的 Cloudflare Worker
 └── tests/                       # 测试
 ```
 
@@ -164,7 +170,7 @@ cd ..
 Copy-Item config/settings.example.json config/settings.json
 ```
 
-> **安全提示：** 请勿将 `config/settings.json`、API 密钥或 Telegram 令牌提交到 git。
+> **安全提示：** 请勿将 `config/settings.json`或 API 密钥提交到 git。
 
 ### 浏览器扩展
 

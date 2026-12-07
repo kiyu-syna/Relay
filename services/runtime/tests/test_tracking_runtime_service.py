@@ -316,7 +316,6 @@ class TrackingRuntimeServiceTests(unittest.TestCase):
             patch.object(runtime_module, "get_tracking_sources", return_value=[source]),
             patch.object(runtime_module.time, "time", side_effect=lambda: next(clock)),
             patch("application.workflows.profile_worker.ProfileWorker", return_value=worker),
-            patch("services.integrations.telegram_service.send_new_video_notification"),
         ):
             self.runtime._monitor_loop("1", stop_event)
 

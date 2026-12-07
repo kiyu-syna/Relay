@@ -134,9 +134,6 @@ class TikTokDirectDownloadTests(unittest.TestCase):
                         "file_size": 5,
                     },
                 ),
-                patch(
-                    "application.workflows.profile_worker.send_video_upload_summary_notification"
-                ),
             ):
                 result = worker.process_video(video, source, monitor)
 

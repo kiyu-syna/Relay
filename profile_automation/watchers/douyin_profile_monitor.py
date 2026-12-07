@@ -92,7 +92,6 @@ def record_scan_failure(profile_id, error: str = "") -> None:
             profile_id=key,
             platform="douyin",
             error=error or "Quét Douyin không thành công: không lấy được trang dữ liệu hợp lệ.",
-            send_telegram=False,
         )
     except Exception:
         logger.exception("Không ghi được lịch sử lỗi quét Douyin")

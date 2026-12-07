@@ -36,43 +36,6 @@ class ProfileManagementServiceTests(unittest.TestCase):
         self.assertEqual(loaded["tracking_sources"][0]["sec_uid"], "source-a")
         self.assertNotIn("channel_id", loaded["youtube"])  # obsolete key is dropped on save
 
-    def test_caption_telegram_options_default_to_disabled_and_are_normalized(self):
-        profile = self._profile("1")
-
-        self.assertEqual(
-            profile["caption_options"],
-            {
-                "tiktok_use_original_desc": False,
-                "douyin_use_original_desc": False,
-                "telegram_use_custom_caption": False,
-                "telegram_pin_caption_message": False,
-                "auto_translate": False,
-                "translate_prompt": "",
-                "ai_generate": False,
-                "ai_generate_prompt": "",
-            },
-        )
-
-        profile["caption_options"] = {
-            "telegram_use_custom_caption": 1,
-            "telegram_pin_caption_message": 1,
-            "ai_generate": 1,
-            "ai_generate_prompt": "  Viết mô tả vui  ",
-            "auto_translate": True,
-            "tiktok_use_original_desc": True,
-        }
-        saved = self.service.save("1", profile)
-
-        # Telegram captions are gone; AI-written caption wins over translate / original.
-        self.assertFalse(saved["caption_options"]["telegram_use_custom_caption"])
-        self.assertFalse(saved["caption_options"]["telegram_pin_caption_message"])
-        self.assertTrue(saved["caption_options"]["ai_generate"])
-        self.assertEqual(saved["caption_options"]["ai_generate_prompt"], "Viết mô tả vui")
-        self.assertFalse(saved["caption_options"]["auto_translate"])
-        self.assertFalse(saved["caption_options"]["tiktok_use_original_desc"])
-        self.assertFalse(saved["caption_options"]["tiktok_use_original_desc"])
-        self.assertFalse(saved["caption_options"]["douyin_use_original_desc"])
-
     def test_daily_limit_per_platform_defaults_to_zero_and_is_never_negative(self):
         profile = self._profile("1")
         self.assertEqual(self.service.save("1", profile)["youtube"]["daily_limit"], 0)

@@ -214,5 +214,3 @@ class CaptionPromptTestPayload(BaseModel):
     prompt: str = Field(default="", max_length=4000)
 
 
-class TelegramMutePayload(BaseModel):
-    muted: bool

@@ -14,6 +14,8 @@
 
 **Relay** là ứng dụng desktop giúp tìm, chuẩn bị và lên lịch đăng video dọc lên TikTok, YouTube Shorts và Facebook Reels.
 
+Relay đăng bài bằng cách **điều khiển trình duyệt thật qua Playwright**, không dùng API đăng bài của các nền tảng.
+
 Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**, phần xử lý chạy bằng **Python** ngay trên máy bạn.
 
 [Tính năng](#tính-năng-chính) • [Cơ chế](#cơ-chế-hoạt-động) • [Cài đặt](#cài-đặt) • [Chạy nhanh](#chạy-nhanh) • [Chạy nền 24/7](#chạy-nền-247) • [Cấu trúc dự án](#cấu-trúc-dự-án)
@@ -25,7 +27,7 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**, phần xử l�
 ## Tính năng chính
 
 - **Đăng lên nhiều nền tảng**
-  - Tự động hóa trình duyệt bằng Playwright, mỗi hồ sơ một phiên đăng nhập riêng.
+  - Điều khiển trình duyệt thật bằng Playwright thay vì gọi API, mỗi hồ sơ một phiên đăng nhập riêng.
   - Đăng lên **TikTok**, **YouTube Shorts** và **Facebook Reels**, ngay hoặc theo lịch.
 
 - **Nguồn video**
@@ -40,9 +42,6 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**, phần xử l�
   - Đóng cửa sổ là thu về khay hệ thống, công việc vẫn chạy.
   - Bản cài đặt tự báo khi có phiên bản mới.
 
-- **Telegram**
-  - Thông báo kết quả đăng, cảnh báo lỗi và nhận lệnh từ xa.
-
 - **Tích hợp DynaCut (tùy chọn)**
   - DynaCut là phần mềm riêng để tự động dịch video. Relay không bắt buộc phải có nó.
   - Khi máy đã cài DynaCut, bạn bật hoặc tắt ở **Cài đặt > Tích hợp**.
@@ -53,6 +52,15 @@ Giao diện hỗ trợ tiếng Việt, tiếng Anh, tiếng Trung giản thể v
 
 ## Cơ chế hoạt động
 
+### Điều khiển trình duyệt, không dùng API
+
+Relay **không** gọi API đăng bài của TikTok, YouTube hay Facebook. Nó dùng **Playwright** điều khiển một Chromium thật và thao tác trên trang web giống như bạn làm tay: mở trang đăng, chọn tệp video, điền caption, bấm đăng rồi chờ nền tảng xác nhận.
+
+- **Không cần API key**, không phải đăng ký ứng dụng nhà phát triển hay chờ nền tảng xét duyệt.
+- **Đăng nhập một lần** trong trình duyệt của hồ sơ, phiên đăng nhập được giữ lại cho các lần sau.
+- **Mỗi hồ sơ một trình duyệt riêng**, các tài khoản không dùng chung cookie.
+- **Đánh đổi:** khi nền tảng đổi giao diện, phần đăng bài có thể lỗi và cần cập nhật Relay. Khi nền tảng đòi CAPTCHA hoặc xác minh, bạn phải tự xử lý trong trình duyệt.
+
 ### Kiến trúc
 
 ```mermaid
@@ -62,7 +70,6 @@ flowchart TD
     Ext["Tiện ích Douyin"] --> API
     API --> Browser["Chromium riêng<br/>của từng hồ sơ"]
     Browser --> Platforms["TikTok / YouTube / Facebook"]
-    API <--> Worker["Cloudflare Worker"] <--> Telegram["Bot Telegram"]
 ```
 
 Vỏ Tauri khởi động backend Python trên máy và tự khởi động lại nếu backend dừng. Giao diện gọi backend qua vỏ Tauri bằng một token tạo mới mỗi lần mở ứng dụng.
@@ -70,11 +77,11 @@ Vỏ Tauri khởi động backend Python trên máy và tự khởi động lạ
 ### Vòng đời của một video
 
 1. **Vào hàng đợi.** Video đến từ kênh đang theo dõi (kiểm tra theo chu kỳ của từng nguồn) hoặc do bạn thêm thủ công. Hàng đợi được lưu xuống đĩa.
-2. **Caption.** Relay tạo caption theo cài đặt của hồ sơ; nếu bật, nó chờ bạn gửi caption qua Telegram.
+2. **Caption.** Relay tạo caption theo cài đặt của hồ sơ.
 3. **Tải và kiểm tra.** Video được tải về, rồi kiểm tra tệp có hợp lệ và có âm thanh.
 4. **Xử lý (tùy chọn).** Hồ sơ có bật xử lý ngoài thì video đi qua DynaCut trước.
 5. **Đăng.** Các nền tảng của hồ sơ được đăng song song, dùng phiên đăng nhập sẵn trong Chromium của hồ sơ đó.
-6. **Kết thúc.** Relay ghi lại kết quả từng nền tảng và báo qua Telegram. Đăng thành công hết thì tệp tải về được xóa.
+6. **Kết thúc.** Relay ghi lại kết quả từng nền tảng. Đăng thành công hết thì tệp tải về được xóa.
 
 ### Khi có sự cố
 
@@ -106,7 +113,6 @@ Relay/
 │   └── src-tauri/               # Vỏ Rust, khay hệ thống, tự cập nhật
 ├── desktop_backend/             # API Python phục vụ giao diện
 ├── extensions/                  # Tiện ích trình duyệt cho Douyin
-├── cloud/telegram-relay/        # Cloudflare Worker cho bot Telegram
 └── tests/                       # Kiểm thử
 ```
 
@@ -164,7 +170,7 @@ cd ..
 Copy-Item config/settings.example.json config/settings.json
 ```
 
-> **Lưu ý bảo mật:** không đưa `config/settings.json`, API key hay token Telegram lên git.
+> **Lưu ý bảo mật:** không đưa `config/settings.json` hay API key lên git.
 
 ### Tiện ích trình duyệt
 

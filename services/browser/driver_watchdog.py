@@ -117,7 +117,6 @@ class DriverWatchdog:
                         profile_id=match.group(1) if match else "",
                         platform="driver",
                         error=f"Trình điều khiển Playwright của {entry['label']} đã thoát (mã {code}). Chi tiết: {LOG_NAME}.",
-                        send_telegram=False,
                     )
                 except Exception:
                     LOGGER.exception("Không ghi được lịch sử lỗi của trình điều khiển")

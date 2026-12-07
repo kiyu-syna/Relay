@@ -1,1 +1,1 @@
-"""External integrations such as Telegram."""
+"""Integrations: diagnostic artifacts."""

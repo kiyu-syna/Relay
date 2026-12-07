@@ -292,7 +292,6 @@ export function jobLabel(
         detected: retryLabel
           ? l("Chờ đăng lại", "Waiting to retry", "等待重试")
           : l("Chờ tới lượt", "Waiting for its turn", "排队等待"),
-        waiting_caption: l("Chờ mô tả", "Waiting for caption", "等待文案"),
         scheduled: l("Hẹn giờ", "Scheduled", "已定时"),
         unscheduled: l("Chưa xếp lịch", "Unscheduled", "未排期"),
         caption_ready: l("Đã có mô tả", "Caption ready", "文案已就绪"),

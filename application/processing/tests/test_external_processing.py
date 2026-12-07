@@ -322,11 +322,9 @@ class WorkerProcessingTests(ProcessingTestCase):
         self.assertEqual((path, error), ("C:/out/100_dynacut.mp4", None))
         validate.assert_called_once_with("C:/out/100_dynacut.mp4", require_audio=True)
 
-    def test_a_processing_failure_marks_the_job_failed_and_tells_telegram(self):
+    def test_a_processing_failure_marks_the_job_failed(self):
         worker = self.worker()
-        with patch("application.workflows.profile_worker.ExternalProcessing") as external, patch(
-            "application.workflows.profile_worker.send_error_notification"
-        ) as notify:
+        with patch("application.workflows.profile_worker.ExternalProcessing") as external:
             external.return_value.run.side_effect = ProcessingFailed("Hết số dư")
             path, error = worker.process_externally(self.video, self.input_path)
 
@@ -335,13 +333,12 @@ class WorkerProcessingTests(ProcessingTestCase):
         job = self.store.get_job("1", "100")
         self.assertEqual(job["status"], "failed_processing")
         self.assertIn("Hết số dư", job["last_error"])
-        notify.assert_called_once()
 
     def test_an_unusable_result_file_is_a_failure_not_a_publish(self):
         worker = self.worker()
         with patch("application.workflows.profile_worker.ExternalProcessing") as external, patch(
             "application.workflows.profile_worker.validate_video_file", side_effect=InvalidVideoFileError("hỏng")
-        ), patch("application.workflows.profile_worker.send_error_notification"):
+        ):
             external.return_value.run.return_value = "C:/out/bad.mp4"
             path, error = worker.process_externally(self.video, self.input_path)
 
@@ -371,9 +368,7 @@ class WorkerProcessingTests(ProcessingTestCase):
             worker, "download_video", return_value=(self.input_path, None)
         ), patch.object(worker, "validate_video", return_value=None), patch.object(
             worker, "process_externally", return_value=(str(processed), None)
-        ), patch.object(worker, "upload_platforms", side_effect=upload), patch(
-            "application.workflows.profile_worker.send_video_upload_summary_notification"
-        ):
+        ), patch.object(worker, "upload_platforms", side_effect=upload):
             outcome = worker.process_video(self.video, source, monitor)
 
         self.assertEqual(outcome["status"], "completed")

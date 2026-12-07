@@ -14,6 +14,8 @@
 
 **Relay** is a desktop application for finding, preparing and scheduling vertical videos for TikTok, YouTube Shorts and Facebook Reels.
 
+Relay publishes by **driving a real browser with Playwright**; it does not use the platforms' publishing APIs.
+
 The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and a **Python** backend does the work on your own computer.
 
 [Features](#key-features) • [How It Works](#how-it-works) • [Installation](#installation) • [Quick Start](#quick-start) • [24/7 Operation](#247-background-operation) • [Project Structure](#project-structure)
@@ -25,7 +27,7 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and a **Pyth
 ## Key Features
 
 - **Multi-platform publishing**
-  - Browser automation with Playwright, with a separate signed-in session per profile.
+  - Drives a real browser with Playwright instead of calling APIs, with a separate signed-in session per profile.
   - Publishes to **TikTok**, **YouTube Shorts** and **Facebook Reels**, immediately or on a schedule.
 
 - **Video sources**
@@ -40,9 +42,6 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and a **Pyth
   - Closing the window keeps Relay working from the system tray.
   - The installed app tells you when a new version is available.
 
-- **Telegram**
-  - Publishing results, error alerts and remote commands.
-
 - **DynaCut integration (optional)**
   - DynaCut is a separate program that translates videos automatically. Relay does not require it.
   - When DynaCut is installed, turn the integration on or off under **Settings > Integrations**.
@@ -53,6 +52,15 @@ The interface is available in Vietnamese, English, Simplified Chinese and Tradit
 
 ## How It Works
 
+### Browser control, not APIs
+
+Relay does **not** call the TikTok, YouTube or Facebook publishing APIs. It uses **Playwright** to drive a real Chromium and works the website as you would by hand: open the upload page, choose the video file, fill in the caption, press publish and wait for the platform to confirm.
+
+- **No API keys**, no developer app to register and no platform review to wait for.
+- **Sign in once** in the profile's browser; the session is kept for next time.
+- **A separate browser per profile**, so accounts do not share cookies.
+- **The trade-off:** when a platform changes its interface, publishing can break until Relay is updated. When a platform asks for a CAPTCHA or verification, you have to complete it in the browser.
+
 ### Architecture
 
 ```mermaid
@@ -62,7 +70,6 @@ flowchart TD
     Ext["Douyin extension"] --> API
     API --> Browser["A Chromium per profile"]
     Browser --> Platforms["TikTok / YouTube / Facebook"]
-    API <--> Worker["Cloudflare Worker"] <--> Telegram["Telegram bot"]
 ```
 
 The Tauri shell starts the Python backend on your computer and restarts it if it stops. The interface reaches the backend through the shell, using a token generated each time the app starts.
@@ -70,11 +77,11 @@ The Tauri shell starts the Python backend on your computer and restarts it if it
 ### Life of a video
 
 1. **Queued.** A video comes from a tracked channel (checked at each source's interval) or is added by you. The queue is saved to disk.
-2. **Caption.** Relay builds the caption from the profile's settings; if enabled, it waits for you to send one on Telegram.
+2. **Caption.** Relay builds the caption from the profile's settings.
 3. **Download and check.** The video is downloaded, then checked to be a valid file with audio.
 4. **Processing (optional).** Profiles that use outside processing send the video through DynaCut first.
 5. **Publish.** The profile's platforms are published in parallel, using the sessions signed in to that profile's Chromium.
-6. **Finish.** Relay records the result for each platform and reports on Telegram. Once all succeed, the downloaded file is deleted.
+6. **Finish.** Relay records the result for each platform. Once all succeed, the downloaded file is deleted.
 
 ### When something goes wrong
 
@@ -106,7 +113,6 @@ Relay/
 │   └── src-tauri/               # Rust shell, system tray, updater
 ├── desktop_backend/             # Python API serving the interface
 ├── extensions/                  # Browser extension for Douyin
-├── cloud/telegram-relay/        # Cloudflare Worker for the Telegram bot
 └── tests/                       # Tests
 ```
 
@@ -164,7 +170,7 @@ cd ..
 Copy-Item config/settings.example.json config/settings.json
 ```
 
-> **Security notice:** never commit `config/settings.json`, API keys or Telegram tokens.
+> **Security notice:** never commit `config/settings.json` or API keys.
 
 ### Browser extension
 

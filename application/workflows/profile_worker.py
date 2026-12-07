@@ -44,12 +44,6 @@ from profile_automation.watchers.douyin_profile_monitor import DouyinProfileMoni
 from profile_automation.watchers.douyin_video import DouyinVideo
 from profile_automation.watchers.tiktok_profile_monitor import TikTokProfileMonitor
 from services.browser.browser_profile_service import reuse_browser_connections
-from services.integrations.telegram_service import (
-    create_caption_request,
-    send_error_notification,
-    send_video_upload_summary_notification,
-    wait_for_caption,
-)
 from services.publishing.video_validation_service import (
     FFprobeNotFoundError,
     InvalidVideoFileError,
@@ -71,8 +65,6 @@ class ProfileWorker:
 
         self.pipeline = UploadPipeline()
         self.job_store = VideoJobStore()
-        # Publish Center jobs report to Telegram themselves (with batch progress).
-        self.queue_notifier = None
         # Videos from tracked sources may go through the outside processor first; videos the
         # user picked themselves are published as they are.
         self.external_processing = True
@@ -244,37 +236,6 @@ class ProfileWorker:
                 source_label=self._source_label(source),
                 source_platform=source_platform,
             )
-            caption_options = self.profile.get("caption_options") or {}
-            if caption_options.get("telegram_use_custom_caption") is True:
-                request_id = str(job.get("caption_request_id") or "").strip()
-                if not request_id:
-                    request_id = create_caption_request(
-                        profile_id=self.profile_id,
-                        profile_name=self.name,
-                        source_label=self._source_label(source),
-                        video_id=video.aweme_id,
-                        description=str(getattr(video, "desc", "") or ""),
-                        default_caption=selected_caption,
-                        pin_message=caption_options.get(
-                            "telegram_pin_caption_message"
-                        )
-                        is True,
-                    )
-                    self.job_store.set_caption_request(
-                        self.profile_id,
-                        video.aweme_id,
-                        request_id,
-                    )
-                elif job.get("status") != "waiting_caption":
-                    self.job_store.set_status(
-                        self.profile_id,
-                        video.aweme_id,
-                        "waiting_caption",
-                    )
-                selected_caption = wait_for_caption(
-                    request_id,
-                    cancel_event=stop_event,
-                )
             self.job_store.set_caption(
                 self.profile_id,
                 video.aweme_id,
@@ -387,11 +348,6 @@ class ProfileWorker:
                 "failed_download",
                 error=error,
             )
-            send_error_notification(
-                error,
-                profile_id=self.profile_id,
-                video_id=video.aweme_id,
-            )
             return {
                 "status": "failed_download",
                 "results": {},
@@ -417,11 +373,6 @@ class ProfileWorker:
                 video.aweme_id,
                 "failed_processing",
                 error=error,
-            )
-            send_error_notification(
-                error,
-                profile_id=self.profile_id,
-                video_id=video.aweme_id,
             )
             return "", {"status": "failed_processing", "results": {}, "error": error}
 
@@ -508,28 +459,6 @@ class ProfileWorker:
             profile_for_upload,
             source_platform,
         )
-        platforms = enabled_platform_names(profile_for_upload, source_platform)
-        handled = False
-        if self.queue_notifier is not None:
-            handled = bool(
-                self.queue_notifier(
-                    video=video,
-                    platforms=platforms,
-                    results=results,
-                    platform_states=finished_job.get("platforms", {}),
-                    succeeded=succeeded,
-                )
-            )
-        if not handled:
-            send_video_upload_summary_notification(
-                self.profile_id,
-                self.name,
-                self._source_label(source),
-                video,
-                platforms,
-                results,
-                platform_states=finished_job.get("platforms", {}),
-            )
         if succeeded:
             self.job_store.set_status(self.profile_id, video.aweme_id, "completed")
             monitor.mark_processed(video)
@@ -554,11 +483,6 @@ class ProfileWorker:
             "failed_upload",
             error=error,
         )
-        send_error_notification(
-            error,
-            profile_id=self.profile_id,
-            video_id=video.aweme_id,
-        )
         return {"status": "failed_upload", "results": results, "error": error}
 
     def _handle_processing_failure(self, video: DouyinVideo, exc: Exception) -> dict:
@@ -578,11 +502,6 @@ class ProfileWorker:
             )
         except Exception:
             pass
-        send_error_notification(
-            f"Lỗi xử lý video: {error}",
-            profile_id=self.profile_id,
-            video_id=video.aweme_id,
-        )
         return {"status": "failed", "results": {}, "error": error}
 
     @reuse_browser_connections
@@ -666,7 +585,7 @@ class ProfileWorker:
             return {"status": "stopped", "results": {}}
         except InterruptedError:
             logger.info(
-                "[Profile %s] Dừng chờ (mô tả Telegram hoặc xử lý video) cho video %s.",
+                "[Profile %s] Dừng chờ (xử lý video) cho video %s.",
                 self.profile_id,
                 video.aweme_id,
             )

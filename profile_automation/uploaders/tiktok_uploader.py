@@ -13,7 +13,6 @@ from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
 from services.browser.shared_browser_pump import sleep as pump_sleep
-from services.integrations.intervention_notifier import notify_intervention
 from profile_automation.browser_utils import is_captcha_present, set_video_file_background
 import core.config as config
 from services.browser.browser_profile_service import (
@@ -440,10 +439,6 @@ class TikTokUploader(BaseUploader):
                     progress(4, "Đang kiểm tra CAPTCHA.")
                     if is_captcha_present(page):
                         progress(4, "Phát hiện CAPTCHA; đang chờ người dùng xử lý.", level="warning")
-                        notify_intervention(
-                            "Phát hiện CAPTCHA trên TikTok Studio. Vui lòng xử lý để tiếp tục upload.",
-                            page,
-                        )
                         captcha_wait = 0
                         while is_captcha_present(page):
                             pump_sleep(5)

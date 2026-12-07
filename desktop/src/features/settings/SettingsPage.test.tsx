@@ -31,7 +31,6 @@ describe("SettingsPage autosave", () => {
         return { settings: (options.body as { settings: object }).settings };
       }
       if (path === "/api/settings") return { settings: storedSettings };
-      if (path === "/api/telegram/status") return { configured: true, linked: true, chat_name: "Q" };
       return {};
     });
   });

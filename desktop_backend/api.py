@@ -64,7 +64,6 @@ from application.discovery.edit_batches import EditBatchService
 from application.discovery.service import DiscoveryService
 from application.discovery.translate import translate_many
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
-from application.workflows.telegram_remote_action_worker import TelegramRemoteActionWorker
 
 
 APP_VERSION = "0.1.1"
@@ -122,13 +121,11 @@ class ApiContext:
         self.discovery = discovery or DiscoveryService(self.douyin_selections, translator=translate_many)
         self.edits = EditBatchService(self.discovery)
         self.assistant = assistant or AiAssistantService()
-        self.telegram_remote_actions = TelegramRemoteActionWorker(self.runtime, self.manual_publish, self.jobs)
 
     def start_background_services(self) -> None:
         from services.runtime.runtime_maintenance_service import run_runtime_maintenance
         resumed_imported_jobs = self.extension_uploads.resume_pending_jobs()
         self.manual_publish.start_scheduler()
-        self.telegram_remote_actions.start()
         self.discovery.start_scheduler()
         if resumed_imported_jobs:
             from core.utils import logger

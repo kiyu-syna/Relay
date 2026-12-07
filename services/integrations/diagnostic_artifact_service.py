@@ -92,7 +92,6 @@ def record_browser_diagnostic(
     error: object = "",
     url: str = "",
     last_response: dict | None = None,
-    send_telegram: bool = True,
 ) -> dict:
     occurred_at = datetime.now()
     event_id = f"{occurred_at.strftime('%H%M%S_%f')}_{uuid.uuid4().hex[:6]}"
@@ -144,13 +143,6 @@ def record_browser_diagnostic(
         platform,
         metadata_path,
     )
-    if send_telegram:
-        try:
-            from services.integrations.telegram_service import send_diagnostic_notification
-
-            send_diagnostic_notification(record)
-        except Exception as exc:
-            logger.warning("Không thể gửi dữ liệu chẩn đoán lên Telegram: %s", exc)
     return record
 
 
@@ -183,7 +175,6 @@ def record_failure_once(
         platform=platform,
         error=error,
         url=url,
-        send_telegram=False,
     )
 
 

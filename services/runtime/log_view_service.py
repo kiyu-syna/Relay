@@ -148,7 +148,6 @@ def localize_log_message(message: str) -> str:
         ("[Desktop Runtime]", "[Tiến trình theo dõi]"),
         ("Đã hoàn tất xoay dữ liệu runtime", "Đã hoàn tất dọn dữ liệu vận hành"),
         ("Runtime data rotation completed", "Đã hoàn tất dọn dữ liệu vận hành"),
-        ("Could not send diagnostic artifact to Telegram", "Không thể gửi dữ liệu chẩn đoán lên Telegram"),
         ("Could not read Profile", "Không thể đọc Profile"),
         ("Could not resume video", "Không thể khôi phục video"),
         ("Could not process video", "Không thể xử lý video"),

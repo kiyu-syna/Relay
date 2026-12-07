@@ -37,13 +37,8 @@ class ProfileDiagnosticsServiceTests(unittest.TestCase):
         }
         direct_check.return_value = {"ok": True, "message": "ready"}
 
-        with patch(
-            "services.integrations.telegram_service.telegram_connection_status",
-            return_value={"configured": True, "linked": True},
-        ):
-            result = diagnostics.run_profile_diagnostics()
+        result = diagnostics.run_profile_diagnostics()
 
-        self.assertTrue(result["telegram"]["ok"])
         self.assertTrue(result["ffprobe"]["ok"])
         self.assertEqual(result["profiles"][0]["gemlogin_profile_id"], "22")
         self.assertEqual(result["profiles"][0]["platforms"], ["youtube"])

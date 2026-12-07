@@ -341,12 +341,6 @@ class ManualPublishService:
             len(moved),
             unplaced,
         )
-        try:
-            from services.integrations.telegram_service import send_missed_schedule_notification
-
-            send_missed_schedule_notification(moved, unplaced)
-        except Exception:
-            logger.exception("[Trung tâm đăng] Không gửi được thông báo lỡ lịch.")
 
     def run_due_jobs(self, *, now: datetime | None = None) -> int:
         current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)

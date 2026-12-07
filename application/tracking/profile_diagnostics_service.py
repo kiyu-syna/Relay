@@ -14,16 +14,6 @@ def run_profile_diagnostics(profile_id: str | None = None) -> dict[str, Any]:
 
     settings = config.load_settings()
     api_url = str(settings.get("API_URL") or config.API_URL)
-    # The shared bot is configured and linked on the server, never locally.
-    telegram_ready = False
-    telegram_message = "Chưa kiểm tra được trạng thái Telegram trên máy chủ."
-    try:
-        from services.integrations.telegram_service import telegram_connection_status
-        telegram = telegram_connection_status()
-        telegram_ready = bool(telegram.get("configured") and telegram.get("linked"))
-        telegram_message = "Đã liên kết với bot chung của Relay." if telegram_ready else "Telegram chưa được cấu hình."
-    except Exception:
-        pass
     try:
         ffprobe = {"ok": True, "path": resolve_ffprobe(), "message": "Sẵn sàng"}
     except FFprobeNotFoundError as exc:
@@ -76,10 +66,6 @@ def run_profile_diagnostics(profile_id: str | None = None) -> dict[str, Any]:
 
     return {
         "api_url": api_url,
-        "telegram": {
-            "ok": telegram_ready,
-            "message": telegram_message,
-        },
         "ffprobe": ffprobe,
         "profiles": rows,
     }

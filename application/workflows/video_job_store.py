@@ -227,7 +227,6 @@ class VideoJobStore:
                     "status": "detected",
                     "caption": "",
                     "caption_resolved": False,
-                    "caption_request_id": "",
                     "download_path": "",
                     "media_info": {},
                     "platforms": {},
@@ -412,12 +411,9 @@ class VideoJobStore:
                     job["status"] = next_status
                     changed = True
                 elif status == "waiting_caption":
-                    if job.get("caption_resolved"):
-                        job["status"] = "caption_ready"
-                        changed = True
-                    elif not str(job.get("caption_request_id") or "").strip():
-                        job["status"] = "detected"
-                        changed = True
+                    # Left by versions that asked for the caption over Telegram.
+                    job["status"] = "caption_ready" if job.get("caption_resolved") else "detected"
+                    changed = True
                 elif status == "uploading":
                     download_path = str(job.get("download_path") or "")
                     if download_path and os.path.isfile(download_path):
@@ -527,7 +523,6 @@ class VideoJobStore:
                 raise KeyError(key)
             job["caption"] = str(caption or "")
             job["caption_resolved"] = True
-            job["caption_request_id"] = ""
             job["status"] = "caption_ready"
             job["last_error"] = ""
             job["updated_at"] = _now()
@@ -571,40 +566,12 @@ class VideoJobStore:
                 raise RuntimeError("Không thể sửa mô tả khi video đang đăng hoặc đã xử lý xong.")
             job["caption"] = str(caption or "").strip()
             job["caption_resolved"] = True
-            job["caption_request_id"] = ""
             if job.get("status") in {"detected", "waiting_caption"}:
                 job["status"] = "caption_ready"
             self._save_unlocked(data)
             result = copy.deepcopy(job)
         self._record_history(profile_id, video_id, "caption", status=str(result.get("status") or ""))
         return result
-
-    def set_caption_request(
-        self,
-        profile_id: str,
-        video_id: str,
-        request_id: str,
-    ) -> None:
-        key = self.job_key(profile_id, video_id)
-        with _STORE_LOCK:
-            data = self._load_unlocked()
-            job = data["jobs"].get(key)
-            if not job:
-                raise KeyError(key)
-            job["caption_request_id"] = str(request_id or "")
-            job["caption_resolved"] = False
-            job["status"] = "waiting_caption"
-            job["last_error"] = ""
-            attempts = job.setdefault("attempts", {})
-            attempts["caption"] = int(attempts.get("caption", 0)) + 1
-            job["updated_at"] = _now()
-            self._save_unlocked(data)
-        self._record_history(
-            profile_id,
-            video_id,
-            "status",
-            status="waiting_caption",
-        )
 
     def set_schedule(self, profile_id: str, video_id: str, scheduled_at: str) -> dict:
         key = self.job_key(profile_id, video_id)

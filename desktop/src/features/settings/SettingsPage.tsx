@@ -1,4 +1,3 @@
-import { Check, Copy, Link2, Unlink } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "../../shared/api/client";
 import { EmptyState, SkeletonRows } from "../../shared/components/Common";
@@ -24,41 +23,11 @@ export default function SettingsPage({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [telegram, setTelegram] = useState<{
-    configured: boolean;
-    linked: boolean;
-    chat_name?: string;
-    bot_username?: string;
-  } | null>(null);
-  const [linkCode, setLinkCode] = useState("");
-  const [linking, setLinking] = useState(false);
-  const [copied, setCopied] = useState(false);
-  function copyLinkCommand() {
-    void navigator.clipboard
-      .writeText(`/start ${linkCode}`)
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1500);
-      })
-      .catch(() => undefined);
-  }
-  const telegramTarget = telegram?.bot_username ? `@${telegram.bot_username}` : "bot Relay";
   useEffect(() => {
     void request<{ settings: AppSettings }>("/api/settings")
       .then((result) => setSettings(result.settings))
       .catch((caught) => setError(caught instanceof Error ? caught.message : String(caught)));
   }, []);
-  function loadTelegramStatus() {
-    return request<{ configured: boolean; linked: boolean; chat_name?: string; bot_username?: string }>(
-      "/api/telegram/status",
-    )
-      .then(setTelegram)
-      .catch(() => setTelegram({ configured: false, linked: false }));
-  }
-  useEffect(() => {
-    void loadTelegramStatus();
-  }, []);
-
   // Changes are saved automatically shortly after the last edit; there is no Save button.
   const [edits, setEdits] = useState(0);
 
@@ -105,38 +74,6 @@ export default function SettingsPage({
     return () => window.clearTimeout(timer);
   }, [edits]);
 
-  async function createLinkCode() {
-    setLinking(true);
-    try {
-      const result = await request<{ code: string; bot_username?: string }>("/api/telegram/link-code", {
-        method: "POST",
-      });
-      setLinkCode(result.code);
-      setTelegram((current) => ({
-        ...(current || { configured: true, linked: false }),
-        bot_username: result.bot_username || current?.bot_username,
-      }));
-      setError("");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setLinking(false);
-    }
-  }
-
-  async function unlinkTelegram() {
-    setLinking(true);
-    try {
-      await request("/api/telegram/link", { method: "DELETE" });
-      setTelegram((current) => ({ ...(current || { configured: true }), linked: false, chat_name: "" }));
-      setLinkCode("");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setLinking(false);
-    }
-  }
-
   if (!settings && !error) return <SkeletonRows count={8} />;
   if (!settings) return <EmptyState error message={error} />;
   return (
@@ -180,68 +117,6 @@ export default function SettingsPage({
             </button>
           </div>
         </div>
-      </section>
-      <section className="form-section">
-        <h3>{l("Liên kết Telegram", "Link Telegram", "关联 Telegram")}</h3>
-        {!telegram?.configured ? (
-          <div className="settings-row">
-            <p className="danger-text">
-              {l(
-                "Bot Telegram chưa được cấu hình trên máy chủ Relay.",
-                "The Telegram bot has not been configured on the Relay server.",
-                "Relay 服务器尚未配置 Telegram 机器人。",
-              )}
-            </p>
-            <button className="secondary-button" onClick={() => void loadTelegramStatus()}>
-              <Link2 size={16} />
-              {l("Kiểm tra lại", "Check again", "重新检查")}
-            </button>
-          </div>
-        ) : telegram.linked ? (
-          <div className="settings-row">
-            <div>
-              <strong>
-                {l("Đã liên kết", "Connected", "已关联")}
-                {telegram.chat_name ? ` · ${telegram.chat_name}` : ""}
-              </strong>
-            </div>
-            <button className="secondary-button" disabled={linking} onClick={() => void unlinkTelegram()}>
-              <Unlink size={16} />
-              {l("Ngắt liên kết", "Unlink", "解除关联")}
-            </button>
-          </div>
-        ) : (
-          <div className="settings-row">
-            <div>
-              <strong>{l("Chưa liên kết Telegram", "Telegram not linked", "Telegram 未关联")}</strong>
-              <span>
-                {linkCode
-                  ? l(
-                      `Mở ${telegramTarget} và gửi: /start ${linkCode}`,
-                      `Open ${telegramTarget} and send: /start ${linkCode}`,
-                      `打开 ${telegramTarget} 并发送：/start ${linkCode}`,
-                    )
-                  : l(
-                      "Tạo mã một lần rồi nhắn cho bot Relay để liên kết an toàn.",
-                      "Create a one-time code, then message the Relay bot to link securely.",
-                      "创建一次性代码，然后发送给 Relay 机器人以安全关联。",
-                    )}
-              </span>
-              {linkCode && (
-                <button className="secondary-button" onClick={copyLinkCommand}>
-                  {copied ? <Check size={16} /> : <Copy size={16} />}
-                  {copied ? l("Đã sao chép", "Copied", "已复制") : l("Sao chép lệnh", "Copy command", "复制命令")}
-                </button>
-              )}
-            </div>
-            <button className="primary-button" disabled={linking} onClick={() => void createLinkCode()}>
-              <Link2 size={16} />
-              {linking
-                ? l("Đang tạo", "Creating", "正在创建")
-                : l("Liên kết Telegram", "Link Telegram", "关联 Telegram")}
-            </button>
-          </div>
-        )}
       </section>
       <TranslationApiSection />
       <IntegrationsSection />

@@ -235,8 +235,6 @@ class ProfileManagementService:
             "caption_options": {
                 "tiktok_use_original_desc": False,
                 "douyin_use_original_desc": False,
-                "telegram_use_custom_caption": False,
-                "telegram_pin_caption_message": False,
                 "auto_translate": False,
                 "translate_prompt": "",
                 "ai_generate": False,
@@ -406,9 +404,6 @@ class ProfileManagementService:
         profile["caption_options"] = {
             "tiktok_use_original_desc": bool(caption_options.get("tiktok_use_original_desc", False)),
             "douyin_use_original_desc": bool(caption_options.get("douyin_use_original_desc", False)),
-            # Asking for each caption through Telegram was removed; old profiles are switched off here.
-            "telegram_use_custom_caption": False,
-            "telegram_pin_caption_message": False,
             "auto_translate": bool(caption_options.get("auto_translate", False)),
             "translate_prompt": str(caption_options.get("translate_prompt") or "").strip()[:4000],
             "ai_generate": bool(caption_options.get("ai_generate", False)),

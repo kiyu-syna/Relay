@@ -109,36 +109,6 @@ class VideoJobStoreTests(unittest.TestCase):
         self.assertEqual(job["platforms"]["tiktok"]["attempts"], 1)
         self.assertEqual(reloaded.list_pending_videos("1", "source-a")[0].aweme_id, "123")
 
-    def test_job_persists_telegram_caption_request_until_caption_arrives(self):
-        self.store.ensure_job("1", self.video, self.profile)
-
-        self.store.set_caption_request("1", self.video.aweme_id, "caption-request-1")
-
-        waiting = VideoJobStore(self.store_path).get_job("1", self.video.aweme_id)
-        self.assertEqual(waiting["status"], "waiting_caption")
-        self.assertEqual(waiting["caption_request_id"], "caption-request-1")
-        self.assertFalse(waiting["caption_resolved"])
-        self.assertEqual(waiting["attempts"]["caption"], 1)
-
-        self.store.set_caption("1", self.video.aweme_id, "Caption từ Telegram")
-        selected = self.store.get_job("1", self.video.aweme_id)
-        self.assertEqual(selected["status"], "caption_ready")
-        self.assertEqual(selected["caption"], "Caption từ Telegram")
-        self.assertEqual(selected["caption_request_id"], "")
-
-    def test_recovery_keeps_unanswered_telegram_caption_request(self):
-        self.store.ensure_job("1", self.video, self.profile)
-        self.store.set_caption_request("1", self.video.aweme_id, "caption-request-1")
-        self.assertTrue(self.store.claim("1", self.video.aweme_id))
-
-        recovered = self.store.recover_interrupted_jobs()
-        job = self.store.get_job("1", self.video.aweme_id)
-
-        self.assertEqual(recovered["jobs"], 1)
-        self.assertEqual(job["status"], "waiting_caption")
-        self.assertEqual(job["caption_request_id"], "caption-request-1")
-        self.assertFalse(job["active"])
-
     def test_claim_prevents_duplicate_processing_and_can_be_released(self):
         self.store.ensure_job("1", self.video, self.profile)
         self.assertTrue(self.store.claim("1", self.video.aweme_id))
@@ -346,108 +316,6 @@ class VideoJobStoreTests(unittest.TestCase):
 
 
 class UploadPipelineResumeTests(unittest.TestCase):
-    def test_worker_waits_for_telegram_reply_before_resolving_caption(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            profile = {
-                "id": "1",
-                "name": "Test",
-                "default_caption": "Caption mặc định",
-                "caption_options": {
-                    "telegram_use_custom_caption": True,
-                    "telegram_pin_caption_message": True,
-                },
-                "douyin": {"gemlogin_profile_id": "1"},
-                "tiktok": {"enabled": True},
-                "facebook": {"enabled": False},
-                "youtube": {"enabled": False},
-            }
-            source = {
-                "source_key": "source-a",
-                "platform": "douyin",
-                "target_sec_uid": "source-user",
-                "target_display_name": "Nguồn A",
-            }
-            video = make_video("telegram-caption")
-            worker = ProfileWorker(profile)
-            worker.job_store = VideoJobStore(os.path.join(temp_dir, "jobs.json"))
-            worker.register_video(video, source)
-
-            with patch(
-                "application.workflows.profile_worker.create_caption_request",
-                return_value="caption-request-1",
-            ) as create_request, patch(
-                "application.workflows.profile_worker.wait_for_caption",
-                return_value="Caption từ Telegram",
-            ) as wait_for_reply:
-                profile_for_upload, _priority = worker.resolve_caption(
-                    video,
-                    source,
-                    "douyin",
-                )
-
-            create_request.assert_called_once()
-            self.assertTrue(create_request.call_args.kwargs["pin_message"])
-            wait_for_reply.assert_called_once_with(
-                "caption-request-1",
-                cancel_event=None,
-            )
-            self.assertEqual(
-                profile_for_upload["_runtime_caption"],
-                "Caption từ Telegram",
-            )
-            job = worker.job_store.get_job("1", video.aweme_id)
-            self.assertTrue(job["caption_resolved"])
-            self.assertEqual(job["caption"], "Caption từ Telegram")
-            self.assertEqual(job["caption_request_id"], "")
-
-    def test_worker_resumes_existing_telegram_caption_request(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            profile = {
-                "id": "1",
-                "name": "Test",
-                "caption_options": {"telegram_use_custom_caption": True},
-                "douyin": {"gemlogin_profile_id": "1"},
-                "tiktok": {"enabled": True},
-                "facebook": {"enabled": False},
-                "youtube": {"enabled": False},
-            }
-            source = {
-                "source_key": "source-a",
-                "platform": "douyin",
-                "target_sec_uid": "source-user",
-            }
-            video = make_video("resume-caption")
-            worker = ProfileWorker(profile)
-            worker.job_store = VideoJobStore(os.path.join(temp_dir, "jobs.json"))
-            worker.register_video(video, source)
-            worker.job_store.set_caption_request(
-                "1",
-                video.aweme_id,
-                "caption-request-existing",
-            )
-
-            with patch(
-                "application.workflows.profile_worker.create_caption_request",
-            ) as create_request, patch(
-                "application.workflows.profile_worker.wait_for_caption",
-                return_value="Caption sau khi mở lại",
-            ) as wait_for_reply:
-                profile_for_upload, _priority = worker.resolve_caption(
-                    video,
-                    source,
-                    "douyin",
-                )
-
-            create_request.assert_not_called()
-            wait_for_reply.assert_called_once_with(
-                "caption-request-existing",
-                cancel_event=None,
-            )
-            self.assertEqual(
-                profile_for_upload["_runtime_caption"],
-                "Caption sau khi mở lại",
-            )
-
     def test_pipeline_never_uploads_back_to_the_source_platform(self):
         pipeline = UploadPipeline()
         pipeline.tiktok_uploader = FakeUploader(result=True)
@@ -565,10 +433,6 @@ class UploadPipelineResumeTests(unittest.TestCase):
                 "file_size": os.path.getsize(video_path),
             }
             with patch(
-                "application.workflows.profile_worker.send_error_notification"
-            ), patch(
-                "application.workflows.profile_worker.send_video_upload_summary_notification"
-            ), patch(
                 "application.workflows.profile_worker.validate_video_file",
                 return_value=media_info,
             ):

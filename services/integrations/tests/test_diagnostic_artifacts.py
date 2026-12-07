@@ -31,7 +31,6 @@ class DiagnosticArtifactTests(unittest.TestCase):
                 platform="youtube",
                 error="chooser timeout",
                 last_response={"status": 500, "url": "https://example.test/api"},
-                send_telegram=False,
             )
 
             metadata_path = Path(record["metadata_path"])

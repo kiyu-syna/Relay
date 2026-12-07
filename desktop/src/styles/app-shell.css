@@ -19,12 +19,7 @@
 .topbar-stats .stat-button { cursor: pointer; }
 .topbar-stats .stat-button:hover { color: var(--text); border-color: var(--border); background: var(--surface-2); }
 .topbar-stats .stat-button.on { color: var(--text-2); }
-.topbar-stats .stat-button.muted { color: var(--muted); }
 .topbar-stats .stat-button:disabled { opacity: .6; cursor: progress; }
-.topbar-switch { position: relative; width: 22px; height: 12px; border-radius: 999px; background: var(--success); transition: background 120ms ease; }
-.topbar-switch::after { content: ""; position: absolute; top: 2px; left: 12px; width: 8px; height: 8px; border-radius: 50%; background: #fff; transition: left 120ms ease; }
-.stat-button.muted .topbar-switch { background: var(--border-strong); }
-.stat-button.muted .topbar-switch::after { left: 2px; }
 
 .main-area { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 .content-scroll { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 12px 14px 16px; }

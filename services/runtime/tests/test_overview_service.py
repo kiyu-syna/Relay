@@ -63,7 +63,7 @@ class OverviewServiceTests(unittest.TestCase):
         self.jobs.set_platform_status("90", "100", "tiktok", "success")
         self.jobs.set_status("90", "100", "completed")
         self.jobs.set_status("90", "200", "failed_download", error="Download failed")
-        self.jobs.set_status("91", "300", "waiting_caption")
+        self.jobs.set_status("91", "300", "caption_ready")
         self.jobs.set_status("91", "400", "downloading")
 
         snapshot = build_overview_snapshot(

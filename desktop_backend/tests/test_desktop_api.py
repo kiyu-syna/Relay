@@ -187,26 +187,6 @@ class DesktopApiTests(unittest.TestCase):
         refused = self.client.options("/api/local-media/upload", headers={"Origin": "https://evil.example", **asked})
         self.assertNotIn("access-control-allow-origin", refused.headers)
 
-    def test_telegram_notifications_can_be_muted_from_the_app(self):
-        with patch(
-            "services.integrations.telegram_service.set_telegram_muted", return_value=True
-        ) as set_muted:
-            response = self.client.post(
-                "/api/telegram/mute", json={"muted": True}, headers=self.headers
-            )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"muted": True})
-        set_muted.assert_called_once_with(True)
-
-    def test_telegram_mute_reports_when_the_server_is_unreachable(self):
-        with patch("services.integrations.telegram_service.set_telegram_muted", return_value=None):
-            response = self.client.post(
-                "/api/telegram/mute", json={"muted": False}, headers=self.headers
-            )
-
-        self.assertEqual(response.status_code, 503)
-
     def test_api_requires_private_token(self):
         response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 401)

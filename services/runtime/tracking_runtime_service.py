@@ -25,7 +25,6 @@ from services.browser.browser_profile_service import (
     create_background_page,
     is_browser_connection_error,
 )
-from services.integrations.telegram_service import send_error_notification
 from services.runtime.resource_monitor_service import profile_resource_monitor
 from services.runtime.workload_coordinator import workload_snapshot
 
@@ -493,10 +492,6 @@ class TrackingRuntimeService:
                 last_error=error,
                 current_source="",
             )
-            send_error_notification(
-                f"Không thể chạy Tracking: {error}",
-                profile_id=profile_id,
-            )
             self._close_profile_browsers_async(profile_id)
         finally:
             if failed and watcher_session is not None:
@@ -677,11 +672,7 @@ class TrackingRuntimeService:
         *,
         watcher_session: PersistentWatcherSession | None = None,
     ) -> None:
-        from application.workflows.profile_worker import (
-            ProfileWorker,
-            enabled_platform_names,
-        )
-        from services.integrations.telegram_service import send_new_video_notification
+        from application.workflows.profile_worker import ProfileWorker
 
         next_scan_at: dict[str, float] = {}
         source_states: dict[str, object] = {}
@@ -843,23 +834,7 @@ class TrackingRuntimeService:
                             new_videos = [newest]
 
                         for video in new_videos:
-                            # Persist the job before notifying Telegram.  The
-                            # notification is only useful if the desktop queue
-                            # already contains the same video; sending it first
-                            # can leave a misleading "new video" alert when
-                            # registration fails or the job is immediately
-                            # dismissed by stale state.
                             worker.register_video(video, source)
-                            send_new_video_notification(
-                                profile_id,
-                                worker.name,
-                                source_label,
-                                video,
-                                enabled_platform_names(
-                                    profile,
-                                    source.get("platform", "douyin"),
-                                ),
-                            )
 
                         for video in pending_videos + new_videos:
                             if stop_event.is_set():
@@ -889,10 +864,6 @@ class TrackingRuntimeService:
                         )
                         if is_browser_connection_error(exc, profile):
                             watcher_session.close()
-                        send_error_notification(
-                            f"Lỗi {label_text}: {exc}",
-                            profile_id=profile_id,
-                        )
                         self._record_source_scan(
                             profile_id,
                             source,

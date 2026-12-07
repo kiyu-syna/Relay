@@ -56,3 +56,7 @@ config/ai_translation.json
 # Personal channel profiles
 profile_automation/profiles/*.json
 !profile_automation/profiles/profile_example.json
+
+# Local leftovers of the removed Cloudflare Worker (may hold tokens)
+.dev.vars
+.wrangler/

@@ -185,9 +185,7 @@ class ManualPublishServiceTests(unittest.TestCase):
         job = self._submit_scheduled(hours=1)
         original = datetime.fromisoformat(job["scheduled_at"].replace("Z", "+00:00"))
 
-        with patch.object(self.ingest, "start_scheduled_job") as start, patch(
-            "services.integrations.telegram_service.send_missed_schedule_notification"
-        ) as notify:
+        with patch.object(self.ingest, "start_scheduled_job") as start:
             self.assertEqual(self.service.run_due_jobs(now=original + timedelta(hours=5)), 0)
 
         start.assert_not_called()
@@ -197,8 +195,6 @@ class ManualPublishServiceTests(unittest.TestCase):
             datetime.fromisoformat(moved["scheduled_at"].replace("Z", "+00:00")),
             original + timedelta(hours=5),
         )
-        notify.assert_called_once()
-        self.assertEqual(len(notify.call_args.args[0]), 1)
 
     def test_slightly_late_video_still_starts_now(self):
         job = self._submit_scheduled(hours=1)
@@ -215,11 +211,10 @@ class ManualPublishServiceTests(unittest.TestCase):
 
         with patch("application.publishing.calendar_service.CalendarService.plan", return_value={
             "assignments": [], "unplaced": [], "warnings": [],
-        }), patch("services.integrations.telegram_service.send_missed_schedule_notification") as notify:
+        }):
             self.service.run_due_jobs(now=original + timedelta(hours=5))
 
         self.assertEqual(self.ingest.jobs.get_job("2", job["video_id"])["status"], "unscheduled")
-        self.assertEqual(notify.call_args.args, ([], 1))
 
     def test_submit_creates_jobs_even_when_ready_check_fails_and_checks_afterwards(self):
         self.ready_check.ensure_ready.return_value = {

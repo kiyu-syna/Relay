@@ -23,7 +23,6 @@ from services.browser.browser_profile_service import (
     run_with_browser_recovery as run_with_gemlogin_recovery,
 )
 from services.integrations.diagnostic_artifact_service import attach_response_trace, record_browser_diagnostic
-from services.integrations.telegram_service import send_diagnostic_notification, send_error_notification
 from services.publishing.video_validation_service import validate_video_file
 from services.runtime.workload_coordinator import WorkloadCancelled, workload_slot
 
@@ -652,7 +651,6 @@ def _download_douyin_video_direct_once(
             error=exc,
             url=str(getattr(video, "share_url", "") or ""),
             last_response=response_trace,
-            send_telegram=False,
         )
         try:
             setattr(exc, "diagnostic_record", diagnostic_record)
@@ -707,12 +705,5 @@ def download_douyin_video_direct(
         raise
     except Exception as exc:
         error_message = f"Lỗi tải trực tiếp video Douyin: {exc}"
-        send_error_notification(
-            error_message,
-            profile_id=profile_id,
-            video_id=video.aweme_id,
-        )
-        diagnostic_record = getattr(exc, "diagnostic_record", None)
-        if isinstance(diagnostic_record, dict):
-            send_diagnostic_notification(diagnostic_record)
+        logger.error(error_message)
         return None
