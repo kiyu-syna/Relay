@@ -56,6 +56,12 @@ Relay **không** gọi API đăng bài của TikTok, YouTube hay Facebook. Nó d
 - **Mỗi hồ sơ một trình duyệt riêng**, các tài khoản không dùng chung cookie.
 - **Đánh đổi:** khi nền tảng đổi giao diện, phần đăng bài có thể lỗi và cần cập nhật Relay. Khi nền tảng đòi CAPTCHA hoặc xác minh, bạn phải tự xử lý trong trình duyệt.
 
+### Fingerprint
+
+- **Dùng fingerprint thật của máy**, không giả lập thông số phần cứng hay trình duyệt.
+- **Đăng nhập trong Chrome hoặc Edge** cài trên máy, mở ở chế độ bình thường, Playwright không can thiệp lúc đăng nhập.
+- **Mỗi hồ sơ một thư mục dữ liệu riêng** (cookie, phiên đăng nhập), fingerprint ổn định qua các lần chạy.
+- **Lưu ý:** các hồ sơ trên cùng một máy có chung fingerprint. Relay không phải trình duyệt antidetect.
 
 ---
 

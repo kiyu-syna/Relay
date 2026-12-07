@@ -58,6 +58,13 @@ Relay does **not** call the TikTok, YouTube or Facebook publishing APIs. It uses
 - **A separate browser per profile**, so accounts do not share cookies.
 - **The trade-off:** when a platform changes its interface, publishing can break until Relay is updated. When a platform asks for a CAPTCHA or verification, you have to complete it in the browser.
 
+### Fingerprint
+
+- **Uses your machine's real fingerprint**; no hardware or browser values are spoofed.
+- **Sign-in happens in the Chrome or Edge** installed on your computer, opened normally, without Playwright involved.
+- **Each profile has its own data folder** (cookies, sessions), and the fingerprint stays stable between runs.
+- **Note:** profiles on the same computer share one fingerprint. Relay is not an antidetect browser.
+
 ---
 
 ## Project Structure
