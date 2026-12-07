@@ -25,7 +25,7 @@ DynaCut is a separate program that translates videos automatically. Relay does n
 
 Requirements: Windows 10 or 11 (64-bit).
 
-1. Download `Relay_<version>_x64-setup.exe` from the [Releases](https://github.com/kiyu-syna/Dyna-Tool/releases) page.
+1. Download `Relay_<version>_x64-setup.exe` from the [Releases](https://github.com/kiyu-syna/Relay/releases) page.
 2. Run the installer.
 
 Relay downloads its own Chromium runtime from within the application. Some media operations also need `ffmpeg` and `ffprobe`, available on `PATH` or in `C:\ffmpeg\bin`.
@@ -44,8 +44,8 @@ Requirements:
 - Visual Studio Build Tools with the C++ workload
 
 ```powershell
-git clone https://github.com/kiyu-syna/Dyna-Tool.git
-cd Dyna-Tool
+git clone https://github.com/kiyu-syna/Relay.git
+cd Relay
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 cd desktop

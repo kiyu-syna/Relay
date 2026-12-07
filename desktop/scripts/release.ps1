@@ -11,7 +11,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$repo = "kiyu-syna/Dyna-Tool"
+$repo = "kiyu-syna/Relay"
 $desktopDir = Split-Path -Parent $PSScriptRoot
 $projectDir = Split-Path -Parent $desktopDir
 
