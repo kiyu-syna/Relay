@@ -242,7 +242,7 @@ tr.pq-batch > td { background: var(--surface-2); }
 .pq-table .queue-thumb { min-height: 30px; min-width: 52px; border-radius: 3px; }
 .pq-table .queue-thumb img { max-width: 52px; max-height: 30px; object-fit: cover; }
 .pq-table .pq-c-video { width: 150px; }
-.pq-table .pq-c-profile { width: 96px; }
+.pq-table .pq-c-profile { width: 138px; }
 .pq-table .pq-c-plat { width: 280px; }
 .pq-table .pq-c-status { width: 150px; }
 .pq-table .pq-c-time { width: 96px; }

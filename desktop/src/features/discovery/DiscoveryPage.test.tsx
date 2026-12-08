@@ -365,6 +365,45 @@ describe("DiscoveryPage", () => {
       );
     });
 
+    it("follows the download, then shows where the video stands on each platform", async () => {
+      const before = pollingMock.getMockImplementation()!;
+      let session = { status: "preparing", items: [{ video_id: "few", status: "downloading" }] } as object;
+      let jobs: object[] = [];
+      pollingMock.mockImplementation((path, ...rest) => {
+        const data = String(path).startsWith("/api/publisher/douyin-selections/") ? { session } : path.startsWith("/api/publisher/jobs") ? { jobs } : null;
+        return data ? ({ data, error: "", loading: false, refresh: vi.fn(), setData: vi.fn() } as never) : before(path, ...rest);
+      });
+      requestMock.mockImplementation((path) =>
+        Promise.resolve((String(path).endsWith("/play-urls") ? { urls: links } : { ok: true, session_id: "s1" }) as never),
+      );
+      render(<DiscoveryPage />);
+      fireEvent.click(screen.getAllByRole("button", { name: "Watch" })[0]);
+      const box = within(dialog()!);
+      fireEvent.click(box.getByRole("button", { name: "Publish now" }));
+      const caption = box.getByRole("textbox", { name: "Caption" });
+      fireEvent.change(caption, { target: { value: "follow me" } });
+      const profile = box.getByRole<HTMLInputElement>("checkbox", { name: "P3 SW" });
+      if (!profile.checked) fireEvent.click(profile);
+      fireEvent.click(box.getAllByRole("button", { name: "Publish now" }).at(-1)!);
+      await waitFor(() => expect(box.getByText("Downloading...")).toBeInTheDocument());
+
+      session = { status: "published", items: [], publish_result: { jobs: [{ profile_id: "3", video_id: "many" }] } };
+      jobs = [{ profile_id: "3", video_id: "many", status: "uploading", active: true, enabled_platforms: ["tiktok"], platforms: { tiktok: { status: "uploading" } } }];
+      // The mocked polling does not tick by itself; typing renders the window again.
+      fireEvent.change(caption, { target: { value: "follow me!" } });
+      const list = box.getByRole("list", { name: "Publish status" });
+      expect(list).toHaveTextContent("TikTok");
+      expect(within(list).getByRole("button", { name: "Stop" })).toBeInTheDocument();
+
+      // Once it is up, the platform is a link to the post.
+      const openExternal = vi.fn().mockResolvedValue({ ok: true });
+      window.dyna = { openExternal } as never;
+      jobs = [{ profile_id: "3", video_id: "many", status: "completed", enabled_platforms: ["tiktok"], platforms: { tiktok: { status: "success", post_url: "https://tiktok.example/p/1" } } }];
+      fireEvent.change(caption, { target: { value: "follow me!!" } });
+      fireEvent.click(box.getByRole("link", { name: /TikTok/ }));
+      expect(openExternal).toHaveBeenCalledWith("https://tiktok.example/p/1");
+    });
+
     it("changes video, selects and closes from the keyboard", async () => {
       render(<DiscoveryPage />);
       open();

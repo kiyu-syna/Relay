@@ -1,4 +1,4 @@
-import { CheckCircle2, AlertCircle, LoaderCircle, Send, WandSparkles } from "lucide-react";
+import { LoaderCircle, Send, WandSparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { request } from "../../shared/api/client";
 import { DateTimeField } from "../../shared/components/DateTimeFields";
@@ -9,9 +9,10 @@ import { TargetMatrix } from "../publishing/TargetMatrix";
 import { defaultBatchName, minimumScheduleValue } from "../publishing/utils";
 import "../publishing/publishing.css";
 import CaptionBox from "./CaptionBox";
-import { loadChosen, loadTemplates, ORIGINAL, startingCaption } from "./captionTemplates";
+import { fillOriginal, loadChosen, loadTemplates, startingCaption } from "./captionTemplates";
+import PublishStatus, { type JobRef, type Sent } from "./PublishStatus";
 
-type Draft = { caption: string; scheduledAt: string; done: string };
+type Draft = { caption: string; scheduledAt: string; done: string; sent?: Sent };
 
 // Kept while the app is open: closing the window loses nothing, and the next video starts with the same targets.
 const drafts = new Map<string, Draft>();
@@ -30,7 +31,10 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
   const { l } = useI18n();
   const key = path || `douyin:${videoId}`;
   const { profiles, targets, selectedTargets, toggleProfile, togglePlatform } = usePublishTargets(lastTargets);
-  const [draft, setDraft] = useState<Draft>(() => drafts.get(key) || { caption: startingCaption(), scheduledAt: "", done: "" });
+  const [draft, setDraft] = useState<Draft>(() => {
+    const kept = drafts.get(key) || { caption: startingCaption(), scheduledAt: "", done: "" };
+    return { ...kept, caption: fillOriginal(kept.caption, description) };
+  });
   const [instruction, setInstruction] = useState(lastInstruction);
   const [writing, setWriting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -48,7 +52,7 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
   }, [targets]);
 
   const tooSoon = Boolean(draft.scheduledAt) && !(new Date(draft.scheduledAt).getTime() > Date.now() + 30_000);
-  const caption = draft.caption.split(ORIGINAL).join(description).trim();
+  const caption = fillOriginal(draft.caption, description);
   const missing = !caption
     ? l("Chưa có mô tả.", "No description yet.", "尚无文案。")
     : !selectedTargets.length
@@ -71,7 +75,10 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
         timeoutMs: 90_000,
       });
       // The template's hashtags stay under what the AI writes.
-      const kept = loadTemplates().find((item) => item.id === loadChosen() && draft.caption.includes(item.text))?.text;
+      const kept = loadTemplates()
+        .filter((item) => item.id === loadChosen())
+        .map((item) => fillOriginal(item.text, description))
+        .find((text) => draft.caption.includes(text));
       if (result.caption.trim()) change({ caption: [result.caption.trim(), kept].filter(Boolean).join("\n") });
       else setError(l("AI chưa viết được mô tả.", "The AI wrote nothing.", "AI 未能生成文案。"));
     } catch (caught) {
@@ -88,23 +95,25 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
       const batch = { batch_name: defaultBatchName(), hold_unscheduled: false, targets: selectedTargets };
       const when = draft.scheduledAt ? new Date(draft.scheduledAt).toISOString() : "";
       if (!path) {
-        await request("/api/discovery/publish", {
+        const started = await request<{ session_id?: string }>("/api/discovery/publish", {
           method: "POST",
           body: { ...batch, items: [{ video_id: videoId, caption, scheduled_at: when }] },
         });
         change({
+          sent: { sessionId: started.session_id },
           done: when
             ? l("Đang tải video, tải xong sẽ đặt lịch đăng.", "Downloading, then it is scheduled.", "正在下载，完成后排期。")
             : l("Đang tải video, tải xong sẽ vào hàng đợi đăng.", "Downloading, then it is queued.", "正在下载，完成后加入队列。"),
         });
         return;
       }
-      const result = await request<PublishBatchResult>("/api/publisher/jobs", {
+      const result = await request<PublishBatchResult & { jobs?: JobRef[] }>("/api/publisher/jobs", {
         method: "POST",
         body: { ...batch, items: [{ file_path: path, caption, scheduled_at: when }] },
         timeoutMs: 120_000,
       });
       change({
+        sent: { jobs: result.jobs },
         done: when
           ? l(`Đã đặt lịch đăng (${result.job_count} tác vụ).`, `Scheduled (${result.job_count} jobs).`, `已排期（${result.job_count} 个任务）。`)
           : l(`Đã đưa vào hàng đợi đăng (${result.job_count} tác vụ).`, `Queued for publishing (${result.job_count} jobs).`, `已加入发布队列（${result.job_count} 个任务）。`),
@@ -160,12 +169,13 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
       <TargetMatrix profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} />
 
       <div className="disc-publish-end">
-        {(error || draft.done) && (
-          <div className={`pc-result ${error ? "error" : "success"}`} role="status">
-            {error ? <AlertCircle size={13} /> : <CheckCircle2 size={13} />}
-            <span>{error || draft.done}</span>
-          </div>
-        )}
+        <PublishStatus
+          sent={draft.sent}
+          videoId={path ? "" : videoId}
+          message={draft.done}
+          error={error}
+          onRetry={() => change({ sent: undefined })}
+        />
         {draft.done && onOpenQueue && (
           <button className="small-button" onClick={onOpenQueue}>
             {l("Xem hàng đợi", "See the queue", "查看队列")}

@@ -149,14 +149,27 @@ button.disc-chip { cursor: pointer; }
 .disc-tpl.add { border-style: dashed; color: var(--muted); }
 .disc-tpl:disabled { opacity: .45; cursor: default; }
 .disc-publish-note { color: var(--danger); font-size: 11.5px; }
-.disc-publish-preview { display: grid; gap: 3px; padding: 7px 9px; border: 1px dashed var(--border-strong); border-radius: 5px; font-size: 12px; }
-.disc-publish-preview b { color: var(--muted); font-size: 10.5px; text-transform: uppercase; }
-.disc-publish-preview p { max-height: 90px; margin: 0; overflow-y: auto; white-space: pre-wrap; }
 .disc-publish .pc-time-cell { flex-wrap: wrap; }
 .disc-publish .pc-matrix .pc-matrix-platform { width: 46px; padding: 0; }
 .disc-publish .pc-matrix th.pc-matrix-platform > span { display: none; }
 .disc-publish-end { display: grid; gap: 8px; margin-top: auto; }
 .disc-publish-end small { color: var(--muted); font-size: 11.5px; text-align: center; }
+.disc-status { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.disc-status li { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
+.disc-status-head { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 12px; }
+.disc-status-head button { margin-left: auto; }
+.disc-status-platforms { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.disc-tile { display: grid; justify-items: center; gap: 5px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 5px; color: var(--text); background: var(--surface); text-decoration: none; }
+.disc-tile > span, .disc-tile > small { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.disc-tile > span { font-size: 12px; font-weight: 600; }
+.disc-tile > small { color: var(--muted); font-size: 11px; }
+.disc-tile.uploading { border-color: var(--accent); }
+.disc-tile.uploading > small { color: var(--accent); }
+.disc-tile.success { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); background: var(--success-soft); }
+.disc-tile.success > small { color: var(--success); }
+.disc-tile.failed { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); background: var(--danger-soft); }
+.disc-tile.failed > small { color: var(--danger); }
+a.disc-tile:hover { border-color: var(--success); }
 .disc-stage.edited { border-left: 1px solid var(--border); }
 .disc-stage-tag { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 3px 8px; border-radius: 4px; color: #fff; font-size: 11.5px; font-weight: 600; background: rgba(0, 0, 0, .65); pointer-events: none; }
 .disc-stage { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #000; }

@@ -1,12 +1,12 @@
 import { Check, Plus, Quote, Trash2 } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useI18n } from "../../shared/i18n";
-import { type CaptionTemplate, loadChosen, loadTemplates, ORIGINAL, pressTemplate, saveChosen, saveTemplates, TEMPLATE_LIMIT } from "./captionTemplates";
+import { type CaptionTemplate, fillOriginal, keepOriginal, loadChosen, loadTemplates, pressTemplate, saveChosen, saveTemplates, TEMPLATE_LIMIT, withoutHashtags } from "./captionTemplates";
 
 /** The description box with its saved templates. */
 export default function CaptionBox({ value, original, onChange }: {
   value: string;
-  /** The video's description, translated when it was: what {goc} stands for. */
+  /** The video's description, translated when it was. A template's {goc} stands for its words. */
   original: string;
   onChange(next: string): void;
 }) {
@@ -29,10 +29,13 @@ export default function CaptionBox({ value, original, onChange }: {
     saveTemplates(list);
   }
 
+  /** A template as it reads on this video. */
+  const filled = (template: CaptionTemplate) => ({ ...template, text: fillOriginal(template.text, original) });
+
   function press(template: CaptionTemplate) {
-    choose(value.includes(template.text) ? "" : template.id);
+    choose(value.includes(filled(template).text) ? "" : template.id);
     setNote("");
-    onChange(pressTemplate(value, template, templates));
+    onChange(pressTemplate(value, filled(template), templates.map(filled)));
   }
 
   function create(event: FormEvent) {
@@ -43,7 +46,7 @@ export default function CaptionBox({ value, original, onChange }: {
       setNote(l(`Đã có mẫu “${label}”, đặt tên khác.`, `“${label}” exists, use another name.`, `“${label}”已存在，请换个名称。`));
       return;
     }
-    const template = { id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: label, text: value.trim() };
+    const template = { id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: label, text: keepOriginal(value.trim(), original) };
     keep([...templates, template]);
     choose(template.id);
     setName(null);
@@ -53,7 +56,9 @@ export default function CaptionBox({ value, original, onChange }: {
   function insertOriginal() {
     const start = box.current?.selectionStart ?? value.length;
     const end = box.current?.selectionEnd ?? value.length;
-    onChange(value.slice(0, start) + ORIGINAL + value.slice(end));
+    const after = value.slice(end);
+    const words = withoutHashtags(original);
+    onChange(value.slice(0, start) + words + (words && after.startsWith("#") ? "\n" : "") + after);
     box.current?.focus();
   }
 
@@ -61,7 +66,7 @@ export default function CaptionBox({ value, original, onChange }: {
     <>
       <div className="disc-tpls" role="group" aria-label={l("Mẫu đã lưu", "Saved templates", "已存模板")}>
         {templates.map((template) => (
-          <button type="button" key={template.id} className="disc-tpl" title={template.text} aria-pressed={value.includes(template.text)} onClick={() => press(template)}>
+          <button type="button" key={template.id} className="disc-tpl" title={filled(template).text} aria-pressed={value.includes(filled(template).text)} onClick={() => press(template)}>
             {template.name}
           </button>
         ))}
@@ -107,14 +112,15 @@ export default function CaptionBox({ value, original, onChange }: {
         <button
           type="button"
           className="small-button"
-          title={l(`Chèn ${ORIGINAL}: chỗ này được thay bằng mô tả của video, bản tiếng Việt đã dịch`, `Inserts ${ORIGINAL}, replaced by the video's description, translated when there is a translation`, `插入 ${ORIGINAL}，发布时替换为原视频文案`)}
+          disabled={!withoutHashtags(original)}
+          title={l("Chèn mô tả của video (bỏ hashtag), bản tiếng Việt đã dịch", "Inserts the video's description without its hashtags, translated when there is a translation", "插入原视频文案（不含话题标签）")}
           onClick={insertOriginal}
         >
           <Quote size={12} /> {l("Chèn mô tả gốc", "Insert original", "插入原文案")}
         </button>
         <span className="pc-spacer" />
-        {chosen && value.trim() && !value.includes(chosen.text) && (
-          <button type="button" className="small-button" title={chosen.name} onClick={() => keep(templates.map((item) => (item.id === chosen.id ? { ...item, text: value.trim() } : item)))}>
+        {chosen && value.trim() && !value.includes(filled(chosen).text) && (
+          <button type="button" className="small-button" title={chosen.name} onClick={() => keep(templates.map((item) => (item.id === chosen.id ? { ...item, text: keepOriginal(value.trim(), original) } : item)))}>
             <Check size={12} /> {l("Cập nhật mẫu", "Update template", "更新模板")}
           </button>
         )}
@@ -134,12 +140,6 @@ export default function CaptionBox({ value, original, onChange }: {
           </button>
         )}
       </div>
-      {value.includes(ORIGINAL) && (
-        <div className="disc-publish-preview">
-          <b>{l("Sẽ đăng", "Will publish", "将发布")}</b>
-          <p>{value.split(ORIGINAL).join(original).trim()}</p>
-        </div>
-      )}
     </>
   );
 }

@@ -10,7 +10,6 @@ import TrackingPage from "../features/tracking/TrackingPage";
 import type { Language } from "../shared/i18n";
 import { useDynaCut } from "../shared/integrations/dynaCut";
 import LogDock from "./LogDock";
-import StatusBar from "./StatusBar";
 import TopBar from "./TopBar";
 import type { PageKey, Theme } from "./types";
 import WindowTitleBar from "./WindowTitleBar";
@@ -181,7 +180,6 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
           )}
         </main>
         <LogDock open={logsOpen} onClose={() => setLogs(false)} />
-        <StatusBar />
       </div>
     </>
   );

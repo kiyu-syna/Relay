@@ -3,7 +3,7 @@ import { useI18n } from "../shared/i18n";
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
-/** Status bar button shown when a newer release exists. Nothing is installed until it is pressed. */
+/** Top bar button shown when a newer release exists. Nothing is installed until it is pressed. */
 export default function UpdateNotice() {
   const { l } = useI18n();
   const [version, setVersion] = useState("");
@@ -43,8 +43,8 @@ export default function UpdateNotice() {
   }
 
   return (
-    <span className="statusbar-update">
-      {error && <span className="statusbar-update-error">{error}</span>}
+    <span className="topbar-update">
+      {error && <span className="topbar-update-error">{error}</span>}
       <button type="button" disabled={installing} onClick={() => void install()}>
         {installing
           ? l("Đang tải bản mới…", "Downloading update…", "正在下载更新…")

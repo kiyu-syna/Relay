@@ -6,6 +6,32 @@ export type CaptionTemplate = { id: string; name: string; text: string };
 export const ORIGINAL = "{goc}";
 export const TEMPLATE_LIMIT = 30;
 
+/**
+ * The words of a description without its hashtags. Translated hashtags have spaces in them
+ * ("#Thay đổi chính mình"), so everything from the first one goes. A description that opens with
+ * hashtags loses them one by one instead.
+ */
+export function withoutHashtags(description: string) {
+  const before = description.split(/[#＃]/)[0].trim();
+  return before || description.replace(/[#＃][^\s#＃]*/g, "").replace(/\s{2,}/g, " ").trim();
+}
+
+/** The other way round, so a saved template does not carry one video's words to the next. */
+export function keepOriginal(caption: string, description: string) {
+  const words = withoutHashtags(description);
+  return words ? caption.split(words).join(ORIGINAL) : caption;
+}
+
+/** The description with {goc} filled in. Hashtags written right after it start on their own line. */
+export function fillOriginal(caption: string, description: string) {
+  const words = withoutHashtags(description);
+  return caption
+    .replace(/\{goc\}(?=#)/g, () => `${words}\n`)
+    .split(ORIGINAL)
+    .join(words)
+    .trim();
+}
+
 const LIST_KEY = "relay:caption-templates";
 const CHOSEN_KEY = "relay:caption-template";
 

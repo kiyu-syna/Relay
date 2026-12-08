@@ -32,7 +32,7 @@ import "./ingest/ingest.css";
 import { formatDateTime } from "../../shared/api/client";
 import { EmptyState, PlatformMarks, Section, SkeletonRows, StatusPill } from "../../shared/components/Common";
 import { DateField, DateTimeField, TimeField } from "../../shared/components/DateTimeFields";
-import { ProfileAvatar } from "../../shared/components/ProfileAvatar";
+import { ProfileOpenButton } from "../../shared/components/ProfileOpenButton";
 import {
   CaptionEditDialog,
   failedPlatforms,
@@ -699,9 +699,7 @@ export default function PublishCenterPage() {
                               </div>
                             </td>
                             <td className="pq-c-profile">
-                              <ProfileAvatar id={job.profile_id} name={profileNames[job.profile_id]} avatar={profileAvatars[job.profile_id]} size={20} />
-                              <b className="mono">P{job.profile_id}</b>
-                              {profileNames[job.profile_id] && <small>{profileNames[job.profile_id]}</small>}
+                              <ProfileOpenButton id={job.profile_id} name={profileNames[job.profile_id]} avatar={profileAvatars[job.profile_id]} />
                             </td>
                             <td className="pq-c-caption">
                               <QueueCaptionCell job={job} onEdit={() => setEditing(job)} />

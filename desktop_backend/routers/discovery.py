@@ -78,8 +78,9 @@ def register_routes(app, context, protected) -> None:
     def discovery_publish(payload: DouyinSelectionPublishPayload) -> dict:
         targets = tuple(ManualPublishTarget(profile_id=target.profile_id, platforms=tuple(target.platforms)) for target in payload.targets)
         items = [item.model_dump() for item in payload.items]
-        _guard(lambda: context.discovery.publish(items, targets, payload.batch_name))
-        return {"ok": True}
+        session = _guard(lambda: context.discovery.publish(items, targets, payload.batch_name))
+        # The window the video was published from follows this download.
+        return {"ok": True, "session_id": session["id"]}
 
     @app.post("/api/discovery/send-to-publish", dependencies=protected, status_code=201)
     def discovery_send(payload: SendPayload) -> dict:

@@ -4,6 +4,7 @@ import { useI18n } from "../shared/i18n";
 import type { BrowserDiagnosticHistory, RuntimeSnapshot } from "../shared/types";
 import { createWorkspaces } from "./navigation";
 import type { PageKey } from "./types";
+import UpdateNotice from "./UpdateNotice";
 
 interface TopBarProps {
   page: PageKey;
@@ -46,6 +47,9 @@ export default function TopBar({ page, logsOpen, onPage, onToggleLogs }: TopBarP
         ))}
       </nav>
       <div className="topbar-stats">
+        {/* Both show only when there is something to act on. */}
+        {runtime.error && <span className="stat critical">{l("Mất kết nối backend", "Backend unreachable", "后端无法连接")}</span>}
+        <UpdateNotice />
         <span className="stat" title={l("Hồ sơ đang chạy", "Running profiles", "运行中的配置文件")}>
           <Play size={12} />
           <b>{running}</b>

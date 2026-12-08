@@ -251,3 +251,12 @@ small { color: var(--text-2); }
 
 /* Placeholders stay readable on the dark surface. */
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+.profile-open { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); background: transparent; cursor: pointer; }
+.profile-open:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.profile-open:disabled { cursor: progress; }
+.profile-open b { color: var(--accent); }
+.profile-open small { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; }
+.profile-open svg { flex: none; color: var(--muted); }
+.profile-open:hover svg { color: var(--accent); }
+.profile-open .profile-avatar { flex: none; margin: 0; }
+.profile-open-error { display: block; width: 100%; color: var(--danger); font-size: 11px; white-space: normal; }
