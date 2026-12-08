@@ -25,16 +25,19 @@ describe("App startup", () => {
   it("opens the workspace", async () => {
     render(<App />);
 
-    expect(screen.getByText("Relay workspace")).toBeInTheDocument();
+    expect(await screen.findByText("Relay workspace")).toBeInTheDocument();
     await waitFor(() => expect(requestMock).toHaveBeenCalledWith("/api/settings"));
   });
 
   it("keeps the workspace open when optional settings fail", async () => {
-    requestMock.mockRejectedValue(new Error("Backend unavailable"));
+    requestMock.mockImplementation((async (path: string) => {
+      if (path === "/api/settings") throw new Error("Backend unavailable");
+      return { required: false, can_publish: true };
+    }) as typeof request);
 
     render(<App />);
 
-    expect(screen.getByText("Relay workspace")).toBeInTheDocument();
+    expect(await screen.findByText("Relay workspace")).toBeInTheDocument();
     await waitFor(() => expect(requestMock).toHaveBeenCalledWith("/api/settings"));
   });
 });

@@ -1,5 +1,4 @@
 import { Cpu, MemoryStick, PanelBottom, Play } from "lucide-react";
-import AccountNotice from "../features/account/AccountNotice";
 import { usePolling } from "../shared/hooks/usePolling";
 import { useI18n } from "../shared/i18n";
 import type { BrowserDiagnosticHistory, RuntimeSnapshot } from "../shared/types";
@@ -50,7 +49,6 @@ export default function TopBar({ page, logsOpen, onPage, onToggleLogs }: TopBarP
       <div className="topbar-stats">
         {/* Both show only when there is something to act on. */}
         {runtime.error && <span className="stat critical">{l("Mất kết nối backend", "Backend unreachable", "后端无法连接")}</span>}
-        <AccountNotice onOpen={() => onPage("settings")} />
         <UpdateNotice />
         <span className="stat" title={l("Hồ sơ đang chạy", "Running profiles", "运行中的配置文件")}>
           <Play size={12} />

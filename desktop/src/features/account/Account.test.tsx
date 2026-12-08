@@ -1,8 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { request } from "../../shared/api/client";
-import AccountNotice from "./AccountNotice";
-import AccountSection from "./AccountSection";
+import AccountGate from "./AccountGate";
 
 vi.mock("../../shared/api/client", () => ({ request: vi.fn() }));
 const requestMock = vi.mocked(request);
@@ -16,22 +15,31 @@ afterEach(() => {
   requestMock.mockReset();
 });
 
-describe("account", () => {
-  it("shows nothing in a copy without accounts", async () => {
+const workspace = <AccountGate><main>Relay workspace</main></AccountGate>;
+
+// The shared poll keeps its last answer between tests unless every view of it is gone.
+describe("account gate", () => {
+  it("opens the workspace in a copy without accounts", async () => {
     answer({ required: false, can_publish: true, signed_in: false });
-    const { container } = render(<><AccountNotice onOpen={() => undefined} /><AccountSection /></>);
-    await waitFor(() => expect(requestMock).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    render(workspace);
+    expect(await screen.findByText("Relay workspace")).toBeInTheDocument();
+  });
+
+  it("shows only the sign-in until someone signs in", async () => {
+    answer({ required: true, can_publish: false, signed_in: false, status: "signed_out" });
+    render(workspace);
+    expect(await screen.findByRole("button", { name: "Đăng nhập bằng Google" })).toBeInTheDocument();
+    expect(screen.queryByText("Relay workspace")).toBeNull();
   });
 
   it("sells the plans the server lists to an ended account", async () => {
     window.dyna = { openExternal: vi.fn() } as unknown as typeof window.dyna;
     answer({ required: true, can_publish: false, signed_in: true, status: "expired", email: "a@example.test",
       plans: [{ code: "combo_1m", name: "Combo", periods: 1, price_vnd: 219000 }] });
-    render(<><AccountNotice onOpen={() => undefined} /><AccountSection /></>);
+    render(workspace);
     fireEvent.click(await screen.findByRole("button", { name: /219\.000đ/ }));
     await waitFor(() => expect(window.dyna?.openExternal).toHaveBeenCalledWith("https://pay.example.test"));
     expect(requestMock).toHaveBeenCalledWith("/api/account/order", { method: "POST", body: { plan_code: "combo_1m" } });
-    expect(screen.getByRole("button", { name: "Mua gói" })).toBeInTheDocument();
+    expect(screen.queryByText("Relay workspace")).toBeNull();
   });
 });

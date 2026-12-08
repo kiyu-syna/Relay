@@ -28,7 +28,7 @@ export default function AccountSection() {
     pro: until
       ? l(`Đã mua gói, hết ngày ${until}.`, `Paid, until ${until}.`, `已订阅，${until} 到期。`)
       : l("Gói vĩnh viễn.", "Lifetime plan.", "永久套餐。"),
-    expired: l("Đã hết hạn. Mua gói để đăng video tiếp.", "Expired. Buy a plan to keep publishing.", "已过期，购买套餐后可继续发布。"),
+    expired: l("Đã hết hạn. Mua gói để dùng tiếp.", "Expired. Buy a plan to keep using Relay.", "已过期，购买套餐后可继续使用。"),
     device_limit: l(
       `Tài khoản đã dùng đủ ${account.device_limit} máy. Đăng xuất ở máy khác rồi bấm Kiểm tra lại.`,
       `This account is on ${account.device_limit} computers already. Sign out on one, then check again.`,

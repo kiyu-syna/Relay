@@ -1,7 +1,7 @@
 # Điều khoản sử dụng Relay (bản nháp, chưa công bố)
 
 1. **Tài khoản.** Một tài khoản dùng được trên tối đa 2 máy tính. Không chia sẻ, bán lại hay cho thuê tài khoản.
-2. **Dùng thử và gói trả phí.** Mỗi tài khoản và mỗi máy được dùng thử 7 ngày một lần. Hết hạn, Relay ngừng đăng video; dữ liệu trên máy bạn vẫn còn.
+2. **Dùng thử và gói trả phí.** Mỗi tài khoản và mỗi máy được dùng thử 7 ngày một lần. Phải đăng nhập mới dùng được Relay. Hết hạn thì Relay khóa lại cho tới khi mua gói; dữ liệu trên máy bạn vẫn còn.
 3. **Nội dung bạn đăng.** Bạn chỉ tải và đăng lại video khi có quyền làm việc đó. Bạn chịu trách nhiệm về bản quyền, hình ảnh người khác và nội dung đã đăng.
 4. **Quy định của nền tảng.** TikTok, YouTube, Facebook và Douyin có điều khoản riêng. Đăng tự động có thể khiến tài khoản bị giới hạn hoặc khóa; bạn tự chịu rủi ro này.
 5. **Thay đổi từ nền tảng.** Nền tảng đổi giao diện hoặc quy định có thể làm một tính năng tạm ngừng. Chúng tôi cố sửa nhưng không cam kết thời gian.

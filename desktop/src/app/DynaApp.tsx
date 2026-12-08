@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import AccountGate from "../features/account/AccountGate";
 import { request } from "../shared/api/client";
 import { languageTag, type Language } from "../shared/i18n";
 import type { AppSettings } from "../shared/types";
@@ -43,5 +44,9 @@ export default function DynaApp({ language, onLanguage }: { language: Language; 
       .catch(() => undefined);
   }, []);
 
-  return <AppShell theme={theme} language={language} onTheme={setTheme} onLanguage={onLanguage} />;
+  return (
+    <AccountGate>
+      <AppShell theme={theme} language={language} onTheme={setTheme} onLanguage={onLanguage} />
+    </AccountGate>
+  );
 }
