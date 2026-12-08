@@ -1,6 +1,6 @@
 """The account Relay is used with, and whether it may publish.
 
-Without a licence server (LICENSE_SERVER empty) there is no account and nothing is locked.
+Without a licence server (the address left empty) there is no account and nothing is locked.
 The sign-in and the last answer are kept encrypted for this Windows user, so Relay keeps
 working for a few days when the server cannot be reached.
 """
@@ -22,8 +22,8 @@ import requests
 from core.runtime_paths import state_dir
 from core.utils import logger
 
-# Filled in once the server answers /api/relay/*. The environment variable is for trying it out.
-LICENSE_SERVER = ""
+# The environment variable RELAY_LICENSE_SERVER overrides it; empty turns accounts off.
+LICENSE_SERVER = "https://dynacut-worker-serverless-1987.dynacut.workers.dev"
 RECHECK_SECONDS = 6 * 3600
 RETRY_SECONDS = 300
 USABLE = {"pro", "trial"}
