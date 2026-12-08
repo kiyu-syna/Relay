@@ -3,6 +3,7 @@ from fastapi import HTTPException
 import core.config as config
 from application.processing import dynacut
 from desktop_backend.schemas import IntegrationPayload, SettingsPayload
+from services.integrations.dynacut_installer import installer
 
 
 def register_routes(
@@ -28,6 +29,14 @@ def register_routes(
         current[dynacut.SETTING_KEY] = payload.enabled
         hooks._atomic_json_write(hooks.SETTINGS_FILE, current)
         return dynacut.status(current)
+
+    @app.get("/api/integrations/dynacut/install", dependencies=protected)
+    def dynacut_install_status() -> dict:
+        return installer.status()
+
+    @app.post("/api/integrations/dynacut/install", dependencies=protected)
+    def install_dynacut() -> dict:
+        return installer.start()
 
     @app.put("/api/settings", dependencies=protected)
     def save_settings(payload: SettingsPayload) -> dict:

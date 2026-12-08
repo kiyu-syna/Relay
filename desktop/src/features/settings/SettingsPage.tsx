@@ -3,6 +3,7 @@ import { request } from "../../shared/api/client";
 import { EmptyState, SkeletonRows } from "../../shared/components/Common";
 import type { AppSettings } from "../../shared/types";
 import { useI18n, type Language } from "../../shared/i18n";
+import AccountSection from "../account/AccountSection";
 import IntegrationsSection from "./IntegrationsSection";
 import StartupSection from "./StartupSection";
 import TranslationApiSection from "./TranslationApiSection";
@@ -122,6 +123,7 @@ export default function SettingsPage({
       <TranslationApiSection />
       <StartupSection />
       <IntegrationsSection />
+      <AccountSection />
       <div className="settings-actions">
         {error && <span className="danger-text">{error}</span>}
         {saving && <span>{l("Đang lưu...", "Saving...", "正在保存...")}</span>}

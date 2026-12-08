@@ -16,9 +16,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from core.ffmpeg_runtime import configure_packaged_ffmpeg
 from core.playwright_runtime import configure_packaged_playwright_driver
 
 configure_packaged_playwright_driver()
+configure_packaged_ffmpeg()
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
@@ -295,6 +297,7 @@ def create_app(
     extension_protected = [Depends(authorize_extension)]
 
     from desktop_backend.routers import (
+        account,
         assistant,
         browser,
         calendar as calendar_routes,
@@ -327,6 +330,7 @@ def create_app(
     edit_batches.register_routes(app, context, protected)
     calendar_routes.register_routes(app, context, protected, calendar=context.calendar)
     system.register_routes(app, protected, APP_VERSION=APP_VERSION)
+    account.register_routes(app, protected)
     assistant.register_routes(app, context, protected)
     browser.register_routes(app, context, protected, hooks=hooks)
     runtime.register_routes(

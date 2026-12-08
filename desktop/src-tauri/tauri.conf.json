@@ -34,7 +34,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENDOEREMDEyODVDMjJFMUYKUldRZkxzS0ZFdENOektLL2hjYVpMR1BzRDFIZXJ6Y3J4bTFuOUV3UmFucnh4aHFEaE9yS1VSeDQK",
       "endpoints": [
-        "https://github.com/kiyu-syna/Relay/releases/latest/download/latest.json"
+        "https://github.com/kiyu-syna/Relay-Releases/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"
@@ -48,7 +48,9 @@
     ],
     "resources": {
       "../build/backend/DynaBackend/": "backend/",
-      "../build/playwright-driver/": "playwright-driver/"
+      "../build/playwright-driver/": "playwright-driver/",
+      "../build/ffmpeg/": "ffmpeg/",
+      "../build/THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
     },
     "icon": [
       "icons/32x32.png",

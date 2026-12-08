@@ -56,3 +56,4 @@
 .topbar-update button { height: 20px; padding: 0 8px; border: 0; border-radius: 4px; background: var(--success); color: var(--chrome); font: inherit; cursor: pointer; }
 .topbar-update button:disabled { opacity: 0.6; cursor: default; }
 .topbar-update-error { color: var(--danger); }
+.topbar-stats .stat-button.critical { color: var(--danger); }

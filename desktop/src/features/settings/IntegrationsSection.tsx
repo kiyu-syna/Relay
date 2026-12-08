@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { refreshDynaCut, setDynaCutEnabled, useDynaCut } from "../../shared/integrations/dynaCut";
 import { useI18n } from "../../shared/i18n";
+import InstallDynaCut from "../../shared/integrations/InstallDynaCut";
 
 export default function IntegrationsSection() {
   const { l } = useI18n();
@@ -39,14 +40,17 @@ export default function IntegrationsSection() {
           </span>
           {error && <span className="danger-text">{error}</span>}
         </div>
-        <div className="segmented">
-          <button className={dynaCut.enabled ? "selected" : ""} disabled={!dynaCut.installed} onClick={() => change(true)}>
-            {l("Bật", "On", "开启")}
-          </button>
-          <button className={dynaCut.enabled ? "" : "selected"} onClick={() => change(false)}>
-            {l("Tắt", "Off", "关闭")}
-          </button>
-        </div>
+        <InstallDynaCut />
+        {dynaCut.installed && (
+          <div className="segmented">
+            <button className={dynaCut.enabled ? "selected" : ""} onClick={() => change(true)}>
+              {l("Bật", "On", "开启")}
+            </button>
+            <button className={dynaCut.enabled ? "" : "selected"} onClick={() => change(false)}>
+              {l("Tắt", "Off", "关闭")}
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

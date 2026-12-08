@@ -24,6 +24,7 @@ import DouyinFilters from "./DouyinFilters";
 import type { EditBatch } from "./EditBatches";
 import { SettingsFrame } from "./EditSettings";
 import { useDynaCut } from "../../shared/integrations/dynaCut";
+import InstallDynaCut from "../../shared/integrations/InstallDynaCut";
 import VideoPreview from "./VideoPreview";
 import VideoTable from "./VideoTable";
 import "../tracking/tracking.css";
@@ -419,6 +420,7 @@ export default function DiscoveryPage({ onOpenPublish, savedOnly = false, onEdit
               <Wand2 size={13} /> {l("Dịch video tự động", "Auto translate", "自动翻译视频")} ({chosen.length})
             </button>
           )}
+          <InstallDynaCut />
           <button className="small-button primary" disabled={busy || !chosen.length} onClick={() => (savedOnly ? publishEdited(chosen.flatMap((video) => video.saved_path || [])) : void sendToPublish())}>
             <Send size={13} /> {l("Đưa vào Đăng bài", "Send to Publish", "添加到发布")} ({chosen.length})
           </button>
