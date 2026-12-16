@@ -173,6 +173,41 @@ npm run dev
 
 ---
 
+## Cho AI agent điều khiển (MCP)
+
+Relay kèm một MCP server (`mcp_server/`) để agent như Claude Code xem hồ sơ, thêm video, viết caption, hẹn giờ và theo dõi hàng đợi. Video mới mặc định là **nháp**; lệnh nào làm bài được đăng đều phải có `confirm_publish: true`. Relay chưa chạy thì lần gọi đầu tự bật bản chạy ngầm.
+
+Chạy từ mã nguồn:
+
+```powershell
+claude mcp add relay -- python C:\path\to\Relay\mcp_server\relay_mcp.py
+```
+
+Bản cài sẵn (từ 0.3.2), lệnh này đăng ký MCP và chép kèm skill `relay`:
+
+```powershell
+& "$env:LOCALAPPDATA\Relay\backend\DynaBackend.exe" agent-setup
+```
+
+Gửi ảnh trang đang đăng và bật, ẩn trình duyệt cũng có từ bản 0.3.2.
+
+---
+
+## Cổng kết nối với DynaCut
+
+Relay và [DynaCut](https://dynacut.site/) là hai app chạy riêng, nói chuyện với nhau ngay trên máy bạn.
+
+| Mục | Giá trị |
+| --- | --- |
+| Địa chỉ | `127.0.0.1` (chỉ máy này, không mở ra mạng) |
+| Cổng | `8765`, đổi bằng biến môi trường `DYNA_EXTENSION_PORT` |
+| File liên kết | `%LOCALAPPDATA%\Dyna\relay-link.json` (đổi thư mục bằng `DYNA_LINK_DIR`) |
+| Xác thực | header `X-Dyna-Token` |
+
+Mỗi lần khởi động, Relay ghi địa chỉ, cổng, mã truy cập và PID vào file liên kết; DynaCut đọc file đó để kết nối. Chỉ cần mở Relay trước, không phải cấu hình gì. **Không chia sẻ file này**, ai có mã trong đó đều điều khiển được Relay trên máy bạn.
+
+---
+
 ## Ghi nhận bên thứ ba
 
 - **[Tauri](https://tauri.app/)**: nền tảng ứng dụng desktop.

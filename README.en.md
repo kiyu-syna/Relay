@@ -173,6 +173,41 @@ npm run dev
 
 ---
 
+## Driving Relay from an AI agent (MCP)
+
+Relay ships an MCP server (`mcp_server/`) so an agent such as Claude Code can list profiles, add videos, write captions, schedule and watch the queue. A new video is a **draft** by default; any call that makes a post go out needs `confirm_publish: true`. If Relay is not running, the first call starts it in the background.
+
+From source:
+
+```powershell
+claude mcp add relay -- python C:\path\to\Relay\mcp_server\relay_mcp.py
+```
+
+Installed app (0.3.2 and later), which registers the MCP server and copies the `relay` skill:
+
+```powershell
+& "$env:LOCALAPPDATA\Relay\backend\DynaBackend.exe" agent-setup
+```
+
+Screenshots of the page being published and showing or hiding the browser also arrive with 0.3.2.
+
+---
+
+## Connecting with DynaCut
+
+Relay and [DynaCut](https://dynacut.site/) run as separate apps and talk to each other on your computer.
+
+| Item | Value |
+| --- | --- |
+| Address | `127.0.0.1` (this computer only, not exposed to the network) |
+| Port | `8765`, change with the `DYNA_EXTENSION_PORT` environment variable |
+| Link file | `%LOCALAPPDATA%\Dyna\relay-link.json` (folder set by `DYNA_LINK_DIR`) |
+| Authentication | `X-Dyna-Token` header |
+
+On every start Relay writes the address, port, access token and PID to the link file; DynaCut reads it to connect. Just open Relay first, nothing to configure. **Do not share this file**: anyone with the token can control Relay on your computer.
+
+---
+
 ## Third-Party Credits
 
 - **[Tauri](https://tauri.app/)**: desktop application framework.

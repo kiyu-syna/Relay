@@ -173,6 +173,41 @@ npm run dev
 
 ---
 
+## 让 AI 代理操作 Relay（MCP）
+
+Relay 附带一个 MCP 服务器（`mcp_server/`），Claude Code 等代理可以查看账号配置、添加视频、撰写文案、定时发布并查看队列。新视频默认是**草稿**；任何会实际发布的调用都需要 `confirm_publish: true`。如果 Relay 未运行，首次调用会在后台启动它。
+
+从源码运行：
+
+```powershell
+claude mcp add relay -- python C:\path\to\Relay\mcp_server\relay_mcp.py
+```
+
+安装版（0.3.2 起），下面的命令注册 MCP 服务器并复制 `relay` 技能：
+
+```powershell
+& "$env:LOCALAPPDATA\Relay\backend\DynaBackend.exe" agent-setup
+```
+
+发布页面截图以及显示或隐藏浏览器同样从 0.3.2 起提供。
+
+---
+
+## 与 DynaCut 的连接
+
+Relay 和 [DynaCut](https://dynacut.site/) 是两个独立运行的应用，在本机上相互通信。
+
+| 项目 | 值 |
+| --- | --- |
+| 地址 | `127.0.0.1`（仅本机，不对网络开放） |
+| 端口 | `8765`，可用环境变量 `DYNA_EXTENSION_PORT` 修改 |
+| 链接文件 | `%LOCALAPPDATA%\Dyna\relay-link.json`（目录可用 `DYNA_LINK_DIR` 修改） |
+| 认证 | `X-Dyna-Token` 请求头 |
+
+Relay 每次启动时把地址、端口、访问令牌和 PID 写入链接文件，DynaCut 读取它来连接。先打开 Relay 即可，无需任何配置。**请勿分享此文件**：拿到令牌的人可以控制你电脑上的 Relay。
+
+---
+
 ## 第三方致谢
 
 - **[Tauri](https://tauri.app/)**：桌面应用框架。
