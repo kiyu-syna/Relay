@@ -39,7 +39,7 @@ export function withTimeout<T>(
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!window.dyna) {
-    throw new Error("Electron bridge chưa sẵn sàng");
+    throw new Error("Cầu nối desktop chưa sẵn sàng");
   }
   const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...bridgeOptions } = options;
   return withTimeout(window.dyna.request<T>({ path, timeoutMs, ...bridgeOptions }), path, timeoutMs);

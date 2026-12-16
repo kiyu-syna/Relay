@@ -32,7 +32,7 @@ describe("App startup", () => {
   it("keeps the workspace open when optional settings fail", async () => {
     requestMock.mockImplementation((async (path: string) => {
       if (path === "/api/settings") throw new Error("Backend unavailable");
-      return { required: false, can_publish: true };
+      return {};
     }) as typeof request);
 
     render(<App />);

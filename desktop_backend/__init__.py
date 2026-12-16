@@ -1,1 +1,1 @@
-"""Backend API used by the Electron desktop shell."""
+"""Backend API used by the desktop shell."""

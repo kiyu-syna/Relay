@@ -32,7 +32,6 @@ from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
 from profile_automation.uploaders.upload_log import log_video_banner, log_video_summary
 from services.browser import shared_browser_pump
-from services.account.license_service import license_service
 from services.integrations.diagnostic_artifact_service import record_failure_once
 from services.browser.driver_watchdog import DriverExited
 from services.runtime.workload_coordinator import WorkloadCancelled, workload_slot
@@ -192,7 +191,6 @@ class UploadPipeline:
             # A job cancelled while this platform is mid-upload stops at the next wait instead of finishing the post.
             shared_browser_pump.set_cancel_check(should_cancel)
             try:
-                license_service.ensure_can_publish()
                 paused_for, paused_reason = pause_status(str(profile.get("id") or ""), platform)
                 if paused_for > 0:
                     raise UploadLimitReached(

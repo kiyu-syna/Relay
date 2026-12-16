@@ -306,7 +306,6 @@ def create_app(
     extension_protected = [Depends(authorize_extension)]
 
     from desktop_backend.routers import (
-        account,
         assistant,
         browser,
         calendar as calendar_routes,
@@ -339,7 +338,6 @@ def create_app(
     edit_batches.register_routes(app, context, protected)
     calendar_routes.register_routes(app, context, protected, calendar=context.calendar)
     system.register_routes(app, protected, APP_VERSION=APP_VERSION)
-    account.register_routes(app, protected)
     assistant.register_routes(app, context, protected)
     browser.register_routes(app, context, protected, hooks=hooks)
     runtime.register_routes(
@@ -395,7 +393,7 @@ class _ReadyServer(uvicorn.Server):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Relay Electron backend")
+    parser = argparse.ArgumentParser(description="Relay desktop backend")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--token", default=os.environ.get("DYNA_DESKTOP_TOKEN", ""))

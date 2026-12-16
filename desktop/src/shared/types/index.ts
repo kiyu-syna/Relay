@@ -1,4 +1,4 @@
-// Shared contracts exchanged between the Electron UI and the local backend.
+// Shared contracts exchanged between the desktop UI and the local backend.
 export * from "./browser";
 export * from "./calendar";
 export * from "./logs";
