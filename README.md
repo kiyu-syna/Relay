@@ -20,8 +20,6 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 </div>
 
-> **Muốn video được dịch và lồng tiếng tự động trước khi đăng?** Cài thêm [DynaCut](https://dynacut.site/).
-
 ## Tính năng chính
 
 - **Đăng lên nhiều nền tảng**
