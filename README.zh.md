@@ -243,6 +243,18 @@ Relay 每次启动时把地址、端口、访问令牌和 PID 写入链接文件
 
 ---
 
+## 支持与联系
+
+如果 Relay 对你有帮助，可以通过 VietQR（左图，需使用越南的银行应用）或微信（右图：扫码添加好友后转账）赞助。如需交流，也请通过微信联系。
+
+<p>
+  <img src="image/support/bank-qr.png" width="240" alt="VietQR 赞助码">
+  &nbsp;&nbsp;&nbsp;
+  <img src="image/support/wechat.png" width="240" alt="微信赞助与联系码">
+</p>
+
+---
+
 ## 许可证
 
 Relay 自身的代码以 [MIT 许可证](LICENSE) 发布。上述第三方部分适用其各自的条款。

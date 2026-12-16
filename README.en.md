@@ -243,6 +243,18 @@ On every start Relay writes the address, port, access token and PID to the link 
 
 ---
 
+## Support and Contact
+
+If Relay is useful to you, you can support it through VietQR (left, Vietnamese banking apps) or WeChat (right: scan to add me as a friend, then send). WeChat is also the way to get in touch.
+
+<p>
+  <img src="image/support/bank-qr.png" width="240" alt="VietQR support code">
+  &nbsp;&nbsp;&nbsp;
+  <img src="image/support/wechat.png" width="240" alt="WeChat support and contact code">
+</p>
+
+---
+
 ## License
 
 Relay's own code is released under the [MIT license](LICENSE). The third-party parts above keep their own terms.
