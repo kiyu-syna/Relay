@@ -20,6 +20,22 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 </div>
 
+## Xem thử
+
+**Tìm video Douyin theo từ khóa, lướt xem và dịch tự động**
+
+![Tìm video Douyin theo từ khóa, lướt xem và dịch tự động](image/demo/relay-kham-pha.gif)
+
+**Đăng một video lên nhiều hồ sơ, nhiều nền tảng**
+
+![Đăng một video lên nhiều hồ sơ, nhiều nền tảng](image/demo/relay-dang-bai.gif)
+
+**Xuất xong trong DynaCut rồi đăng luôn qua Relay**
+
+![Xuất xong trong DynaCut rồi đăng luôn qua Relay](image/demo/dynacut-dang-qua-relay.gif)
+
+Video Douyin trong ảnh thuộc về người đăng; tên hồ sơ là tên minh họa.
+
 ## Tính năng chính
 
 - **Đăng lên nhiều nền tảng**

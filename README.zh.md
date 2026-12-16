@@ -20,6 +20,22 @@
 
 </div>
 
+## 演示
+
+**按关键词搜索抖音，逐个浏览并自动翻译**
+
+![按关键词搜索抖音，逐个浏览并自动翻译](image/demo/relay-kham-pha.gif)
+
+**一个视频发布到多个账号和平台**
+
+![一个视频发布到多个账号和平台](image/demo/relay-dang-bai.gif)
+
+**在 DynaCut 导出后直接通过 Relay 发布**
+
+![在 DynaCut 导出后直接通过 Relay 发布](image/demo/dynacut-dang-qua-relay.gif)
+
+图中抖音视频版权归原作者所有，账号名称为示例，界面为越南语。
+
 ## 主要功能
 
 - **多平台发布**

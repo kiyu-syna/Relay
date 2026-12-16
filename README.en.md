@@ -20,6 +20,22 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
 
 </div>
 
+## See it
+
+**Search Douyin by keyword, flip through and translate automatically**
+
+![Search Douyin by keyword, flip through and translate automatically](image/demo/relay-kham-pha.gif)
+
+**Publish one video to several profiles and platforms**
+
+![Publish one video to several profiles and platforms](image/demo/relay-dang-bai.gif)
+
+**Export in DynaCut, then publish straight through Relay**
+
+![Export in DynaCut, then publish straight through Relay](image/demo/dynacut-dang-qua-relay.gif)
+
+Douyin videos shown belong to their creators; profile names are made up. The interface is in Vietnamese here.
+
 ## Key Features
 
 - **Multi-platform publishing**
