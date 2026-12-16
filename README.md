@@ -21,8 +21,6 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 </div>
 
 > **Muốn video được dịch và lồng tiếng tự động trước khi đăng?** Cài thêm [DynaCut](https://dynacut.site/).
->
-> **Lưu ý:** đăng tự động có thể khiến tài khoản bị giới hạn hoặc khóa. Xem [điều khoản](TERMS.vi.md).
 
 ## Tính năng chính
 

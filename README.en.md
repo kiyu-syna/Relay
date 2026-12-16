@@ -21,8 +21,6 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
 </div>
 
 > **Want videos translated and dubbed automatically before posting?** Add [DynaCut](https://dynacut.site/).
->
-> **Note:** automated posting can get an account limited or banned. See the [terms](TERMS.vi.md) (Vietnamese).
 
 ## Key Features
 
