@@ -22,25 +22,31 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 ## Xem thử
 
+**Ra lệnh cho Claude, Relay tự hẹn đăng (MCP)**
+
+![Ra lệnh cho Claude, Relay tự hẹn đăng (MCP)](image/demo/claude-mcp.webp)
+
+Quay từ Claude Code; đã rút ngắn lúc chờ và ẩn thông báo tài khoản. Antigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng nối được theo cách tương tự.
+
 **Tìm video Douyin theo từ khóa, lướt xem và dịch tự động với DynaCut**
 
-![Tìm video Douyin theo từ khóa, lướt xem và dịch tự động](image/demo/relay-kham-pha.gif)
+![Tìm video Douyin theo từ khóa, lướt xem và dịch tự động](image/demo/relay-kham-pha.webp)
 
 **Lấy video từ điện thoại rồi đăng**
 
-![Lấy video từ điện thoại rồi đăng](image/demo/relay-tu-dien-thoai.gif)
+![Lấy video từ điện thoại rồi đăng](image/demo/relay-tu-dien-thoai.webp)
 
 **Tải từ link nhiều nền tảng (TikTok, YouTube) rồi đăng**
 
-![Tải từ link nhiều nền tảng (TikTok, YouTube) rồi đăng](image/demo/relay-tu-link.gif)
+![Tải từ link nhiều nền tảng (TikTok, YouTube) rồi đăng](image/demo/relay-tu-link.webp)
 
 **Đăng một video lên nhiều hồ sơ, nhiều nền tảng**
 
-![Đăng một video lên nhiều hồ sơ, nhiều nền tảng](image/demo/relay-dang-bai.gif)
+![Đăng một video lên nhiều hồ sơ, nhiều nền tảng](image/demo/relay-dang-bai.webp)
 
 **Xuất xong trong DynaCut rồi đăng luôn qua Relay**
 
-![Xuất xong trong DynaCut rồi đăng luôn qua Relay](image/demo/dynacut-dang-qua-relay.gif)
+![Xuất xong trong DynaCut rồi đăng luôn qua Relay](image/demo/dynacut-dang-qua-relay.webp)
 
 
 ## Tính năng chính

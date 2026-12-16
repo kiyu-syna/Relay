@@ -22,25 +22,31 @@
 
 ## 演示
 
+**告诉 Claude 要发布什么，由 Relay 定时发布（MCP）**
+
+![告诉 Claude 要发布什么，由 Relay 定时发布（MCP）](image/demo/claude-mcp.webp)
+
+录自 Claude Code，已缩短等待时间并隐藏账号提示。Antigravity、Codex (ChatGPT) 等支持本地 MCP 的智能体也可用同样方式连接。
+
 **按关键词搜索抖音，逐个浏览并自动翻译**
 
-![按关键词搜索抖音，逐个浏览并自动翻译](image/demo/relay-kham-pha.gif)
+![按关键词搜索抖音，逐个浏览并自动翻译](image/demo/relay-kham-pha.webp)
 
 **从手机发送视频后发布**
 
-![从手机发送视频后发布](image/demo/relay-tu-dien-thoai.gif)
+![从手机发送视频后发布](image/demo/relay-tu-dien-thoai.webp)
 
 **从多个平台的链接下载（TikTok、YouTube）后发布**
 
-![从多个平台的链接下载（TikTok、YouTube）后发布](image/demo/relay-tu-link.gif)
+![从多个平台的链接下载（TikTok、YouTube）后发布](image/demo/relay-tu-link.webp)
 
 **一个视频发布到多个账号和平台**
 
-![一个视频发布到多个账号和平台](image/demo/relay-dang-bai.gif)
+![一个视频发布到多个账号和平台](image/demo/relay-dang-bai.webp)
 
 **在 DynaCut 导出后直接通过 Relay 发布**
 
-![在 DynaCut 导出后直接通过 Relay 发布](image/demo/dynacut-dang-qua-relay.gif)
+![在 DynaCut 导出后直接通过 Relay 发布](image/demo/dynacut-dang-qua-relay.webp)
 
 图中抖音视频版权归原作者所有，账号名称为示例，界面为越南语。
 

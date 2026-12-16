@@ -22,25 +22,31 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
 
 ## See it
 
+**Tell Claude what to publish, Relay schedules it (MCP)**
+
+![Tell Claude what to publish, Relay schedules it (MCP)](image/demo/claude-mcp.webp)
+
+Recorded from Claude Code, with the waiting shortened and account notices hidden. Antigravity, Codex (ChatGPT) and other agents that run local MCP servers can be connected the same way.
+
 **Search Douyin by keyword, flip through and translate automatically**
 
-![Search Douyin by keyword, flip through and translate automatically](image/demo/relay-kham-pha.gif)
+![Search Douyin by keyword, flip through and translate automatically](image/demo/relay-kham-pha.webp)
 
 **Send a video from your phone, then publish**
 
-![Send a video from your phone, then publish](image/demo/relay-tu-dien-thoai.gif)
+![Send a video from your phone, then publish](image/demo/relay-tu-dien-thoai.webp)
 
 **Download from links on several platforms (TikTok, YouTube), then publish**
 
-![Download from links on several platforms (TikTok, YouTube), then publish](image/demo/relay-tu-link.gif)
+![Download from links on several platforms (TikTok, YouTube), then publish](image/demo/relay-tu-link.webp)
 
 **Publish one video to several profiles and platforms**
 
-![Publish one video to several profiles and platforms](image/demo/relay-dang-bai.gif)
+![Publish one video to several profiles and platforms](image/demo/relay-dang-bai.webp)
 
 **Export in DynaCut, then publish straight through Relay**
 
-![Export in DynaCut, then publish straight through Relay](image/demo/dynacut-dang-qua-relay.gif)
+![Export in DynaCut, then publish straight through Relay](image/demo/dynacut-dang-qua-relay.webp)
 
 Douyin videos shown belong to their creators; profile names are made up. The interface is in Vietnamese here.
 
