@@ -22,7 +22,7 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 ## Xem thử
 
-**Tìm video Douyin theo từ khóa, lướt xem và dịch tự động**
+**Tìm video Douyin theo từ khóa, lướt xem và dịch tự động với DynaCut**
 
 ![Tìm video Douyin theo từ khóa, lướt xem và dịch tự động](image/demo/relay-kham-pha.gif)
 
@@ -34,7 +34,6 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 ![Xuất xong trong DynaCut rồi đăng luôn qua Relay](image/demo/dynacut-dang-qua-relay.gif)
 
-Video Douyin trong ảnh thuộc về người đăng; tên hồ sơ là tên minh họa.
 
 ## Tính năng chính
 
