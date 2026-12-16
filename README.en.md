@@ -26,6 +26,14 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
 
 ![Search Douyin by keyword, flip through and translate automatically](image/demo/relay-kham-pha.gif)
 
+**Send a video from your phone, then publish**
+
+![Send a video from your phone, then publish](image/demo/relay-tu-dien-thoai.gif)
+
+**Download from links on several platforms (TikTok, YouTube), then publish**
+
+![Download from links on several platforms (TikTok, YouTube), then publish](image/demo/relay-tu-link.gif)
+
 **Publish one video to several profiles and platforms**
 
 ![Publish one video to several profiles and platforms](image/demo/relay-dang-bai.gif)

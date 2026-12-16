@@ -26,6 +26,14 @@
 
 ![按关键词搜索抖音，逐个浏览并自动翻译](image/demo/relay-kham-pha.gif)
 
+**从手机发送视频后发布**
+
+![从手机发送视频后发布](image/demo/relay-tu-dien-thoai.gif)
+
+**从多个平台的链接下载（TikTok、YouTube）后发布**
+
+![从多个平台的链接下载（TikTok、YouTube）后发布](image/demo/relay-tu-link.gif)
+
 **一个视频发布到多个账号和平台**
 
 ![一个视频发布到多个账号和平台](image/demo/relay-dang-bai.gif)
