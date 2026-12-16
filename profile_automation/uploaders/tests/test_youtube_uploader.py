@@ -172,6 +172,71 @@ class YouTubeUploaderTests(unittest.TestCase):
         container.click.assert_not_called()
 
 
+class WaitForChecksTests(unittest.TestCase):
+    """Studio leaves the closed dialog in the DOM, so only visible progress labels count."""
+
+    @staticmethod
+    def _page(label_texts, form_visible: bool):
+        texts = iter(label_texts)
+        labels = Mock()
+        labels.all_inner_texts.side_effect = lambda: next(texts, [])
+        form = Mock()
+        form.is_visible.return_value = form_visible
+        page = Mock()
+        page.get_by_text.return_value.count.return_value = 0
+
+        def locator(selector):
+            if "progress-label" in selector:
+                return labels
+            holder = Mock()
+            holder.first = form
+            return holder
+
+        page.locator.side_effect = locator
+        return page
+
+    def _wait(self, page):
+        from profile_automation.uploaders import youtube_uploader as module
+
+        clock = {"now": 0.0}
+
+        def sleep(seconds):
+            clock["now"] += seconds
+
+        with (
+            patch.object(module.time, "monotonic", side_effect=lambda: clock["now"]),
+            patch.object(module, "pump_sleep", side_effect=sleep),
+        ):
+            result = module._wait_for_youtube_checks_complete(page, "3", "video-1", timeout_seconds=900)
+        return result, clock["now"]
+
+    def test_stops_quickly_when_the_upload_dialog_closes(self):
+        from profile_automation.uploaders.youtube_uploader import YOUTUBE_CHECK_DIALOG_CLOSED
+
+        page = self._page(
+            [["Đã hoàn tất quá trình tải lên ... Quá trình xử lý sẽ sớm bắt đầu"]],
+            form_visible=False,
+        )
+
+        result, elapsed = self._wait(page)
+
+        self.assertEqual(result, YOUTUBE_CHECK_DIALOG_CLOSED)
+        self.assertLess(elapsed, 60)
+
+    def test_keeps_waiting_while_the_form_is_open_without_a_label(self):
+        page = self._page([[], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [],
+                           ["Đã kiểm tra xong. Không phát hiện vấn đề nào."]], form_visible=True)
+
+        result, _elapsed = self._wait(page)
+
+        self.assertEqual(result, YOUTUBE_CHECK_COMPLETE)
+
+    def test_only_visible_progress_labels_are_read(self):
+        from profile_automation.uploaders import youtube_uploader as module
+
+        self.assertTrue(module.YOUTUBE_PROGRESS_LABEL_SELECTOR.endswith(":visible"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -40,6 +40,11 @@ YOUTUBE_CHECK_COMPLETE = "complete"
 YOUTUBE_CHECK_COPYRIGHT = "copyright"
 YOUTUBE_CHECK_TIMEOUT = "timeout"
 YOUTUBE_CHECK_LIMIT = "limit"
+YOUTUBE_CHECK_DIALOG_CLOSED = "dialog_closed"
+# Studio keeps the closed upload dialog in the DOM, so its last progress text stays readable.
+# Only a visible label is live; once none is visible for this long the dialog is gone.
+YOUTUBE_PROGRESS_LABEL_SELECTOR = "span.progress-label.style-scope.ytcp-video-upload-progress:visible"
+YOUTUBE_DIALOG_GONE_SECONDS = 30
 YOUTUBE_LIMIT_MESSAGE = (
     "YouTube báo kênh đã đạt giới hạn đăng video hằng ngày; thử lại sau khoảng 24 giờ "
     "hoặc xác minh kênh trong YouTube Studio."
@@ -255,16 +260,24 @@ def _build_youtube_text(video_path: str, video: DouyinVideo, profile: dict) -> t
     return title, description
 
 
+def _youtube_upload_form_visible(page) -> bool:
+    try:
+        return _youtube_upload_textbox(page, required=True).is_visible()
+    except Exception:
+        return False
+
+
 def _wait_for_youtube_checks_complete(
     page,
     profile_id: str,
     video_id: str = "",
     timeout_seconds: int = 900,
 ) -> str:
-    progress_labels = page.locator("span.progress-label.style-scope.ytcp-video-upload-progress")
+    progress_labels = page.locator(YOUTUBE_PROGRESS_LABEL_SELECTOR)
     deadline = time.monotonic() + timeout_seconds
     last_text = ""
     last_log_at = 0.0
+    dialog_missing_since = None
 
     while time.monotonic() < deadline:
         try:
@@ -304,6 +317,20 @@ def _wait_for_youtube_checks_complete(
             return YOUTUBE_CHECK_COMPLETE
 
         visible_text = " | ".join(label for label in normalized_labels if label)
+        if visible_text or _youtube_upload_form_visible(page):
+            dialog_missing_since = None
+        elif dialog_missing_since is None:
+            dialog_missing_since = time.monotonic()
+        elif time.monotonic() - dialog_missing_since >= YOUTUBE_DIALOG_GONE_SECONDS:
+            logger.error(
+                "[Đăng YouTube][Profile %s][Video %s][Bước 6/7] Hộp thoại tải lên đã đóng "
+                "trước khi YouTube kiểm tra xong. Trạng thái cuối=%s",
+                profile_id,
+                video_id or "-",
+                last_text or "none",
+            )
+            return YOUTUBE_CHECK_DIALOG_CLOSED
+
         if visible_text and visible_text != last_text:
             last_text = visible_text
             logger.info(
@@ -666,6 +693,11 @@ class YouTubeUploader(BaseUploader):
                     )
                 if check_result == YOUTUBE_CHECK_LIMIT:
                     raise UploadLimitReached(YOUTUBE_LIMIT_MESSAGE)
+                if check_result == YOUTUBE_CHECK_DIALOG_CLOSED:
+                    raise RuntimeError(
+                        "Hộp thoại tải lên YouTube Studio tự đóng trước khi kiểm tra xong; "
+                        "video có thể đang nằm ở dạng bản nháp trong YouTube Studio."
+                    )
                 if check_result != YOUTUBE_CHECK_COMPLETE:
                     raise RuntimeError("YouTube không hoàn tất kiểm tra nội dung trong thời gian chờ.")
 
