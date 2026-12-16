@@ -245,13 +245,13 @@ On every start Relay writes the address, port, access token and PID to the link 
 
 ## Support and Contact
 
-If Relay is useful to you, you can support it through VietQR (left, Vietnamese banking apps) or WeChat (right: scan to add me as a friend, then send). WeChat is also the way to get in touch.
+<div align="center">
 
-<p>
-  <img src="image/support/bank-qr.png" width="240" alt="VietQR support code">
-  &nbsp;&nbsp;&nbsp;
-  <img src="image/support/wechat.png" width="240" alt="WeChat support and contact code">
-</p>
+Find Relay useful? Buy the author a coffee. VietQR works with Vietnamese banking apps.
+
+<img src="image/support/bank-qr.png" width="250" alt="VietQR support code">&nbsp;&nbsp;&nbsp;&nbsp;<img src="image/support/wechat.png" width="250" alt="WeChat support and contact code">
+
+</div>
 
 ---
 

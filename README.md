@@ -244,13 +244,13 @@ Mỗi lần khởi động, Relay ghi địa chỉ, cổng, mã truy cập và P
 
 ## Ủng hộ và liên hệ
 
-Thấy Relay có ích thì bạn có thể ủng hộ qua VietQR (bên trái) hoặc WeChat (bên phải: quét để kết bạn rồi gửi). Cần trao đổi thì cũng nhắn qua WeChat.
+<div align="center">
 
-<p>
-  <img src="image/support/bank-qr.png" width="240" alt="Mã VietQR ủng hộ">
-  &nbsp;&nbsp;&nbsp;
-  <img src="image/support/wechat.png" width="240" alt="Mã WeChat ủng hộ và liên hệ">
-</p>
+Thấy Relay có ích? Mời tác giả một ly cà phê.
+
+<img src="image/support/bank-qr.png" width="250" alt="Mã VietQR ủng hộ">&nbsp;&nbsp;&nbsp;&nbsp;<img src="image/support/wechat.png" width="250" alt="Mã WeChat ủng hộ và liên hệ">
+
+</div>
 
 ---
 
