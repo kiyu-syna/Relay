@@ -83,6 +83,8 @@ class PriorityResourcePool:
             video_id=str(video_id or ""),
             platform=str(platform or ""),
         )
+        from services.browser.shared_browser_pump import raise_if_cancelled
+
         announced = False
         with self._condition:
             heapq.heappush(self._waiters, waiter)
@@ -95,6 +97,13 @@ class PriorityResourcePool:
                     raise WorkloadCancelled(
                         f"Profile {waiter.profile_id} đã dừng khi đang chờ tài nguyên {self.name}."
                     )
+                try:
+                    # Stop pressed on the job: give up the place in the queue instead of waiting for a slot.
+                    raise_if_cancelled()
+                except WorkloadCancelled:
+                    waiter.cancelled = True
+                    self._condition.notify_all()
+                    raise
                 is_next = bool(self._waiters and self._waiters[0] is waiter)
                 if is_next and len(self._active) < self._limit():
                     heapq.heappop(self._waiters)

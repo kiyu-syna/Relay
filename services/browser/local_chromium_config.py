@@ -82,6 +82,9 @@ def _replacement_stock_browser(executable_path: Path) -> Path | None:
     return candidates[0]
 
 
+import core.config as app_config
+
+
 @dataclass(frozen=True)
 class LocalProxyConfig:
     server: str
@@ -416,11 +419,21 @@ def _resolve_local_chromium_config(
         user_data_dir=user_data_dir.resolve(),
         executable_path=executable_path.resolve(),
         profile_directory=profile_directory,
-        headless=bool(browser.get("headless", False)),
+        headless=_headless(browser),
         background=bool(browser.get("background", True)),
         launch_timeout_ms=launch_timeout_ms,
         proxy=proxy,
     )
+
+
+def _headless(browser: dict[str, Any]) -> bool:
+    """The profile's own setting, unless runtime/state/browser_mode.json says how to run for now."""
+    try:
+        path = Path(app_config.BASE_DIR) / "runtime" / "state" / "browser_mode.json"
+        forced = json.loads(path.read_text(encoding="utf-8")).get("headless")
+    except (OSError, ValueError, AttributeError):
+        forced = None
+    return forced if isinstance(forced, bool) else bool(browser.get("headless", False))
 
 
 def resolve_local_chromium_config(

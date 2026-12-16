@@ -65,7 +65,27 @@ export function isRetryWaiting(job: Pick<Job, "status" | "platforms">) {
   );
 }
 
-/** A caption can change until the video is being published or is finished. */
+/**
+ * Short, readable text for a job error: no Windows error codes or full file paths.
+ * The full error stays in the tooltip.
+ */
+export function friendlyJobError(error: string | undefined, l: (vi: string, en: string, zh: string) => string) {
+  const text = String(error || "").trim();
+  if (!text) return "";
+  if (/WinError 5|Access is denied|PermissionError/i.test(text)) {
+    return /video_jobs\.json/i.test(text)
+      ? l(
+          "Không lưu được trạng thái (file đang bị khóa). Bấm Thử lại.",
+          "Could not save the job state (the file was locked). Click Retry.",
+          "无法保存任务状态（文件被锁定），请点击重试。",
+        )
+      : l("Không có quyền truy cập file. Bấm Thử lại.", "File access was denied. Click Retry.", "文件访问被拒绝，请点击重试。");
+  }
+  return text
+    .replace(/^\[WinError \d+\]\s*/i, "")
+    .replace(/'?[A-Za-z]:\\[^']*?\\([^\\']+)'?/g, "$1");
+}
+
 /** Re-renders now and then so countdowns stay current. */
 export function useNow(intervalMs = 30_000) {
   const [now, setNow] = useState(() => Date.now());

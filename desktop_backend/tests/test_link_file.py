@@ -13,6 +13,7 @@ class LinkFileTests(unittest.TestCase):
             path = Path(folder) / "Dyna" / "relay-link.json"
             link_file.write_link("127.0.0.1", 8765, "secret", path)
             record = json.loads(path.read_text(encoding="utf-8"))
+            self.assertTrue(record.pop("data_dir"))
             self.assertEqual(record, {"host": "127.0.0.1", "port": 8765, "token": "secret", "pid": os.getpid()})
             link_file.clear_link(path)
             self.assertFalse(path.exists())

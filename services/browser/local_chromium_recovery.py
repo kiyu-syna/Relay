@@ -108,11 +108,13 @@ def _root_lock_artifacts(config: LocalChromiumConfig) -> list[Path]:
 def _browser_processes_using(user_data_dir: Path) -> list[psutil.Process]:
     target = normalized_path(user_data_dir)
     matches: list[psutil.Process] = []
-    for process in psutil.process_iter(("pid", "name", "cmdline")):
+    # Only the name is read for every process: asking Windows for all the command lines took about a second.
+    for process in psutil.process_iter(("pid", "name")):
         try:
             if str(process.info.get("name") or "").casefold() not in BROWSER_PROCESS_NAMES:
                 continue
-            command = [str(item) for item in (process.info.get("cmdline") or ())]
+            cmdline = process.info["cmdline"] if "cmdline" in process.info else process.cmdline()
+            command = [str(item) for item in (cmdline or ())]
             configured_dirs: list[str] = []
             for index, argument in enumerate(command):
                 if argument.casefold().startswith("--user-data-dir="):
@@ -386,10 +388,12 @@ def wait_for_local_profile_unlocked(
 ) -> bool:
     deadline = time.monotonic() + max(0.0, float(timeout_seconds))
     while True:
-        if not _root_lock_artifacts(config) and not _browser_processes_using(
-            config.user_data_dir
-        ):
-            return True
+        if not _browser_processes_using(config.user_data_dir):
+            # Chromium on Windows leaves this file behind after it has closed. It is not a lock once no process
+            # uses the folder, and waiting for it to go held up every upload until the timeout.
+            (config.user_data_dir / "DevToolsActivePort").unlink(missing_ok=True)
+            if not _root_lock_artifacts(config):
+                return True
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.2)

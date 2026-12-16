@@ -10,6 +10,7 @@ from core.utils import logger
 from profile_automation.browser_utils import set_video_file_background
 from profile_automation.uploaders.base_uploader import (
     POST_URL_KEY,
+    UPLOAD_ERROR_KEY,
     BaseUploader,
     UploadLimitReached,
     UploadSkipped,
@@ -18,11 +19,13 @@ from profile_automation.uploaders.base_uploader import (
 from profile_automation.uploaders.first_navigation import goto_with_diagnostics
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
-from services.browser.shared_browser_pump import sleep as pump_sleep
+from services.browser import live_view
+from services.browser.shared_browser_pump import sleep as pump_sleep, wait_until
 from services.publishing.youtube_shorts_converter import (
     DEFAULT_CRF,
     DEFAULT_PRESET,
     YouTubeShortsConversionError,
+    already_shorts_ready,
     convert_to_youtube_shorts,
 )
 from services.browser.browser_profile_service import (
@@ -41,6 +44,16 @@ YOUTUBE_CHECK_COPYRIGHT = "copyright"
 YOUTUBE_CHECK_TIMEOUT = "timeout"
 YOUTUBE_CHECK_LIMIT = "limit"
 YOUTUBE_CHECK_DIALOG_CLOSED = "dialog_closed"
+YOUTUBE_CHECK_VERIFY = "verify_identity"
+# Google asks the account owner to prove who they are; Studio stays blocked until they do.
+YOUTUBE_VERIFY_PATTERN = re.compile(
+    r"^\s*(Xác minh danh tính của bạn|Xác minh đó là bạn|Verify your identity|Verify it.s you)\s*$",
+    re.IGNORECASE,
+)
+YOUTUBE_VERIFY_MESSAGE = (
+    "YouTube yêu cầu xác minh danh tính. Mở trình duyệt của hồ sơ, đăng nhập YouTube Studio và "
+    "làm bước xác minh, rồi bấm Thử lại."
+)
 # Studio keeps the closed upload dialog in the DOM, so its last progress text stays readable.
 # Only a visible label is live; once none is visible for this long the dialog is gone.
 YOUTUBE_PROGRESS_LABEL_SELECTOR = "span.progress-label.style-scope.ytcp-video-upload-progress:visible"
@@ -65,6 +78,15 @@ YOUTUBE_FILE_CHOOSER_SELECTOR = (
     'button[aria-label="Chọn tệp"][aria-disabled="false"], '
     'button[aria-label="Select files"][aria-disabled="false"]'
 )
+
+
+def youtube_verification_visible(page) -> bool:
+    """True when Studio shows the "Verify your identity" dialog."""
+    try:
+        matches = page.get_by_text(YOUTUBE_VERIFY_PATTERN)
+        return any(matches.nth(index).is_visible() for index in range(matches.count()))
+    except Exception:
+        return False
 
 
 def _classify_youtube_check_status(labels) -> str:
@@ -169,7 +191,7 @@ def _open_youtube_upload_dialog(page):
     create_button.or_(select_button).first.wait_for(state="visible", timeout=60000)
     try:
         # The URL may still open the dialog by itself; give it a moment.
-        select_button.wait_for(state="visible", timeout=3000)
+        select_button.wait_for(state="visible", timeout=1500)
     except Exception:
         pass
     if not select_button.is_visible():
@@ -298,6 +320,13 @@ def _wait_for_youtube_checks_complete(
                 video_id or "-",
             )
             return YOUTUBE_CHECK_LIMIT
+        if youtube_verification_visible(page):
+            logger.error(
+                "[Đăng YouTube][Profile %s][Video %s][Bước 6/7] YouTube yêu cầu xác minh danh tính.",
+                profile_id,
+                video_id or "-",
+            )
+            return YOUTUBE_CHECK_VERIFY
         normalized_labels = [" ".join(label.split()) for label in labels]
         check_status = _classify_youtube_check_status(normalized_labels)
         if check_status == YOUTUBE_CHECK_COPYRIGHT:
@@ -548,31 +577,37 @@ class YouTubeUploader(BaseUploader):
             )
             return False
 
-        converted_path = None
+        converted_path = None  # the temporary file made here, deleted afterwards; never the source
         upload_succeeded = False
         publish_confirmation = ""
         try:
-            progress(2, "Đang chuyển đổi video sang YouTube Shorts (preset=%s, crf=%s).", preset, crf)
-            converted_path = convert_to_youtube_shorts(
-                video_path,
-                preset=preset,
-                crf=crf,
-                profile_id=profile_id,
-                video_id=str(video.aweme_id),
-                priority=int(profile.get("_workload_priority", 100)),
-                cancel_event=profile.get("_runtime_cancel_event"),
-            )
-            try:
-                converted_size_mb = os.path.getsize(converted_path) / (1024 * 1024)
-            except OSError:
-                converted_size_mb = 0
-            progress(
-                2,
-                "Chuyển đổi hoàn tất: %s (%.1f MB).",
-                Path(converted_path).name,
-                converted_size_mb,
-            )
+            if already_shorts_ready(video_path):
+                upload_path = Path(video_path)
+                progress(2, "Video đã đúng chuẩn Shorts (9:16); tải thẳng tệp gốc, không chuyển đổi.")
+            else:
+                progress(2, "Đang chuyển đổi video sang YouTube Shorts (preset=%s, crf=%s).", preset, crf)
+                converted_path = convert_to_youtube_shorts(
+                    video_path,
+                    preset=preset,
+                    crf=crf,
+                    profile_id=profile_id,
+                    video_id=str(video.aweme_id),
+                    priority=int(profile.get("_workload_priority", 100)),
+                    cancel_event=profile.get("_runtime_cancel_event"),
+                )
+                try:
+                    converted_size_mb = os.path.getsize(converted_path) / (1024 * 1024)
+                except OSError:
+                    converted_size_mb = 0
+                progress(
+                    2,
+                    "Chuyển đổi hoàn tất: %s (%.1f MB).",
+                    Path(converted_path).name,
+                    converted_size_mb,
+                )
+                upload_path = converted_path
         except (YouTubeShortsConversionError, OSError, ValueError) as exc:
+            profile[UPLOAD_ERROR_KEY] = str(exc)
             logger.error(
                 "[Đăng YouTube][Profile %s][Video %s] THẤT BẠI ở bước chuyển đổi sau %.1f giây | lỗi=%s",
                 profile_id,
@@ -610,6 +645,8 @@ class YouTubeUploader(BaseUploader):
                 progress(4, "Đang tạo tab nền và mở YouTube Studio.")
                 page = create_background_page(browser, context)
                 page_cleanup.callback(_close_page_quietly, page)
+                live_view.watch(page, f"youtube_{profile_id}")
+                page_cleanup.callback(live_view.stop)  # runs before the page closes
                 response_trace = attach_response_trace(page)
                 upload_url = UPLOAD_URL
                 page_cleanup.enter_context(
@@ -645,16 +682,23 @@ class YouTubeUploader(BaseUploader):
                     select_button.wait_for(state="visible", timeout=60000)
                     select_button.click(force=True)
 
-                progress(4, "Đang đưa tệp Shorts đã chuyển đổi vào YouTube Studio.")
+                progress(4, "Đang đưa tệp video vào YouTube Studio.")
                 set_video_file_background(
                     page,
-                    str(converted_path),
+                    str(upload_path),
                     trigger_youtube_file_chooser,
                 )
                 progress(4, "YouTube Studio đã nhận tệp; chờ biểu mẫu chi tiết.")
 
-                pump_sleep(5)
-                title, hashtags = _build_youtube_text(str(converted_path), video, profile)
+                # Studio fills the title with the file name once the form is up; filling earlier would be overwritten.
+                wait_until(
+                    lambda: _youtube_upload_textbox(page, required=True).inner_text(timeout=500).strip(),
+                    5,
+                    step=0.5,
+                    sleep_with=pump_sleep,
+                )
+                pump_sleep(0.5)
+                title, hashtags = _build_youtube_text(str(upload_path), video, profile)
 
                 title_box = _youtube_upload_textbox(page, required=True)
                 title_box.wait_for(state="visible", timeout=60000)
@@ -691,6 +735,8 @@ class YouTubeUploader(BaseUploader):
                     raise UploadSkipped(
                         "YouTube phát hiện nội dung được xác nhận quyền sở hữu."
                     )
+                if check_result == YOUTUBE_CHECK_VERIFY:
+                    raise RuntimeError(YOUTUBE_VERIFY_MESSAGE)
                 if check_result == YOUTUBE_CHECK_LIMIT:
                     raise UploadLimitReached(YOUTUBE_LIMIT_MESSAGE)
                 if check_result == YOUTUBE_CHECK_DIALOG_CLOSED:
@@ -758,6 +804,7 @@ class YouTubeUploader(BaseUploader):
             )
             raise
         except Exception as exc:
+            profile[UPLOAD_ERROR_KEY] = str(exc)
             logger.exception(
                 "[Đăng YouTube][Profile %s][Video %s] THẤT BẠI sau %.1f giây | lỗi=%s",
                 profile_id,

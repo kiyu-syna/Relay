@@ -3,6 +3,7 @@ import ctypes
 import json
 import os
 import threading
+import time
 import uuid
 from dataclasses import asdict
 from datetime import datetime, timedelta
@@ -24,6 +25,25 @@ TERMINAL_JOB_RETENTION_DAYS = 30
 MAX_RETAINED_TERMINAL_JOBS = 500
 _STORE_LOCK = threading.RLock()
 _PROCESS_INSTANCE_ID = uuid.uuid4().hex
+
+
+def _replace_with_retry(source: Path, target: Path, attempts: int = 8) -> None:
+    """os.replace, retried while Windows reports the file as in use.
+
+    Another process reading the job file, an antivirus scan or the search indexer can hold it
+    open for a moment; os.replace then fails with "[WinError 5] Access is denied" and the
+    publish job used to be marked failed for it.
+    """
+    delay = 0.05
+    for attempt in range(attempts):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.5)
 
 
 def _now() -> str:
@@ -122,7 +142,7 @@ class VideoJobStore:
             json.dump(data, file_handle, ensure_ascii=False, indent=2)
             file_handle.flush()
             os.fsync(file_handle.fileno())
-        os.replace(temp_path, self.path)
+        _replace_with_retry(temp_path, self.path)
 
     @staticmethod
     def _prune_terminal_jobs_unlocked(

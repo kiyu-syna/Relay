@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatCountdown,
+  friendlyJobError,
   isCaptionEditable,
   isRetryWaiting,
   isScheduleEditable,
@@ -182,5 +183,23 @@ describe("schedule summary", () => {
 
   it("is empty without scheduled videos", () => {
     expect(scheduleSummary([{ status: "completed" }], now)).toEqual({ scheduled: 0, overdue: 0, next: "" });
+  });
+});
+
+describe("friendlyJobError", () => {
+  const vi = (text: string) => text;
+
+  it("explains a locked job file instead of showing the Windows error", () => {
+    const raw = String.raw`[WinError 5] Access is denied: 'C:\DYNA\Dyna Tool\runtime\state\video_jobs.json.tmp' -> 'C:\DYNA\Dyna Tool\runtime\state\video_jobs.json'`;
+    expect(friendlyJobError(raw, vi)).toBe("Không lưu được trạng thái (file đang bị khóa). Bấm Thử lại.");
+  });
+
+  it("drops the error code and folder from other errors", () => {
+    expect(friendlyJobError(String.raw`[WinError 2] Not found: 'C:\videos\clip.mp4'`, vi)).toBe("Not found: clip.mp4");
+  });
+
+  it("keeps an ordinary message as it is", () => {
+    expect(friendlyJobError("Hết phiên đăng nhập", vi)).toBe("Hết phiên đăng nhập");
+    expect(friendlyJobError("", vi)).toBe("");
   });
 });

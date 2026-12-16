@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
+
+import core.config as config
 
 
 def link_path() -> Path:
@@ -18,10 +21,13 @@ def link_path() -> Path:
 def write_link(host: str, port: int, token: str, path: Path | None = None) -> Path:
     target = path or link_path()
     target.parent.mkdir(parents=True, exist_ok=True)
-    record = {"host": host, "port": int(port), "token": token, "pid": os.getpid()}
+    data_dir = str(config.BASE_DIR)
+    record = {"host": host, "port": int(port), "token": token, "pid": os.getpid(), "data_dir": data_dir}
     temporary = target.with_name(target.name + f".{os.getpid()}.tmp")
     temporary.write_text(json.dumps(record), encoding="utf-8")
     os.replace(temporary, target)
+    if getattr(sys, "frozen", False):  # kept after Relay closes, so an agent can start it on the same data
+        target.with_name("relay-data.json").write_text(json.dumps({"data_dir": data_dir}), encoding="utf-8")
     return target
 
 

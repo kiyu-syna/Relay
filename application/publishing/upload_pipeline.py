@@ -10,6 +10,7 @@ from profile_automation.uploaders.youtube_uploader import YouTubeUploader
 from application.workflows.video_job_store import VideoJobStore
 from profile_automation.uploaders.base_uploader import (
     POST_URL_KEY,
+    UPLOAD_ERROR_KEY,
     DailyCapReached,
     UploadLimitReached,
     UploadSkipped,
@@ -233,19 +234,22 @@ class UploadPipeline:
                 post_url = str(platform_profile.get(POST_URL_KEY) or "") if succeeded else ""
                 if post_url:
                     logger.info("[Tiến trình đăng] Link bài đăng %s: %s", platform, post_url)
+                failure = "" if succeeded else str(
+                    platform_profile.get(UPLOAD_ERROR_KEY) or "Uploader trả về thất bại."
+                ).strip().split("\n")[0][:300]
                 report(
                     platform,
                     "success" if succeeded else "failed",
-                    "" if succeeded else "Uploader trả về thất bại.",
+                    failure,
                     post_url=post_url,
                 )
                 if not succeeded:
-                    log_failure("Uploader trả về thất bại (không có chi tiết từ trình duyệt).")
+                    log_failure(failure)
                 record(
                     platform,
                     "thành công" if succeeded else "thất bại",
                     started,
-                    "" if succeeded else "Uploader trả về thất bại.",
+                    failure,
                 )
                 return succeeded
             except UploadSkipped as exc:

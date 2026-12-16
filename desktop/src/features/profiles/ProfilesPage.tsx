@@ -822,6 +822,26 @@ export default function ProfilesPage() {
                             {enabled ? <PlatformSignInStatus browser={browser} profileId={profile.id} platform={key} /> : <span className="plat-dash">-</span>}
                           </td>
                         </tr>
+                        {key === "tiktok" && enabled && (
+                          <tr className="plat-sub">
+                            <td colSpan={5}>
+                              <label
+                                title={l(
+                                  "Bấm đăng ngay khi tệp đã tải lên, không đợi nền tảng kiểm tra bản quyền và nội dung.",
+                                  "Publish as soon as the file is uploaded, without waiting for the copyright and content checks.",
+                                  "文件上传完成后立即发布，不等待版权和内容检查。",
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(profile[key]?.skip_checks)}
+                                  onChange={(event) => updatePlatform(key, "skip_checks", event.target.checked)}
+                                />
+                                {l("Đăng luôn, không đợi kiểm tra", "Publish without waiting for checks", "不等检查直接发布")}
+                              </label>
+                            </td>
+                          </tr>
+                        )}
                         {key === "youtube" && enabled && (
                           <tr className="plat-sub">
                             <td colSpan={5}>

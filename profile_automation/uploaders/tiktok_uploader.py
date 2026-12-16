@@ -4,7 +4,7 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
-from profile_automation.uploaders.base_uploader import POST_URL_KEY, BaseUploader, UploadSkipped, UploadUnconfirmed
+from profile_automation.uploaders.base_uploader import POST_URL_KEY, UPLOAD_ERROR_KEY, BaseUploader, UploadSkipped, UploadUnconfirmed
 from profile_automation.uploaders.tiktok_cooldown import (
     record_tiktok_upload,
     wait_for_tiktok_cooldown,
@@ -12,7 +12,8 @@ from profile_automation.uploaders.tiktok_cooldown import (
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
-from services.browser.shared_browser_pump import sleep as pump_sleep
+from services.browser import live_view
+from services.browser.shared_browser_pump import sleep as pump_sleep, wait_until
 from profile_automation.browser_utils import is_captcha_present, set_video_file_background
 import core.config as config
 from services.browser.browser_profile_service import (
@@ -26,6 +27,13 @@ UPLOAD_URL = "https://www.tiktok.com/tiktokstudio/upload?from=webapp"
 # TikTok's copyright/content check runs on its servers and has taken 7+ minutes.
 # After this many seconds without a verdict the video is posted anyway.
 CONTENT_CHECK_TIMEOUT_SECONDS = 120
+# A CAPTCHA nobody solves (the browser may be hidden) must not hold an upload slot for ever.
+CAPTCHA_TIMEOUT_SECONDS = 300
+CAPTION_BOX_SELECTORS = (
+    'div[class*="notranslate"][contenteditable="true"]',
+    'div[data-contents="true"]',
+    ".public-DraftEditor-content",
+)
 CLICK_UPLOAD_X, CLICK_UPLOAD_Y = 1117, 835
 
 
@@ -58,6 +66,16 @@ def _close_page_quietly(page) -> None:
             page.close()
     except Exception:
         pass
+
+
+def _upload_page_ready(page) -> bool:
+    return page.locator('input[type="file"]').count() > 0
+
+
+def _caption_prefilled(page) -> bool:
+    """TikTok puts the file name into the caption box once it has taken the video; typing before that is lost."""
+    box = page.locator(", ".join(CAPTION_BOX_SELECTORS)).first
+    return box.is_visible() and bool(box.inner_text(timeout=500).strip())
 
 
 def _visible_confirmation_texts(page) -> frozenset[str]:
@@ -113,6 +131,33 @@ def _publish_confirmation_signal(page, ignore: frozenset[str] = frozenset()) -> 
         pass
 
     return ""
+
+
+# TikTok's feature tips ("New editing features added"), mostly on the first post after signing in.
+GUIDE_BUTTON_NAME = re.compile(r"^\s*(Got it|Đã hiểu|Tôi hiểu)\s*$", re.IGNORECASE)
+
+
+def _dismiss_guides(page) -> int:
+    """Close any tip covering the upload form; it swallows every click until it is gone. Never waits."""
+    closed = 0
+    for _ in range(3):  # a tour can show one tip after another
+        try:
+            buttons = page.get_by_role("button", name=GUIDE_BUTTON_NAME)
+            button = next(
+                (buttons.nth(index) for index in range(buttons.count()) if buttons.nth(index).is_visible()),
+                None,
+            )
+            if button is None:
+                break
+            button.click(timeout=3000)
+            closed += 1
+            pump_sleep(0.3)
+        except Exception as exc:  # noqa: BLE001 - a tip is optional; it must never fail the upload
+            logger.debug("Không đóng được hộp hướng dẫn TikTok: %s", exc)
+            break
+    if closed:
+        logger.info("Đã đóng %s hộp hướng dẫn của TikTok.", closed)
+    return closed
 
 
 def _confirm_post_while_checking(page, timeout_seconds: float = 6) -> None:
@@ -304,6 +349,7 @@ def _click_post_and_confirm(page, post_btn, *, ignore, is_safe, progress) -> str
     """Click Post and wait for TikTok to confirm; click once more if the first click was ignored."""
 
     def click() -> None:
+        _dismiss_guides(page)
         progress(7, "Nhấn nút Đăng: %s.", _describe_button(post_btn))
         try:
             post_btn.click(timeout=15000)
@@ -352,7 +398,7 @@ def _type_caption_with_tiktok_hashtags(page, caption_text: str):
         page.keyboard.press("Space")
         pump_sleep(0.2)
         page.keyboard.press("Backspace")
-        pump_sleep(2.0)
+        pump_sleep(0.8)
         page.keyboard.press("Tab")
         pump_sleep(0.2)
         cursor = match.end()
@@ -431,9 +477,12 @@ class TikTokUploader(BaseUploader):
                     progress(3, "Đang tạo tab nền và mở TikTok Studio.")
                     page = create_background_page(browser, context)
                     page_cleanup.callback(_close_page_quietly, page)
+                    live_view.watch(page, f"tiktok_{profile_id}")
+                    page_cleanup.callback(live_view.stop)  # runs before the page closes
                     response_trace = attach_response_trace(page)
                     page.goto(UPLOAD_URL, wait_until="domcontentloaded", timeout=60000)
-                    pump_sleep(5)
+                    wait_until(lambda: _upload_page_ready(page), 5, sleep_with=pump_sleep)
+                    pump_sleep(1)
                     progress(3, "TikTok Studio đã tải xong.")
 
                     progress(4, "Đang kiểm tra CAPTCHA.")
@@ -441,6 +490,11 @@ class TikTokUploader(BaseUploader):
                         progress(4, "Phát hiện CAPTCHA; đang chờ người dùng xử lý.", level="warning")
                         captcha_wait = 0
                         while is_captcha_present(page):
+                            if captcha_wait >= CAPTCHA_TIMEOUT_SECONDS:
+                                raise RuntimeError(
+                                    f"TikTok yêu cầu xác minh CAPTCHA quá {CAPTCHA_TIMEOUT_SECONDS // 60} phút chưa được xử lý. "
+                                    "Mở trình duyệt của hồ sơ, giải CAPTCHA rồi bấm Thử lại."
+                                )
                             pump_sleep(5)
                             captcha_wait += 5
                             if captcha_wait % 30 == 0:
@@ -473,15 +527,12 @@ class TikTokUploader(BaseUploader):
                     progress(5, "Đang đưa tệp video vào TikTok Studio.")
                     set_video_file_background(page, video_path, trigger_tiktok_file_chooser)
                     progress(5, "TikTok Studio đã nhận tệp; chờ giao diện xử lý video.")
-                    pump_sleep(10)
+                    wait_until(lambda: _caption_prefilled(page), 10, step=0.5, sleep_with=pump_sleep)
+                    pump_sleep(1)
 
                     caption_box = None
                     caption_selector = ""
-                    for selector in (
-                        'div[class*="notranslate"][contenteditable="true"]',
-                        'div[data-contents="true"]',
-                        ".public-DraftEditor-content",
-                    ):
+                    for selector in CAPTION_BOX_SELECTORS:
                         try:
                             caption_box = page.wait_for_selector(selector, timeout=5000)
                             if caption_box:
@@ -491,11 +542,12 @@ class TikTokUploader(BaseUploader):
                             continue
 
                     if caption_box:
+                        _dismiss_guides(page)
                         caption_box.click()
-                        pump_sleep(1)
+                        pump_sleep(0.3)
                         page.keyboard.press("Control+A")
                         page.keyboard.press("Backspace")
-                        pump_sleep(1)
+                        pump_sleep(0.3)
                         use_original = bool(
                             profile.get("_runtime_use_original_desc", False)
                             or tiktok_cfg.get("use_original_desc", False)
@@ -518,20 +570,26 @@ class TikTokUploader(BaseUploader):
                     else:
                         progress(6, "Không tìm thấy ô mô tả; giữ nguyên nội dung trên giao diện.", level="warning")
 
-                    progress(6, "Đang chờ TikTok kiểm tra nội dung/bản quyền.")
-                    page.mouse.click(475, 579)
-                    pump_sleep(1)
-                    page.keyboard.press("End")
-                    pump_sleep(8)
+                    _dismiss_guides(page)
+                    skip_checks = bool(tiktok_cfg.get("skip_checks", False))
+                    if skip_checks:
+                        progress(6, "Hồ sơ chọn đăng luôn: không đợi TikTok kiểm tra nội dung/bản quyền.")
+                    else:
+                        progress(6, "Đang chờ TikTok kiểm tra nội dung/bản quyền.")
+                        page.mouse.click(475, 579)
+                        pump_sleep(1)
+                        page.keyboard.press("End")
+                        pump_sleep(3)
 
                     wait_check = 0
-                    while wait_check < CONTENT_CHECK_TIMEOUT_SECONDS:
+                    while not skip_checks and wait_check < CONTENT_CHECK_TIMEOUT_SECONDS:
                         safe_vn = "Không phát hiện vấn đề nào. Tuy nhiên, video của bạn vẫn có thể bị xóa sau này"
                         safe_en = "No issues found. However, your video could still be removed later"
                         fail_vn = "Nội dung có thể sẽ bị hạn chế. Bạn vẫn có thể đăng bài"
                         fail_en = "Content may be restricted. You can still post"
                         safe_el = page.get_by_text(safe_vn).or_(page.get_by_text(safe_en)).first
                         fail_el = page.get_by_text(fail_vn).or_(page.get_by_text(fail_en)).first
+                        _dismiss_guides(page)
 
                         if safe_el.is_visible():
                             is_safe = True
@@ -548,12 +606,12 @@ class TikTokUploader(BaseUploader):
                                 wait_check,
                                 CONTENT_CHECK_TIMEOUT_SECONDS,
                             )
-                        pump_sleep(5)
-                        wait_check += 5
+                        pump_sleep(1)
+                        wait_check += 1
 
                     if restriction_detected:
                         raise UploadSkipped("TikTok báo nội dung có thể bị hạn chế; đã bỏ qua video.")
-                    if not is_safe:
+                    if not is_safe and not skip_checks:
                         progress(
                             6,
                             "TikTok chưa trả kết quả kiểm tra sau %s giây; đăng luôn.",
@@ -562,6 +620,7 @@ class TikTokUploader(BaseUploader):
                         )
 
                     progress(7, "Đang tìm và chờ nút Đăng sẵn sàng.")
+                    _dismiss_guides(page)
                     post_btn = _find_post_button(page)
                     try:
                         post_btn.scroll_into_view_if_needed()
@@ -634,6 +693,7 @@ class TikTokUploader(BaseUploader):
             )
             raise
         except Exception as exc:
+            profile[UPLOAD_ERROR_KEY] = str(exc)
             logger.error(
                 "[Đăng TikTok][Profile %s][Video %s] THẤT BẠI sau %.1f giây | lỗi=%s",
                 profile_id,

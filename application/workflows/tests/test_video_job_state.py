@@ -455,3 +455,42 @@ class UploadPipelineResumeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_replace_retries_while_the_job_file_is_locked(tmp_path, monkeypatch):
+    from application.workflows import video_job_store
+
+    source = tmp_path / "video_jobs.json.tmp"
+    target = tmp_path / "video_jobs.json"
+    source.write_text("{}", encoding="utf-8")
+    real_replace = video_job_store.os.replace
+    calls = []
+
+    def flaky_replace(src, dst):
+        calls.append(src)
+        if len(calls) < 3:
+            raise PermissionError(5, "Access is denied")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(video_job_store.os, "replace", flaky_replace)
+    monkeypatch.setattr(video_job_store.time, "sleep", lambda _seconds: None)
+
+    video_job_store._replace_with_retry(source, target)
+
+    assert len(calls) == 3
+    assert target.read_text(encoding="utf-8") == "{}"
+
+
+def test_replace_gives_up_after_the_last_attempt(tmp_path, monkeypatch):
+    import pytest
+
+    from application.workflows import video_job_store
+
+    def always_locked(src, dst):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(video_job_store.os, "replace", always_locked)
+    monkeypatch.setattr(video_job_store.time, "sleep", lambda _seconds: None)
+
+    with pytest.raises(PermissionError):
+        video_job_store._replace_with_retry(tmp_path / "a", tmp_path / "b", attempts=3)

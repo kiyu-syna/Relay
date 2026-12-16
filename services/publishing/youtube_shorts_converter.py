@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from core.utils import logger
-from services.runtime.workload_coordinator import workload_slot
+from services.browser import shared_browser_pump
+from services.runtime.workload_coordinator import WorkloadCancelled, workload_slot
 
 
 VALID_PRESETS = (
@@ -21,6 +24,8 @@ VALID_PRESETS = (
 )
 DEFAULT_PRESET = "slow"
 DEFAULT_CRF = 16
+# A conversion is stopped after this long, so a damaged file cannot hold the only FFmpeg slot for good.
+FFMPEG_TIMEOUT_SECONDS = 45 * 60
 
 
 class YouTubeShortsConversionError(RuntimeError):
@@ -59,6 +64,103 @@ def make_output_path(input_path: str | Path) -> Path:
     return candidate
 
 
+def _probe_video(source: Path) -> dict:
+    """The first video stream and the audio codec of ``source``; empty when ffprobe cannot tell."""
+    ffprobe = shutil.which("ffprobe") or "C:/ffmpeg/bin/ffprobe.exe"
+    try:
+        result = subprocess.run(
+            [ffprobe, "-v", "error", "-print_format", "json", "-show_streams", str(source)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=60,
+        )
+        streams = json.loads(result.stdout or "{}").get("streams") or []
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    video = next((item for item in streams if item.get("codec_type") == "video"), None)
+    if video is None:
+        return {}
+    audio = next((item for item in streams if item.get("codec_type") == "audio"), {})
+    rotation = (video.get("tags") or {}).get("rotate") or next(
+        (item.get("rotation") for item in video.get("side_data_list") or () if item.get("rotation")), 0
+    )
+    return {**video, "audio_codec": str(audio.get("codec_name") or ""), "rotation": int(float(rotation or 0))}
+
+
+def _is_nine_by_sixteen(info: dict) -> bool:
+    width, height = int(info.get("width") or 0), int(info.get("height") or 0)
+    square_pixels = str(info.get("sample_aspect_ratio") or "1:1") in {"1:1", "0:1", "N/A"}
+    return bool(width and height) and square_pixels and not info.get("rotation") and abs(width * 16 - height * 9) <= height * 0.1
+
+
+def already_shorts_ready(input_path: str | Path) -> bool:
+    """True when the file can go to YouTube as it is: upright 9:16, at least 1080 wide, H.264 + AAC.
+
+    Converting such a file only re-encodes the same picture, which costs about as long as the video lasts.
+    """
+    source = Path(input_path)
+    if source.suffix.lower() not in {".mp4", ".m4v", ".mov"}:
+        return False
+    info = _probe_video(source)
+    return (
+        _is_nine_by_sixteen(info)
+        and int(info.get("width") or 0) >= 1080
+        and info.get("codec_name") == "h264"
+        and info.get("pix_fmt") in {"yuv420p", "yuvj420p"}
+        and info.get("audio_codec") in {"aac", ""}
+    )
+
+
+# A 9:16 source covers the whole frame, so there is no background to draw.
+SCALE_FILTER = "[0:v]scale=1080:1920,setsar=1,format=yuv420p[v]"
+# The background is blurred at a quarter of the size and scaled up: it looks the same and costs far less.
+BLUR_FILTER = (
+    "[0:v]split=2[bgsrc][fgsrc];"
+    "[bgsrc]scale=270:480:force_original_aspect_ratio=increase,"
+    "crop=270:480,"
+    "boxblur=luma_radius=8:luma_power=2:chroma_radius=8:chroma_power=2,"
+    "scale=1080:1920[bg];"
+    "[fgsrc]scale=1080:1920:force_original_aspect_ratio=decrease[fg];"
+    "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v]"
+)
+
+
+def _run_ffmpeg(command: list[str], cancel_event) -> tuple[int, str]:
+    """Run FFmpeg, stopping it when the job is cancelled or it runs past the timeout."""
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        # Below-normal priority and no console window, so the conversion never starves the browser automation.
+        creationflags=(0x00004000 | 0x08000000) if sys.platform == "win32" else 0,
+    )
+    deadline = time.monotonic() + FFMPEG_TIMEOUT_SECONDS
+    try:
+        while True:
+            try:
+                _stdout, stderr = process.communicate(timeout=1)
+                return process.returncode, stderr or ""
+            except subprocess.TimeoutExpired:
+                pass
+            if cancel_event is not None and cancel_event.is_set():
+                raise WorkloadCancelled("Đã hủy khi đang chuyển đổi video.")
+            shared_browser_pump.raise_if_cancelled()
+            if time.monotonic() >= deadline:
+                raise YouTubeShortsConversionError(
+                    f"FFmpeg did not finish within {FFMPEG_TIMEOUT_SECONDS // 60} minutes."
+                )
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
+
+
 def convert_to_youtube_shorts(
     input_path: str | Path,
     *,
@@ -79,15 +181,7 @@ def convert_to_youtube_shorts(
     target = Path(output_path).resolve() if output_path else make_output_path(source)
     target.parent.mkdir(parents=True, exist_ok=True)
 
-    # This is the same blur-background graph used by the standalone converter.
-    filter_graph = (
-        "[0:v]split=2[bgsrc][fgsrc];"
-        "[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,"
-        "boxblur=luma_radius=32:luma_power=2:chroma_radius=32:chroma_power=2[bg];"
-        "[fgsrc]scale=1080:1920:force_original_aspect_ratio=decrease[fg];"
-        "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v]"
-    )
+    filter_graph = SCALE_FILTER if _is_nine_by_sixteen(_probe_video(source)) else BLUR_FILTER
     command = [
         _resolve_ffmpeg(),
         "-hide_banner",
@@ -140,20 +234,16 @@ def convert_to_youtube_shorts(
             priority=priority,
             cancel_event=cancel_event,
         ):
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                check=False,
-                # Below-normal priority and no console window, so the conversion never starves the browser automation.
-                creationflags=(0x00004000 | 0x08000000) if sys.platform == "win32" else 0,
-            )
+            returncode, stderr = _run_ffmpeg(command, cancel_event)
     except OSError as exc:
         raise YouTubeShortsConversionError(f"Could not run FFmpeg: {exc}") from exc
-
-    if result.returncode != 0 or not target.is_file() or target.stat().st_size == 0:
+    except BaseException:
         target.unlink(missing_ok=True)
-        detail = (result.stderr or "FFmpeg did not create an output file.").strip()
+        raise
+
+    if returncode != 0 or not target.is_file() or target.stat().st_size == 0:
+        target.unlink(missing_ok=True)
+        detail = (stderr or "FFmpeg did not create an output file.").strip()
         raise YouTubeShortsConversionError(f"Video conversion failed: {detail}")
 
     logger.info("[YouTube Shorts] Chuyển đổi video 9:16 hoàn tất: %s", target)

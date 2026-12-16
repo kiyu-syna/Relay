@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, ExternalLink, Inbox, X } from "lucide-react";
+import { AlertTriangle, Check, CircleAlert, Clock3, ExternalLink, Inbox, Minus, X } from "lucide-react";
 import { useEffect } from "react";
 import { useI18n } from "../i18n";
 import { PLATFORM_NAME, PlatformLogo } from "./PlatformLogo";
@@ -44,7 +44,14 @@ export function StatusPill({
 
 export type PlatformResult = { status?: string; last_error?: string; post_url?: string };
 
-const RESULT_SYMBOL: Record<string, string> = { success: "✓", failed: "✕", skipped: "–" };
+/** A small icon after the platform name. A failure gets "!" and not "✕", which reads as a remove button. */
+function ResultIcon({ status }: { status: string }) {
+  if (status === "success") return <Check size={11} strokeWidth={3} aria-hidden="true" />;
+  if (status === "failed") return <CircleAlert size={11} strokeWidth={2.5} aria-hidden="true" />;
+  if (status === "waiting_cooldown") return <Clock3 size={11} aria-hidden="true" />;
+  if (status === "skipped") return <Minus size={11} aria-hidden="true" />;
+  return null;
+}
 
 export function PlatformMarks({
   platforms,
@@ -74,6 +81,7 @@ export function PlatformMarks({
       failed: l("Đăng thất bại", "Publishing failed", "发布失败"),
       skipped: l("Đã bỏ qua", "Skipped", "已跳过"),
       uploading: l("Đang đăng", "Publishing", "正在发布"),
+      waiting_cooldown: l("Chờ giãn cách", "Waiting for the gap between posts", "等待发布间隔"),
     })[status] || l("Chưa đăng", "Not published yet", "尚未发布");
   const resultMark = (platform: PlatformKey, shortLabel: string, title: string) => {
     if (!enabled.has(platform)) {
@@ -115,7 +123,7 @@ ${postUrl}`}
       >
         <PlatformLogo platform={platform} />
         {PLATFORM_NAME[platform]}
-        {RESULT_SYMBOL[status] ? <b>{RESULT_SYMBOL[status]}</b> : null}
+        <ResultIcon status={status} />
       </span>
     );
   };

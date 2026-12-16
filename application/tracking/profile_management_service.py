@@ -457,6 +457,8 @@ class ProfileManagementService:
             except (TypeError, ValueError):
                 profile[platform]["min_interval_minutes"] = 0
 
+        profile["tiktok"]["skip_checks"] = bool(profile["tiktok"].get("skip_checks", False))
+
         youtube = profile["youtube"]
         youtube["preset"] = str(youtube.get("preset") or "slow")
         try:

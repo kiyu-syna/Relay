@@ -582,7 +582,7 @@ Browser logs:
                 second_task_attached.set()
                 release_second_task.wait(5)
                 closed_while_second_task_ran.append(context.closed)
-                service._release_active_session(config)
+                service._close_wait(config)  # the last user waits for the browser to close
 
             with (
                 patch.object(service, "resolve_local_chromium_config", return_value=config),

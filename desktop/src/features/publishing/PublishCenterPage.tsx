@@ -38,6 +38,7 @@ import {
   failedPlatforms,
   isRetryWaiting,
   formatCountdown,
+  friendlyJobError,
   isScheduleEditable,
   scheduledPillText,
   scheduleSummary,
@@ -662,6 +663,7 @@ export default function PublishCenterPage() {
                 </tr>
               </thead>
               {visibleBatches.map((batch, batchIndex) => {
+                const firstRowNumber = visibleBatches.slice(0, batchIndex).reduce((sum, earlier) => sum + earlier.jobs.length, 0);
                 const total = batch.jobs.length;
                 const completedCount = batch.jobs.filter((job) => job.status === "completed").length;
                 const failedCount = batch.jobs.filter((job) => job.status.startsWith("failed")).length;
@@ -685,7 +687,7 @@ export default function PublishCenterPage() {
                         const cancelKey = `${job.profile_id}:${job.video_id}:cancel`;
                         return (
                           <tr key={`${job.profile_id}:${job.video_id}`} className={`pq-row ${jobBucket(job)}`}>
-                            <td className="pq-c-index mono">{rowIndex + 1}</td>
+                            <td className="pq-c-index mono">{firstRowNumber + rowIndex + 1}</td>
                             <td className="pq-c-video">
                               <div className="queue-video-cell" title={sourceFileName(job)}>
                                 {job.media_available ? (
@@ -727,7 +729,9 @@ export default function PublishCenterPage() {
                                 }
                                 tone={jobTone(job.status, Boolean(partialFailure(job)))}
                               />
-                              {job.last_error && !/^Đăng thất bại:/.test(job.last_error) && <small className="pq-error mono">{job.last_error}</small>}
+                              {job.last_error && !/^Đăng thất bại:/.test(job.last_error) && (
+                                <small className="pq-error">{friendlyJobError(job.last_error, l)}</small>
+                              )}
                             </td>
                             <td className="pq-c-time mono">
                               {isScheduleEditable(job) ? (
@@ -736,7 +740,7 @@ export default function PublishCenterPage() {
                                   onClick={() => setRescheduling(job)}
                                   title={l("Bấm để sửa lịch đăng", "Click to edit the publish time", "点击修改发布时间")}
                                 >
-                                  {job.scheduled_at ? formatDateTime(job.scheduled_at) : "-"}
+                                  {job.scheduled_at ? formatDateTime(job.scheduled_at) : l("Ngay", "Now", "立即")}
                                   <Pencil size={11} />
                                 </button>
                               ) : job.scheduled_at ? (
@@ -772,7 +776,8 @@ export default function PublishCenterPage() {
                                     {l("Dừng", "Stop", "停止")}
                                   </button>
                                 )}
-                                {!job.active && !["completed", "cancelled", "ignored"].includes(job.status) && (
+                                {/* A failed job has nothing left to cancel: Retry or Delete. */}
+                                {!job.active && !job.status.startsWith("failed") && !["completed", "cancelled", "ignored"].includes(job.status) && (
                                   <button
                                     className="small-button danger"
                                     disabled={busyJob === cancelKey}

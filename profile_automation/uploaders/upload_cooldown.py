@@ -12,6 +12,7 @@ from typing import Any, Callable
 
 from core.runtime_paths import profile_state_dir
 from core.utils import logger
+from services.browser import shared_browser_pump
 from services.runtime.workload_coordinator import WorkloadCancelled
 
 _LOCK = threading.RLock()
@@ -138,7 +139,7 @@ def wait_for_cooldown(
         if cancel_event is not None and cancel_event.is_set():
             raise WorkloadCancelled(f"Đã hủy chờ giãn cách đăng {name} cho Profile {key}.")
         step = min(remaining, 1.0)
-        time.sleep(step)
+        shared_browser_pump.sleep(step)  # also raises when the job is stopped
         waited += step
         remaining = remaining_cooldown(platform, key, min_interval_seconds)
         if on_wait_progress:

@@ -12,6 +12,8 @@ import threading
 import time
 from typing import Callable
 
+from services.browser import live_view
+
 _local = threading.local()
 _STEP_SECONDS = 0.3
 _CANCEL_CHECK_EVERY = 1.0
@@ -27,7 +29,7 @@ def set_cancel_check(check: Callable[[], bool] | None) -> None:
     _local.cancel_checked_at = 0.0
 
 
-def _raise_if_cancelled() -> None:
+def raise_if_cancelled() -> None:
     check = getattr(_local, "cancel_check", None)
     if check is None:
         return
@@ -72,7 +74,8 @@ def wait_event(event: threading.Event, seconds: float) -> bool:
 
 def sleep(seconds: float) -> None:
     """``time.sleep`` that keeps this thread's Playwright connection serviced when it owns one."""
-    _raise_if_cancelled()
+    raise_if_cancelled()
+    live_view.tick()
     pump = getattr(_local, "pump", None)
     if pump is None:
         time.sleep(seconds)
@@ -88,3 +91,24 @@ def sleep(seconds: float) -> None:
         except Exception:
             # No usable page to wait on (closed or not created yet): plain sleep instead.
             time.sleep(step)
+
+
+def wait_until(ready: Callable[[], object], max_seconds: float, *, step: float = 0.25, sleep_with=None) -> bool:
+    """Wait for ``ready()`` to turn truthy, for at most ``max_seconds``. An error counts as not ready yet.
+
+    Replaces fixed sleeps in the uploaders: never longer than the sleep it replaces, shorter when the page
+    is ready sooner. ``sleep_with`` lets a caller pass its own (patchable) sleep.
+    """
+    pause = sleep_with or sleep
+    waited = 0.0
+    deadline = time.monotonic() + max_seconds  # a slow ready() must not stretch the wait
+    while True:
+        try:
+            if ready():
+                return True
+        except Exception:
+            pass
+        if waited >= max_seconds or time.monotonic() >= deadline:
+            return False
+        pause(step)
+        waited += step

@@ -168,6 +168,7 @@ export type ProfileConfig = {
     translate_prompt?: string;
   };
   tiktok?: {
+    skip_checks?: boolean;
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;

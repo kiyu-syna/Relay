@@ -1,6 +1,6 @@
 [package]
 name = "dyna"
-version = "0.3.0"
+version = "0.3.2"
 description = "Tauri desktop shell for Relay"
 authors = ["Relay"]
 license = ""

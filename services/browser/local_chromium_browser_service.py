@@ -88,8 +88,10 @@ class AttachedLocalBrowser:
 
 
 def _register_active_session(config: LocalChromiumConfig, attachments: int = 0) -> None:
+    """Called by the thread that holds the browser open (the keeper)."""
     with _ACTIVE_SESSION_CONDITION:
         _ACTIVE_SESSIONS[config.key] = {
+            "keeper": threading.current_thread(),
             "attachment_count": attachments,
             "closing": False,
         }
@@ -105,16 +107,25 @@ def _reserve_active_session(config: LocalChromiumConfig) -> bool:
         return True
 
 
-def _release_active_session(config: LocalChromiumConfig) -> None:
+def _release_active_session(config: LocalChromiumConfig) -> threading.Thread | None:
+    """Give the slot back. Returns the keeper when this was the browser's last user, so the caller can
+    wait for the browser to be fully closed before anything else tries to open the same profile."""
     with _ACTIVE_SESSION_CONDITION:
         session = _ACTIVE_SESSIONS.get(config.key)
         if session is None:
-            return
+            return None
         session["attachment_count"] = max(
             0,
             int(session.get("attachment_count") or 0) - 1,
         )
         _ACTIVE_SESSION_CONDITION.notify_all()
+        return session.get("keeper") if session["attachment_count"] == 0 else None
+
+
+def _close_wait(config: LocalChromiumConfig) -> None:
+    keeper = _release_active_session(config)
+    if keeper is not None and keeper is not threading.current_thread():
+        keeper.join(timeout=60)
 
 
 def _wait_for_active_session_attachments(config: LocalChromiumConfig) -> None:
@@ -613,7 +624,7 @@ def connected_local_chromium_profile(
                         pass
                     finally:
                         driver_watchdog.unregister(watch)
-                    _release_active_session(config)
+                    _close_wait(config)
                 return
         raise LocalChromiumError(
             f"{inspection.get('message')} {inspection.get('suggested_action')}".strip()
@@ -638,8 +649,7 @@ def connected_local_chromium_profile(
             pass
         finally:
             driver_watchdog.unregister(watch)
-        _release_active_session(config)
-        keeper.join(timeout=60)
+        _close_wait(config)
 
 
 def close_local_chromium_profile(profile_config: dict[str, Any]) -> None:

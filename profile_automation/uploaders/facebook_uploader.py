@@ -10,11 +10,12 @@ from playwright.sync_api import Locator, Page
 import core.config as config
 from core.utils import logger
 from profile_automation.browser_utils import set_video_file_background
-from profile_automation.uploaders.base_uploader import POST_URL_KEY, BaseUploader, UploadUnconfirmed
+from profile_automation.uploaders.base_uploader import POST_URL_KEY, UPLOAD_ERROR_KEY, BaseUploader, UploadUnconfirmed
 from profile_automation.uploaders.first_navigation import goto_with_diagnostics
 from profile_automation.uploaders.upload_log import log_upload_section
 from profile_automation.watchers.douyin_video import DouyinVideo
-from services.browser.shared_browser_pump import sleep as pump_sleep
+from services.browser import live_view
+from services.browser.shared_browser_pump import sleep as pump_sleep, wait_until
 from services.browser.browser_profile_service import (
     browser_profile_label,
     connected_browser_profile as connected_gemlogin_profile,
@@ -194,6 +195,35 @@ def _read_reel_ids(page) -> list[str]:
     return reel_ids_from_hrefs(page.evaluate("() => [...document.querySelectorAll('a[href*=\"/reel/\"]')].map(a => a.href)"))
 
 
+def _open_reels_tab(browser, context, url: str):
+    """Start loading the Reels tab so it is ready by the time the video has uploaded. None when it fails."""
+    if not url:
+        return None
+    tab = None
+    try:
+        tab = create_background_page(browser, context)
+        tab.goto(url, wait_until="commit", timeout=45000)
+        return tab
+    except Exception as exc:  # noqa: BLE001 - the link is a bonus; it must never fail the upload
+        logger.debug("Không mở được danh sách Reels: %s", exc)
+        _close_page_quietly(tab)
+        return None
+
+
+def _read_opened_reels_tab(tab) -> list[str] | None:
+    if tab is None:
+        return None
+    try:
+        tab.wait_for_load_state("domcontentloaded", timeout=45000)
+        wait_until(lambda: tab.locator('a[href*="/reel/"]').count() > 0, 5, step=0.5, sleep_with=pump_sleep)
+        return _read_reel_ids(tab)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Không đọc được danh sách Reels: %s", exc)
+        return None
+    finally:
+        _close_page_quietly(tab)
+
+
 def _snapshot_reels(browser, context, url: str) -> list[str] | None:
     """Reel ids currently on the Reels tab, read in a separate tab. None when it could not be read."""
     if not url:
@@ -296,6 +326,17 @@ def _wait_for_facebook_publish_confirmation(
         pump_sleep(2)
 
 
+FACEBOOK_CHECKPOINT_MESSAGE = (
+    "Facebook đang khoá hoặc đòi xác minh tài khoản này. Mở khoá bằng thiết bị bạn vẫn dùng rồi mới đăng lại."
+)
+
+
+def _raise_if_checkpoint(page) -> None:
+    """Facebook moves a locked account to /checkpoint/; nothing the upload waits for will appear there."""
+    if "/checkpoint/" in str(page.url):
+        raise RuntimeError(FACEBOOK_CHECKPOINT_MESSAGE)
+
+
 def _wait_for_upload_complete(
     page: Page,
     timeout_seconds: int = 900,
@@ -308,6 +349,7 @@ def _wait_for_upload_complete(
     deadline = time.monotonic() + timeout_seconds
     last_log_at = 0.0
     while time.monotonic() < deadline:
+        _raise_if_checkpoint(page)
         try:
             if _has_visible_match(complete):
                 return
@@ -333,6 +375,7 @@ def _wait_for_reel_safe(
     deadline = time.monotonic() + timeout_seconds
     last_log_at = 0.0
     while time.monotonic() < deadline:
+        _raise_if_checkpoint(page)
         try:
             if _has_visible_match(safe_messages):
                 return
@@ -422,6 +465,8 @@ class FacebookUploader(BaseUploader):
                 progress(3, "Đang tạo tab nền và mở trang Facebook: %s", profile_url)
                 page = create_background_page(browser, context)
                 page_cleanup.callback(_close_page_quietly, page)
+                live_view.watch(page, f"facebook_{profile_id}")
+                page_cleanup.callback(live_view.stop)  # runs before the page closes
                 response_trace = attach_response_trace(page)
 
                 def record_failure_while_browser_is_open(exc_type, exc, _traceback):
@@ -449,9 +494,12 @@ class FacebookUploader(BaseUploader):
                     label="Facebook",
                     profile=profile,
                 )
+                _raise_if_checkpoint(page)
                 progress(3, "Trang Facebook đã tải xong.")
                 reels_url = reels_tab_url(page.url)
-                reels_before = _snapshot_reels(browser, context, reels_url)
+                reels_tab = _open_reels_tab(browser, context, reels_url)
+                if reels_tab is not None:
+                    page_cleanup.callback(_close_page_quietly, reels_tab)
 
                 progress(4, "Đang đưa tệp video vào trình soạn Facebook Reels.")
                 set_video_file_background(
@@ -519,6 +567,7 @@ class FacebookUploader(BaseUploader):
                     "mô tả gốc" if use_original else "mô tả cấu hình",
                 )
 
+                reels_before = _read_opened_reels_tab(reels_tab)  # must be read before posting
                 progress(7, "Đang tìm và nhấn nút Đăng Facebook Reels.")
                 _click_aria_button(page, ("Đăng", "Post", "Publish"), timeout_ms=60000)
                 progress(7, "Đã nhấn Đăng; đang xử lý hộp thoại sau đăng.")
@@ -556,6 +605,7 @@ class FacebookUploader(BaseUploader):
                 upload_succeeded = True
 
         except Exception as exc:
+            profile[UPLOAD_ERROR_KEY] = str(exc)
             logger.exception(
                 "[Đăng Facebook][Profile %s][Video %s] THẤT BẠI sau %.1f giây | lỗi=%s",
                 profile_id,

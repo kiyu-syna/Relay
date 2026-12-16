@@ -165,6 +165,22 @@ class FacebookUploaderTests(unittest.TestCase):
         self.assertEqual(signal, 'dialog_closed="composer dismissed"')
 
 
+class CheckpointTests(unittest.TestCase):
+    def test_locked_account_stops_the_wait_at_once(self):
+        from types import SimpleNamespace
+        from profile_automation.uploaders import facebook_uploader as module
+
+        page = SimpleNamespace(url="https://www.facebook.com/checkpoint/828281030927956/", locator=lambda *_: None)
+        with self.assertRaisesRegex(RuntimeError, "khoá"):
+            module._wait_for_upload_complete(page)
+
+    def test_normal_page_passes(self):
+        from types import SimpleNamespace
+        from profile_automation.uploaders import facebook_uploader as module
+
+        module._raise_if_checkpoint(SimpleNamespace(url="https://www.facebook.com/me"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

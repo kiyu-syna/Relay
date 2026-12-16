@@ -40,3 +40,5 @@ class BaseUploader:
 # An uploader that learns the URL of the post it just made stores it in its profile copy under this key;
 # the publishing pipeline reads it after ``upload`` returns and saves it with the platform's result.
 POST_URL_KEY = "_post_url"
+# An uploader that returns False puts the reason here, so the queue can say why.
+UPLOAD_ERROR_KEY = "_upload_error"

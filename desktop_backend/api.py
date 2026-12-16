@@ -1,5 +1,14 @@
 from __future__ import annotations
 
+import sys
+
+# The installed app has no Python, so its backend program is also the MCP server agents talk to
+# (``DynaBackend.exe mcp``). Decided before the heavy imports, which the MCP server does not need.
+if __name__ == "__main__" and sys.argv[1:2] in (["mcp"], ["agent-setup"]):
+    from mcp_server import relay_mcp
+
+    raise SystemExit(relay_mcp.install_for_claude() if sys.argv[1] == "agent-setup" else relay_mcp.main())
+
 import argparse
 import atexit
 from collections import Counter
@@ -68,7 +77,7 @@ from application.discovery.translate import translate_many
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
 
 
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.3.2"
 DYNA_EXTENSION_ID = "ibdfeimkglcmdejppabkaidpippniiob"
 DYNA_EXTENSION_ORIGIN = f"chrome-extension://{DYNA_EXTENSION_ID}"
 # Where the desktop window's page comes from: packaged app, and the dev server.
