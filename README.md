@@ -248,7 +248,7 @@ Mỗi lần khởi động, Relay ghi địa chỉ, cổng, mã truy cập và P
 
 Thấy Relay có ích? Mời tác giả một ly cà phê.
 
-<img src="image/support/bank-qr.png" width="250" alt="Mã VietQR ủng hộ">&nbsp;&nbsp;&nbsp;&nbsp;<img src="image/support/wechat.png" width="250" alt="Mã WeChat ủng hộ và liên hệ">
+<img src="image/support/card-vietqr.png" width="250" alt="Mã VietQR ủng hộ">&nbsp;&nbsp;&nbsp;&nbsp;<img src="image/support/card-wechat.png" width="250" alt="Mã WeChat ủng hộ và liên hệ">
 
 </div>
 

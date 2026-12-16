@@ -249,7 +249,7 @@ Relay 每次启动时把地址、端口、访问令牌和 PID 写入链接文件
 
 觉得 Relay 有用？请作者喝杯咖啡。VietQR 需使用越南的银行应用。
 
-<img src="image/support/bank-qr.png" width="250" alt="VietQR 赞助码">&nbsp;&nbsp;&nbsp;&nbsp;<img src="image/support/wechat.png" width="250" alt="微信赞助与联系码">
+<img src="image/support/card-vietqr.png" width="250" alt="VietQR 赞助码">&nbsp;&nbsp;&nbsp;&nbsp;<img src="image/support/card-wechat.png" width="250" alt="微信赞助与联系码">
 
 </div>
 

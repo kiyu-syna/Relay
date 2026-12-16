@@ -249,7 +249,7 @@ On every start Relay writes the address, port, access token and PID to the link 
 
 Find Relay useful? Buy the author a coffee. VietQR works with Vietnamese banking apps.
 
-<img src="image/support/bank-qr.png" width="250" alt="VietQR support code">&nbsp;&nbsp;&nbsp;&nbsp;<img src="image/support/wechat.png" width="250" alt="WeChat support and contact code">
+<img src="image/support/card-vietqr.png" width="250" alt="VietQR support code">&nbsp;&nbsp;&nbsp;&nbsp;<img src="image/support/card-wechat.png" width="250" alt="WeChat support and contact code">
 
 </div>
 
