@@ -14,6 +14,7 @@ from application.tracking.profile_management_service import ProfileManagementSer
 
 
 class DesktopBackendStartupTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless((Path(desktop_api.PROJECT_ROOT) / "extensions" / "relay_douyin").is_dir(), "the browser extension is not in the public repository")
     def test_extension_id_matches_manifest_public_key(self):
         manifest_path = (
             Path(desktop_api.PROJECT_ROOT)

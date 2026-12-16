@@ -63,3 +63,4 @@ profile_automation/profiles/*.json
 
 # Third-party browser extension, kept on this computer only
 extensions/
+tests/test_dyna_*.cjs

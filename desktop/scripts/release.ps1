@@ -2,8 +2,8 @@
 # Installed copies of Relay read latest.json from the newest non-pre-release.
 #   npm run release -- -Version 0.2.0
 #   npm run release -- -Version 0.2.0 -Publish -Notes "..."
-# -Bridge also puts the release in the source repository, where copies up to 0.2.0 still look. Needed once,
-# before that repository is made private.
+# -Bridge also puts the release in Relay-Releases, where copies 0.3.x still look. Needed once,
+# before that repository is deleted.
 param(
   [Parameter(Mandatory = $true)]
   [ValidatePattern('^\d+\.\d+\.\d+$')]
@@ -14,8 +14,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$repo = "kiyu-syna/Relay-Releases"
-$oldRepo = "kiyu-syna/Relay"
+$repo = "kiyu-syna/Relay"
+$oldRepo = "kiyu-syna/Relay-Releases"
 $desktopDir = Split-Path -Parent $PSScriptRoot
 $projectDir = Split-Path -Parent $desktopDir
 
@@ -73,7 +73,7 @@ if (-not $Publish) {
 & gh release create "v$Version" $installer $signature $manifest --repo $repo --title "Relay $Version" --notes "$Notes" --latest
 if ($LASTEXITCODE -ne 0) { throw "Dang ban phat hanh that bai." }
 if ($Bridge) {
-  # The same latest.json: its download address is in the releases repository, which stays public.
+  # The same latest.json: its download address is in the source repository.
   & gh release create "v$Version" $installer $signature $manifest --repo $oldRepo --title "Relay $Version" --notes "$Notes" --latest
   if ($LASTEXITCODE -ne 0) { throw "Dang ban chuyen tiep that bai." }
 }
