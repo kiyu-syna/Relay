@@ -177,7 +177,6 @@ npm run dev
 
 - **[Tauri](https://tauri.app/)**：桌面应用框架。
 - **[Playwright](https://playwright.dev/)**：浏览器自动化。
-- **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**：抖音请求签名（Apache 2.0），见 `services/media_ingest/vendor/douyin`。
 
 ---
 

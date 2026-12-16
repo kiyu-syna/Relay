@@ -177,7 +177,6 @@ npm run dev
 
 - **[Tauri](https://tauri.app/)**: nền tảng ứng dụng desktop.
 - **[Playwright](https://playwright.dev/)**: tự động hóa trình duyệt.
-- **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**: phần ký yêu cầu Douyin (Apache 2.0), xem `services/media_ingest/vendor/douyin`.
 
 ---
 
