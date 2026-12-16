@@ -20,6 +20,10 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 </div>
 
+> **Muốn video được dịch và lồng tiếng tự động trước khi đăng?** Cài thêm [DynaCut](https://dynacut.site/).
+>
+> **Lưu ý:** đăng tự động có thể khiến tài khoản bị giới hạn hoặc khóa. Xem [điều khoản](TERMS.vi.md).
+
 ## Tính năng chính
 
 - **Đăng lên nhiều nền tảng**
@@ -83,7 +87,6 @@ Relay/
 │   ├── src/                     # Giao diện React
 │   └── src-tauri/               # Vỏ Rust, khay hệ thống, tự cập nhật
 ├── desktop_backend/             # API Python phục vụ giao diện
-├── extensions/                  # Tiện ích trình duyệt cho Douyin
 └── tests/                       # Kiểm thử
 ```
 
@@ -143,10 +146,6 @@ Copy-Item config/settings.example.json config/settings.json
 
 > **Lưu ý bảo mật:** không đưa `config/settings.json` hay API key lên git.
 
-### Tiện ích trình duyệt
-
-Tiện ích thêm nút Relay vào video Douyin để gửi sang ứng dụng. Cách cài xem tại [extensions/README.txt](extensions/README.txt).
-
 ---
 
 ## Chạy nhanh
@@ -181,7 +180,6 @@ npm run dev
 - **[Tauri](https://tauri.app/)**: nền tảng ứng dụng desktop.
 - **[Playwright](https://playwright.dev/)**: tự động hóa trình duyệt.
 - **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**: phần ký yêu cầu Douyin (Apache 2.0), xem `services/media_ingest/vendor/douyin`.
-- Tiện ích `extensions/relay_douyin` còn dùng mã của một tiện ích bên thứ ba, phần đó không thuộc giấy phép MIT của Relay.
 
 ---
 

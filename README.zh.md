@@ -20,6 +20,10 @@
 
 </div>
 
+> **想在发布前自动翻译并配音？** 可另外安装 [DynaCut](https://dynacut.site/)。
+>
+> **注意：** 自动发布可能导致账号被限制或封禁。参见[使用条款](TERMS.vi.md)（越南语）。
+
 ## 主要功能
 
 - **多平台发布**
@@ -83,7 +87,6 @@ Relay/
 │   ├── src/                     # React 界面
 │   └── src-tauri/               # Rust 外壳、系统托盘、自动更新
 ├── desktop_backend/             # 为界面提供服务的 Python API
-├── extensions/                  # 抖音浏览器扩展
 └── tests/                       # 测试
 ```
 
@@ -143,10 +146,6 @@ Copy-Item config/settings.example.json config/settings.json
 
 > **安全提示：** 请勿将 `config/settings.json`或 API 密钥提交到 git。
 
-### 浏览器扩展
-
-该扩展会在抖音视频上添加 Relay 按钮，便于把视频发送到应用。安装步骤见 [extensions/README.txt](extensions/README.txt)（越南语）。
-
 ---
 
 ## 快速开始
@@ -181,7 +180,6 @@ npm run dev
 - **[Tauri](https://tauri.app/)**：桌面应用框架。
 - **[Playwright](https://playwright.dev/)**：浏览器自动化。
 - **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**：抖音请求签名（Apache 2.0），见 `services/media_ingest/vendor/douyin`。
-- `extensions/relay_douyin` 中的扩展仍使用某第三方扩展的代码，该部分不适用 Relay 的 MIT 许可证。
 
 ---
 

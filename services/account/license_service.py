@@ -22,8 +22,8 @@ import requests
 from core.runtime_paths import state_dir
 from core.utils import logger
 
-# The environment variable RELAY_LICENSE_SERVER overrides it; empty turns accounts off.
-LICENSE_SERVER = "https://dynacut-worker-serverless-1987.dynacut.workers.dev"
+# Relay is free: no server, no account, nothing locked. RELAY_LICENSE_SERVER turns accounts on for a build that wants them.
+LICENSE_SERVER = ""
 RECHECK_SECONDS = 6 * 3600
 RETRY_SECONDS = 300
 USABLE = {"pro", "trial"}

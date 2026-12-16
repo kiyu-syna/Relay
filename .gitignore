@@ -60,3 +60,6 @@ profile_automation/profiles/*.json
 # Local leftovers of the removed Cloudflare Worker (may hold tokens)
 .dev.vars
 .wrangler/
+
+# Third-party browser extension, kept on this computer only
+extensions/

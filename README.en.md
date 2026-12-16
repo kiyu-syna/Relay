@@ -20,6 +20,10 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
 
 </div>
 
+> **Want videos translated and dubbed automatically before posting?** Add [DynaCut](https://dynacut.site/).
+>
+> **Note:** automated posting can get an account limited or banned. See the [terms](TERMS.vi.md) (Vietnamese).
+
 ## Key Features
 
 - **Multi-platform publishing**
@@ -83,7 +87,6 @@ Relay/
 │   ├── src/                     # React interface
 │   └── src-tauri/               # Rust shell, system tray, updater
 ├── desktop_backend/             # Python API serving the interface
-├── extensions/                  # Browser extension for Douyin
 └── tests/                       # Tests
 ```
 
@@ -143,10 +146,6 @@ Copy-Item config/settings.example.json config/settings.json
 
 > **Security notice:** never commit `config/settings.json` or API keys.
 
-### Browser extension
-
-The extension adds a Relay button to Douyin videos so they can be sent to the application. See [extensions/README.txt](extensions/README.txt) (in Vietnamese) for the steps.
-
 ---
 
 ## Quick Start
@@ -181,7 +180,6 @@ npm run dev
 - **[Tauri](https://tauri.app/)**: desktop application framework.
 - **[Playwright](https://playwright.dev/)**: browser automation.
 - **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**: Douyin request signing (Apache 2.0), see `services/media_ingest/vendor/douyin`.
-- The extension in `extensions/relay_douyin` still uses code from a third-party extension; that code is not covered by Relay's MIT license.
 
 ---
 
