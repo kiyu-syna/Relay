@@ -28,11 +28,15 @@
 
 录自 Claude Code，已缩短等待时间并隐藏账号提示。Antigravity、Codex (ChatGPT) 等支持本地 MCP 的智能体也可用同样方式连接。
 
-### Relay 与 DynaCut 联动：翻译、配音、发布一气呵成
+### 内置 DynaCut 联动：刷抖音时直接在 Relay 里翻译配音
+
+![DynaCut 的翻译设置在正在观看的视频旁打开](image/demo/dynacut-trong-relay.webp)
+
+**DynaCut 配音后的效果**
 
 https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
-DynaCut 翻译并配音，导出完成后在同一窗口选择账号，经由 Relay 发布。
+**反向联动：在 DynaCut 导出，直接经 Relay 发布**
 
 ![在 DynaCut 导出后直接通过 Relay 发布](image/demo/dynacut-dang-qua-relay.webp)
 
