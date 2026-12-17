@@ -30,11 +30,11 @@ QAntigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng tư
 
 **Dịch và lồng tiếng bằng DynaCut, đăng bằng Relay**
 
-![Dịch và lồng tiếng bằng DynaCut, đăng bằng Relay](image/demo/dynacut-truoc-sau.webp)
+https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
 Cần dịch và lồng tiếng trước khi đăng? **[Tải DynaCut](https://dynacut.site/)**
 
-Ảnh động không có tiếng. Video gốc thuộc về người đăng trên Douyin.
+Bật tiếng để nghe bản lồng tiếng. Video gốc thuộc về người đăng trên Douyin.
 
 **Xuất xong trong DynaCut rồi đăng luôn qua Relay**
 

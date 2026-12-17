@@ -30,11 +30,11 @@ Recorded from Claude Code, with the waiting shortened and account notices hidden
 
 **Translate and dub with DynaCut, publish with Relay**
 
-![Translate and dub with DynaCut, publish with Relay](image/demo/dynacut-truoc-sau.webp)
+https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
 Need translation and dubbing before publishing? **[Get DynaCut](https://dynacut.site/)**
 
-The animation has no sound. Here DynaCut translates into Vietnamese. The original video belongs to its Douyin publisher.
+Turn the sound on to hear the dubbing. Here DynaCut translates into Vietnamese. The original video belongs to its Douyin publisher.
 
 **Export in DynaCut, then publish straight through Relay**
 
