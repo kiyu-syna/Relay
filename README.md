@@ -28,11 +28,11 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 QAntigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng tương tự.
 
-**Dịch và lồng tiếng bằng DynaCut, đăng bằng Relay**
+### Relay tích hợp DynaCut: dịch, lồng tiếng, đăng trong một luồng
 
 https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
-**Xuất xong trong DynaCut rồi đăng luôn qua Relay**
+DynaCut dịch và lồng tiếng video, xuất xong là chọn hồ sơ và đăng qua Relay ngay trong cửa sổ đó.
 
 ![Xuất xong trong DynaCut rồi đăng luôn qua Relay](image/demo/dynacut-dang-qua-relay.webp)
 

@@ -28,11 +28,11 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
 
 Recorded from Claude Code, with the waiting shortened and account notices hidden. Antigravity, Codex (ChatGPT) and other agents that run local MCP servers can be connected the same way.
 
-**Translate and dub with DynaCut, publish with Relay**
+### Relay works with DynaCut: translate, dub and publish in one flow
 
 https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
-**Export in DynaCut, then publish straight through Relay**
+DynaCut translates and dubs the video; when the export finishes, pick the profiles and publish through Relay from that same window.
 
 ![Export in DynaCut, then publish straight through Relay](image/demo/dynacut-dang-qua-relay.webp)
 

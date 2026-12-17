@@ -28,11 +28,11 @@
 
 录自 Claude Code，已缩短等待时间并隐藏账号提示。Antigravity、Codex (ChatGPT) 等支持本地 MCP 的智能体也可用同样方式连接。
 
-**用 DynaCut 翻译配音，用 Relay 发布**
+### Relay 与 DynaCut 联动：翻译、配音、发布一气呵成
 
 https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
-**在 DynaCut 导出后直接通过 Relay 发布**
+DynaCut 翻译并配音，导出完成后在同一窗口选择账号，经由 Relay 发布。
 
 ![在 DynaCut 导出后直接通过 Relay 发布](image/demo/dynacut-dang-qua-relay.webp)
 
