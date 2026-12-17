@@ -28,13 +28,17 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 QAntigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng tương tự.
 
-### Tích hợp DynaCut: đang lướt Douyin, dịch và lồng tiếng ngay trong Relay
+**Quét mã QR để chuyển video từ điện thoại rồi đăng**
+
+![Lấy video từ điện thoại rồi đăng](image/demo/relay-tu-dien-thoai.webp)
+
+**Tải video từ link nhiều nền tảng (TikTok, YouTube, Douyin, Bilibili,...) rồi đăng**
+
+![Tải từ link nhiều nền tảng (TikTok, YouTube) rồi đăng](image/demo/relay-tu-link.webp)
+
+### Tích hợp DynaCut: lướt Douyin, dịch và lồng tiếng ngay trong Relay
 
 ![Cài đặt dịch của DynaCut mở ngay cạnh video đang xem](image/demo/dynacut-trong-relay.webp)
-
-**Kết quả sau khi DynaCut lồng tiếng**
-
-https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
 **Chiều ngược lại: xuất trong DynaCut, đăng thẳng qua Relay**
 
@@ -44,17 +48,7 @@ https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
 ![Tìm video Douyin theo từ khóa, lướt xem và dịch tự động](image/demo/relay-kham-pha.webp)
 
-**Lấy video từ điện thoại rồi đăng**
-
-![Lấy video từ điện thoại rồi đăng](image/demo/relay-tu-dien-thoai.webp)
-
 **Tải từ link nhiều nền tảng (TikTok, YouTube) rồi đăng**
-
-![Tải từ link nhiều nền tảng (TikTok, YouTube) rồi đăng](image/demo/relay-tu-link.webp)
-
-**Đăng một video lên nhiều hồ sơ, nhiều nền tảng**
-
-![Đăng một video lên nhiều hồ sơ, nhiều nền tảng](image/demo/relay-dang-bai.webp)
 
 ## Tính năng chính
 
