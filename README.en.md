@@ -32,10 +32,6 @@ Recorded from Claude Code, with the waiting shortened and account notices hidden
 
 https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
-Need translation and dubbing before publishing? **[Get DynaCut](https://dynacut.site/)**
-
-Turn the sound on to hear the dubbing. Here DynaCut translates into Vietnamese. The original video belongs to its Douyin publisher.
-
 **Export in DynaCut, then publish straight through Relay**
 
 ![Export in DynaCut, then publish straight through Relay](image/demo/dynacut-dang-qua-relay.webp)

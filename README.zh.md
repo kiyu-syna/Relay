@@ -32,10 +32,6 @@
 
 https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
-发布前需要翻译和配音？**[下载 DynaCut](https://dynacut.site/)**
-
-打开声音即可听到配音。示例中 DynaCut 翻译成越南语。原视频版权归抖音发布者所有。
-
 **在 DynaCut 导出后直接通过 Relay 发布**
 
 ![在 DynaCut 导出后直接通过 Relay 发布](image/demo/dynacut-dang-qua-relay.webp)

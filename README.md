@@ -32,10 +32,6 @@ QAntigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng tư
 
 https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
-Cần dịch và lồng tiếng trước khi đăng? **[Tải DynaCut](https://dynacut.site/)**
-
-Bật tiếng để nghe bản lồng tiếng. Video gốc thuộc về người đăng trên Douyin.
-
 **Xuất xong trong DynaCut rồi đăng luôn qua Relay**
 
 ![Xuất xong trong DynaCut rồi đăng luôn qua Relay](image/demo/dynacut-dang-qua-relay.webp)
