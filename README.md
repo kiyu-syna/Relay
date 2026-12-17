@@ -48,8 +48,6 @@ QAntigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng tư
 
 ![Tìm video Douyin theo từ khóa, lướt xem và dịch tự động](image/demo/relay-kham-pha.webp)
 
-**Tải từ link nhiều nền tảng (TikTok, YouTube) rồi đăng**
-
 ## Tính năng chính
 
 - **Đăng lên nhiều nền tảng**
