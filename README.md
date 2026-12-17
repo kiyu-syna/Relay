@@ -26,7 +26,7 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 ![Ra lệnh cho Claude, Relay tự hẹn đăng (MCP)](image/demo/claude-mcp.webp)
 
-Quay từ Claude Code; đã rút ngắn lúc chờ và ẩn thông báo tài khoản. Antigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng nối được theo cách tương tự.
+QAntigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng tương tự.
 
 **Tìm video Douyin theo từ khóa, lướt xem và dịch tự động với DynaCut**
 
