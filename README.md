@@ -254,4 +254,4 @@ Thấy Relay có ích? Mời tác giả một ly cà phê.
 
 ## Giấy phép
 
-Mã của Relay phát hành theo giấy phép [GNU GPL v3](LICENSE). 
+Mã của Relay phát hành theo giấy phép [MIT](LICENSE). Phần của bên thứ ba ở trên giữ giấy phép riêng.

@@ -264,4 +264,4 @@ Find Relay useful? Buy the author a coffee. VietQR works with Vietnamese banking
 
 ## License
 
-Relay's own code is released under the [GNU GPL v3](LICENSE). Versions released earlier under MIT keep the MIT license. The third-party parts above keep their own terms.
+Relay's own code is released under the [MIT license](LICENSE). The third-party parts above keep their own terms.
