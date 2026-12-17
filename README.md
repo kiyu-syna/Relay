@@ -28,6 +28,18 @@ Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python
 
 QAntigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng tương tự.
 
+**Dịch và lồng tiếng bằng DynaCut, đăng bằng Relay**
+
+![Dịch và lồng tiếng bằng DynaCut, đăng bằng Relay](image/demo/dynacut-truoc-sau.webp)
+
+Cần dịch và lồng tiếng trước khi đăng? **[Tải DynaCut](https://dynacut.site/)**
+
+Ảnh động không có tiếng. Video gốc thuộc về người đăng trên Douyin.
+
+**Xuất xong trong DynaCut rồi đăng luôn qua Relay**
+
+![Xuất xong trong DynaCut rồi đăng luôn qua Relay](image/demo/dynacut-dang-qua-relay.webp)
+
 **Tìm video Douyin theo từ khóa, lướt xem và dịch tự động với DynaCut**
 
 ![Tìm video Douyin theo từ khóa, lướt xem và dịch tự động](image/demo/relay-kham-pha.webp)
@@ -43,11 +55,6 @@ QAntigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng tư
 **Đăng một video lên nhiều hồ sơ, nhiều nền tảng**
 
 ![Đăng một video lên nhiều hồ sơ, nhiều nền tảng](image/demo/relay-dang-bai.webp)
-
-**Xuất xong trong DynaCut rồi đăng luôn qua Relay**
-
-![Xuất xong trong DynaCut rồi đăng luôn qua Relay](image/demo/dynacut-dang-qua-relay.webp)
-
 
 ## Tính năng chính
 

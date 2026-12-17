@@ -28,6 +28,18 @@ The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python
 
 Recorded from Claude Code, with the waiting shortened and account notices hidden. Antigravity, Codex (ChatGPT) and other agents that run local MCP servers can be connected the same way.
 
+**Translate and dub with DynaCut, publish with Relay**
+
+![Translate and dub with DynaCut, publish with Relay](image/demo/dynacut-truoc-sau.webp)
+
+Need translation and dubbing before publishing? **[Get DynaCut](https://dynacut.site/)**
+
+The animation has no sound. Here DynaCut translates into Vietnamese. The original video belongs to its Douyin publisher.
+
+**Export in DynaCut, then publish straight through Relay**
+
+![Export in DynaCut, then publish straight through Relay](image/demo/dynacut-dang-qua-relay.webp)
+
 **Search Douyin by keyword, flip through and translate automatically**
 
 ![Search Douyin by keyword, flip through and translate automatically](image/demo/relay-kham-pha.webp)
@@ -43,10 +55,6 @@ Recorded from Claude Code, with the waiting shortened and account notices hidden
 **Publish one video to several profiles and platforms**
 
 ![Publish one video to several profiles and platforms](image/demo/relay-dang-bai.webp)
-
-**Export in DynaCut, then publish straight through Relay**
-
-![Export in DynaCut, then publish straight through Relay](image/demo/dynacut-dang-qua-relay.webp)
 
 Douyin videos shown belong to their creators; profile names are made up. The interface is in Vietnamese here.
 

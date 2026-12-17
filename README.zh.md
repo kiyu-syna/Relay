@@ -28,6 +28,18 @@
 
 录自 Claude Code，已缩短等待时间并隐藏账号提示。Antigravity、Codex (ChatGPT) 等支持本地 MCP 的智能体也可用同样方式连接。
 
+**用 DynaCut 翻译配音，用 Relay 发布**
+
+![用 DynaCut 翻译配音，用 Relay 发布](image/demo/dynacut-truoc-sau.webp)
+
+发布前需要翻译和配音？**[下载 DynaCut](https://dynacut.site/)**
+
+动图没有声音。示例中 DynaCut 翻译成越南语。原视频版权归抖音发布者所有。
+
+**在 DynaCut 导出后直接通过 Relay 发布**
+
+![在 DynaCut 导出后直接通过 Relay 发布](image/demo/dynacut-dang-qua-relay.webp)
+
 **按关键词搜索抖音，逐个浏览并自动翻译**
 
 ![按关键词搜索抖音，逐个浏览并自动翻译](image/demo/relay-kham-pha.webp)
@@ -43,10 +55,6 @@
 **一个视频发布到多个账号和平台**
 
 ![一个视频发布到多个账号和平台](image/demo/relay-dang-bai.webp)
-
-**在 DynaCut 导出后直接通过 Relay 发布**
-
-![在 DynaCut 导出后直接通过 Relay 发布](image/demo/dynacut-dang-qua-relay.webp)
 
 图中抖音视频版权归原作者所有，账号名称为示例，界面为越南语。
 
