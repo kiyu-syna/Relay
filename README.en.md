@@ -129,7 +129,6 @@ Relay/
 ## System Requirements
 
 - **Operating system:** Windows 10 or 11 (64-bit)
-- **FFmpeg:** `ffmpeg` and `ffprobe` on `PATH` or in `C:\ffmpeg\bin` (needed for some video operations)
 
 Additionally, to run from source:
 

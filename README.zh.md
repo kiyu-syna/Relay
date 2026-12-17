@@ -129,7 +129,6 @@ Relay/
 ## 系统要求
 
 - **操作系统：** Windows 10 或 11（64 位）
-- **FFmpeg：** `ffmpeg` 和 `ffprobe` 位于 `PATH` 或 `C:\ffmpeg\bin`（部分视频操作需要）
 
 从源码运行还需要：
 
