@@ -13,16 +13,13 @@ let state: DynaCutState = { loaded: false, installed: false, enabled: false };
 const listeners = new Set<() => void>();
 
 function accept(reply: Partial<DynaCutState> | undefined) {
-  state = { loaded: true, installed: Boolean(reply?.installed), enabled: Boolean(reply?.enabled) };
+  // There is no switch: DynaCut is used whenever it is on this computer.
+  state = { loaded: true, installed: Boolean(reply?.installed), enabled: Boolean(reply?.installed) };
   listeners.forEach((listener) => listener());
 }
 
 export async function refreshDynaCut(): Promise<void> {
   accept(await request<DynaCutState>(PATH));
-}
-
-export async function setDynaCutEnabled(enabled: boolean): Promise<void> {
-  accept(await request<DynaCutState>(PATH, { method: "PUT", body: { enabled } }));
 }
 
 function subscribe(listener: () => void) {
@@ -32,7 +29,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** One shared answer for the whole window, so a switch in Settings shows everywhere at once. */
+/** One shared answer for the whole window, so every page sees the same. */
 export function useDynaCut(): DynaCutState {
   const current = useSyncExternalStore(subscribe, () => state);
   useEffect(() => {

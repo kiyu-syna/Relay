@@ -41,6 +41,7 @@ describe("useBrowserSessions", () => {
       const [message, setMessage] = useState("");
       const [messageError, setMessageError] = useState(false);
       useBrowserSessions({
+        language: "vi",
         sessions: { "1": state },
         refreshSessions: vi.fn(),
         reloadProfile: vi.fn(),
@@ -68,6 +69,7 @@ describe("useBrowserSessions", () => {
       const [, setMessage] = useState("");
       const [, setMessageError] = useState(false);
       return useBrowserSessions({
+        language: "zh-TW",
         sessions: {},
         refreshSessions,
         reloadProfile: vi.fn(),
@@ -84,8 +86,37 @@ describe("useBrowserSessions", () => {
 
     expect(requestMock).toHaveBeenCalledWith("/api/browser-profiles/1/open", {
       method: "POST",
+      body: { language: "zh" },
       timeoutMs: 120_000,
     });
     expect(refreshSessions).toHaveBeenCalledOnce();
+  });
+
+  it("starts fingerprint setup without replacing the saved browser before confirmation", async () => {
+    const executable = "C:/Browsers/FingerprintChromium/chrome.exe";
+    const profile = { id: "1", name: "Profile 1" } as ProfileConfig;
+    const updateProfile = vi.fn();
+    requestMock.mockResolvedValue({ state: setupState({ fingerprint_mode: "fingerprint_chromium" }) });
+    const { result } = renderHook(() => useBrowserSessions({
+      language: "en",
+      sessions: {},
+      refreshSessions: vi.fn().mockResolvedValue(undefined),
+      reloadProfile: vi.fn(),
+      updateProfile,
+      setBusy: vi.fn(),
+      setExpandedIds: vi.fn(),
+      setMessage: vi.fn(),
+      setMessageError: vi.fn(),
+      l,
+    }));
+
+    await act(async () => result.current.startLocalProfile(profile, executable));
+
+    expect(requestMock).toHaveBeenCalledWith("/api/browser-profiles/1/initialize", {
+      method: "POST",
+      body: { executable_path: executable, fingerprint_mode: "fingerprint_chromium", language: "en" },
+      timeoutMs: 1_200_000,
+    });
+    expect(updateProfile).not.toHaveBeenCalled();
   });
 });

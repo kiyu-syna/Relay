@@ -919,7 +919,7 @@ class TrackingRuntimeService:
                     str((profile.get("douyin") or {}).get("gemlogin_profile_id") or profile_id)
                 }
             else:
-                for section in ("douyin", "tiktok", "facebook", "youtube"):
+                for section in ("douyin", "tiktok", "facebook", "youtube", "x", "instagram"):
                     configured_id = str(
                         (profile.get(section, {}) or {}).get("gemlogin_profile_id") or ""
                     ).strip()

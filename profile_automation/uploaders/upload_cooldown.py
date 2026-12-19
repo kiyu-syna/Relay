@@ -16,8 +16,8 @@ from services.browser import shared_browser_pump
 from services.runtime.workload_coordinator import WorkloadCancelled
 
 _LOCK = threading.RLock()
-PLATFORM_NAMES = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube"}
-DEFAULT_INTERVAL_MINUTES = {"tiktok": 10, "facebook": 0, "youtube": 0}
+PLATFORM_NAMES = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube", "x": "X", "instagram": "Instagram"}
+DEFAULT_INTERVAL_MINUTES = {"tiktok": 10, "facebook": 0, "youtube": 0, "x": 0, "instagram": 0}
 # Extra wait on top of the configured gap, up to this share of it, so uploads do not run on a metronome.
 INTERVAL_JITTER = 0.25
 
@@ -159,6 +159,52 @@ def wait_for_cooldown(
         key,
         waited / 60.0,
         name,
+    )
+    return waited
+
+
+async def await_cooldown(
+    platform: str,
+    account_id: str,
+    min_interval_seconds: float,
+    cancel_event: threading.Event | None = None,
+    on_wait_progress: Callable[[float], None] | None = None,
+) -> float:
+    """``wait_for_cooldown`` for async uploaders: the wait never blocks the event loop other uploads run on."""
+    import asyncio
+
+    from services.browser import async_wait
+
+    name = PLATFORM_NAMES.get(platform, platform)
+    key = str(account_id or "default").strip()
+    remaining = await asyncio.to_thread(remaining_cooldown, platform, key, min_interval_seconds)
+    if remaining <= 0:
+        return 0.0
+    logger.info(
+        "[%s Cooldown][Profile %s] Giãn cách giữa các lần đăng: cần chờ thêm %.1f phút (%d giây).",
+        name, key, remaining / 60.0, int(remaining),
+    )
+    if on_wait_progress:
+        on_wait_progress(remaining)
+    waited = 0.0
+    last_log = time.monotonic()
+    while remaining > 0:
+        if cancel_event is not None and cancel_event.is_set():
+            raise WorkloadCancelled(f"Đã hủy chờ giãn cách đăng {name} cho Profile {key}.")
+        step = min(remaining, 1.0)
+        await async_wait.sleep(step)  # also raises when the job is stopped
+        waited += step
+        remaining = await asyncio.to_thread(remaining_cooldown, platform, key, min_interval_seconds)
+        if on_wait_progress:
+            on_wait_progress(remaining)
+        if time.monotonic() - last_log >= 60.0 and remaining > 5.0:
+            logger.info(
+                "[%s Cooldown][Profile %s] Vẫn đang chờ giãn cách: còn %.1f phút (%d giây)...",
+                name, key, remaining / 60.0, int(remaining),
+            )
+            last_log = time.monotonic()
+    logger.info(
+        "[%s Cooldown][Profile %s] Đã chờ xong %.1f phút. Bắt đầu đăng %s.", name, key, waited / 60.0, name
     )
     return waited
 

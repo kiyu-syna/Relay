@@ -77,16 +77,16 @@ export function PlatformMarks({
   const failed = new Set(failedPlatforms);
   const resultText = (status: string) =>
     ({
-      success: l("Đã đăng xong", "Published", "已发布"),
+      success: l("Đã đăng, chưa lưu link", "Published, no post link recorded", "已发布，尚未保存链接"),
       failed: l("Đăng thất bại", "Publishing failed", "发布失败"),
       skipped: l("Đã bỏ qua", "Skipped", "已跳过"),
       uploading: l("Đang đăng", "Publishing", "正在发布"),
       waiting_cooldown: l("Chờ giãn cách", "Waiting for the gap between posts", "等待发布间隔"),
     })[status] || l("Chưa đăng", "Not published yet", "尚未发布");
-  const resultMark = (platform: PlatformKey, shortLabel: string, title: string) => {
+  const resultMark = (platform: PlatformKey, title: string) => {
     if (!enabled.has(platform)) {
       return (
-        <span title={title}>
+        <span title={title} data-platform={platform}>
           <PlatformLogo platform={platform} />
           {PLATFORM_NAME[platform]}
         </span>
@@ -100,6 +100,7 @@ export function PlatformMarks({
       return (
         <a
           className="result result-success result-link"
+          data-platform={platform}
           href={postUrl}
           title={`${title} · ${l("Bấm để mở bài đăng", "Click to open the post", "点击打开帖子")}
 ${postUrl}`}
@@ -119,6 +120,7 @@ ${postUrl}`}
     return (
       <span
         className={`result result-${status}`}
+        data-platform={platform}
         title={`${title} · ${resultText(status)}${detail ? ` — ${detail}` : ""}`}
       >
         <PlatformLogo platform={platform} />
@@ -127,12 +129,13 @@ ${postUrl}`}
       </span>
     );
   };
-  const mark = (platform: PlatformKey, shortLabel: string, title: string) =>
+  const mark = (platform: PlatformKey, title: string) =>
     onlyEnabled && !enabled.has(platform) ? null : results ? (
-      resultMark(platform, shortLabel, title)
+      resultMark(platform, title)
     ) : (
       <span
         className={`${enabled.has(platform) ? `active ${platform}` : ""}${failed.has(platform) ? " failed" : ""}`}
+        data-platform={platform}
         title={
           failed.has(platform)
             ? l(`${title} · Đăng thất bại`, `${title} · Publishing failed`, `${title} · 发布失败`)
@@ -145,9 +148,11 @@ ${postUrl}`}
     );
   return (
     <div className="platform-marks" aria-label={l("Nền tảng đăng", "Publishing platforms", "发布平台")}>
-      {mark("tiktok", "TK", "TikTok")}
-      {mark("youtube", "YT", "YouTube Shorts")}
-      {mark("facebook", "FB", "Facebook Reels")}
+      {mark("tiktok", "TikTok")}
+      {mark("youtube", "YouTube Shorts")}
+      {mark("facebook", "Facebook Reels")}
+      {mark("x", "X")}
+      {mark("instagram", "Instagram Reels")}
     </div>
   );
 }

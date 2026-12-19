@@ -1,217 +1,268 @@
+import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from profile_automation.uploaders.facebook_uploader import (
-    _click_visible_text_button,
-    _facebook_publish_confirmation_signal,
-    _wait_for_facebook_publish_confirmation,
-    _wait_for_reel_safe,
-)
+from playwright.async_api import async_playwright
+
+from profile_automation.uploaders import facebook_uploader as fb
+from profile_automation.uploaders.base_uploader import POST_URL_KEY, UPLOAD_ERROR_KEY, UploadUnconfirmed
+from profile_automation.uploaders.tests.browser_harness import Harness, browser_executable, fake_video
+from profile_automation.watchers.douyin_video import DouyinVideo
+from services.browser import live_view
+
+MODULE = "profile_automation.uploaders.async_base"
 
 
-class FacebookUploaderTests(unittest.TestCase):
-    def test_enabled_next_button_confirms_reel_is_ready(self):
-        page = Mock()
-        safe_messages = Mock()
-        safe_messages.count.return_value = 0
-        safe_messages.or_.return_value = safe_messages
-        page.get_by_text.return_value = safe_messages
+class PageCase(unittest.IsolatedAsyncioTestCase):
+    """A real headless Chrome with a page whose HTML the test supplies."""
 
-        next_button = Mock()
-        next_button.is_visible.return_value = True
-        next_button.get_attribute.return_value = None
-        buttons = Mock()
-        buttons.count.return_value = 1
-        buttons.nth.return_value = next_button
-        page.locator.return_value = buttons
+    async def asyncSetUp(self):
+        if not browser_executable():
+            self.skipTest("needs Chrome or Edge installed")
+        playwright = await async_playwright().start()
+        self.addAsyncCleanup(playwright.stop)
+        browser = await playwright.chromium.launch(executable_path=browser_executable(), headless=True)
+        self.addAsyncCleanup(browser.close)
+        self.page = await browser.new_page()
 
-        _wait_for_reel_safe(page, timeout_seconds=0.1)
+    async def show(self, html):
+        await self.page.set_content(html)
 
-        page.locator.assert_called_with('[role="button"][aria-label="Tiếp"]')
 
-    def test_later_text_clicks_its_button_ancestor(self):
-        page = Mock()
-        text_element = Mock()
-        text_element.is_visible.return_value = True
-        button = Mock()
-        button.get_attribute.return_value = None
-        ancestor = Mock()
-        ancestor.count.return_value = 1
-        ancestor.first = button
-        text_element.locator.return_value = ancestor
-        matches = Mock()
-        matches.count.return_value = 1
-        matches.nth.return_value = text_element
-        page.get_by_text.return_value = matches
+class WaitTests(PageCase):
+    async def test_an_enabled_next_button_confirms_the_reel_is_ready(self):
+        await self.show('<div role="button" aria-label="Tiếp">Tiếp</div>')
+        await fb._wait_for_reel_safe(self.page, timeout_seconds=2)
 
-        _click_visible_text_button(page, ("Lúc khác",), timeout_ms=100)
+    async def test_a_disabled_next_button_does_not(self):
+        await self.show('<div role="button" aria-label="Next" aria-disabled="true">Next</div>')
+        with self.assertRaises(TimeoutError):
+            await fb._wait_for_reel_safe(self.page, timeout_seconds=1.2)
 
-        page.get_by_text.assert_called_once_with("Lúc khác", exact=True)
-        button.scroll_into_view_if_needed.assert_called_once_with()
-        button.click.assert_called_once_with(force=True)
+    async def test_the_safe_verdict_with_a_usable_button_ends_the_upload_wait_without_a_100_percent_row(self):
+        await self.show('<p>Your reel is safe to publish</p><div role="button" aria-label="Post">Post</div>')
+        await fb._wait_for_upload_complete(self.page, timeout_seconds=2)
 
-    def test_missing_required_text_button_fails(self):
-        page = Mock()
-        matches = Mock()
-        matches.count.return_value = 0
-        page.get_by_text.return_value = matches
+    async def test_the_copyright_verdict_with_a_usable_button_ends_the_upload_wait(self):
+        await self.show(
+            "<p>Bạn có thể bắt đầu rồi! Chúng tôi không phát hiện vấn đề nào về bản quyền.</p>"
+            '<div role="button" aria-label="Đăng">Đăng</div>'
+        )
+        await fb._wait_for_upload_complete(self.page, timeout_seconds=2)
 
+    async def test_the_100_percent_row_ends_the_upload_wait(self):
+        await self.show('<div><span><i aria-label="Upload complete"></i></span>100%</div>')
+        await fb._wait_for_upload_complete(self.page, timeout_seconds=2)
+
+    async def test_a_hidden_100_percent_row_does_not(self):
+        await self.show('<div style="display:none"><span><i aria-label="Upload complete"></i></span>100%</div>')
+        with self.assertRaises(TimeoutError):
+            await fb._wait_for_upload_complete(self.page, timeout_seconds=1.2)
+
+    async def test_the_upload_wait_reports_progress_while_waiting(self):
+        await self.show("<p>uploading</p>")
+        seen = []
+        with patch.object(fb.async_wait, "sleep", fb.async_wait.sleep):
+            with self.assertRaises(TimeoutError):
+                await fb._wait_for_upload_complete(self.page, timeout_seconds=1.2, on_progress=lambda *a: seen.append(a))
+        self.assertEqual(seen, [(0, 1.2)])  # the first report comes at once, then every 30 seconds
+
+
+class ClickTests(PageCase):
+    async def test_the_later_text_clicks_its_button_ancestor(self):
+        await self.show(
+            '<div role="button" id="b" onclick="window.hit = (window.hit||0)+1"><span>Lúc khác</span></div>'
+        )
+        self.assertTrue(await fb._click_visible_text_button(self.page, ("Lúc khác",), timeout_ms=2000))
+        self.assertEqual(await self.page.evaluate("window.hit"), 1)
+
+    async def test_a_disabled_button_is_not_clicked(self):
+        await self.show('<div role="button" aria-disabled="true" onclick="window.hit=1"><span>Lúc khác</span></div>')
+        self.assertFalse(await fb._click_visible_text_button(self.page, ("Lúc khác",), timeout_ms=600, required=False))
+        self.assertIsNone(await self.page.evaluate("window.hit"))
+
+    async def test_a_missing_required_text_button_fails(self):
+        await self.show("<p>nothing</p>")
         with self.assertRaisesRegex(TimeoutError, "Lúc khác"):
-            _click_visible_text_button(page, ("Lúc khác",), timeout_ms=1)
+            await fb._click_visible_text_button(self.page, ("Lúc khác",), timeout_ms=300)
 
-    def test_optional_later_button_can_be_absent(self):
-        page = Mock()
-        matches = Mock()
-        matches.count.return_value = 0
-        page.get_by_text.return_value = matches
+    async def test_an_optional_button_can_be_absent(self):
+        await self.show("<p>nothing</p>")
+        self.assertFalse(await fb._click_visible_text_button(self.page, ("Lúc khác",), timeout_ms=300, required=False))
 
-        clicked = _click_visible_text_button(
-            page,
-            ("Lúc khác",),
-            timeout_ms=1,
-            required=False,
+    async def test_aria_button_picks_the_visible_enabled_one(self):
+        await self.show(
+            '<div role="button" aria-label="Đăng" aria-disabled="true" onclick="window.hit=\'off\'">a</div>'
+            '<div role="button" aria-label="Đăng" style="display:none" onclick="window.hit=\'hidden\'">b</div>'
+            '<div role="button" aria-label="Đăng" onclick="window.hit=\'on\'">c</div>'
+        )
+        await fb._click_aria_button(self.page, ("Đăng", "Post"), timeout_ms=2000)
+        self.assertEqual(await self.page.evaluate("window.hit"), "on")
+
+
+class ConfirmationTests(PageCase):
+    async def test_visible_success_text(self):
+        await self.show("<p>View reel</p>")
+        self.assertEqual(await fb._facebook_publish_confirmation_signal(self.page), 'text="View reel"')
+
+    async def test_the_processing_toast(self):
+        await self.show(
+            '<div role="dialog"><div aria-label="Đăng"></div></div>'
+            '<div role="alert">Bài viết của bạn đang được xử lý.</div>'
+        )
+        # "Bài viết của bạn đang được xử lý" is also a listed success text, so either signal is a confirmation.
+        self.assertTrue(await fb._facebook_publish_confirmation_signal(self.page))
+
+    async def test_a_toast_that_is_not_a_listed_text_is_read_from_the_alert(self):
+        await self.show('<div role="dialog"><div aria-label="Post"></div></div><div role="alert">It was shared</div>')
+        self.assertIn("toast=", await fb._facebook_publish_confirmation_signal(self.page))
+
+    async def test_the_composer_closing_is_a_signal(self):
+        await self.show('<div aria-label="Photo/video">main page</div>')
+        self.assertEqual(
+            await fb._facebook_publish_confirmation_signal(self.page), 'dialog_closed="composer dismissed"'
         )
 
-        self.assertFalse(clicked)
+    async def test_the_composer_still_open_is_not(self):
+        await self.show('<div role="dialog"><div aria-label="Post"></div></div><div aria-label="Photo/video"></div>')
+        self.assertEqual(await fb._facebook_publish_confirmation_signal(self.page), "")
 
-    def test_publish_confirmation_accepts_visible_success_text(self):
-        page = Mock()
-
-        def get_by_text(text, exact=False):
-            item = Mock()
-            item.is_visible.return_value = text == "View reel"
-            matches = Mock()
-            matches.count.return_value = 1
-            matches.nth.return_value = item
-            return matches
-
-        page.get_by_text.side_effect = get_by_text
-        page.url = "https://www.facebook.com/me"
-
-        signal = _facebook_publish_confirmation_signal(page)
-
-        self.assertEqual(signal, 'text="View reel"')
-
-    def test_publish_confirmation_wait_polls_until_signal_appears(self):
-        page = Mock()
-        with (
-            patch(
-                "profile_automation.uploaders.facebook_uploader._facebook_publish_confirmation_signal",
-                side_effect=["", 'text="Reel published"'],
-            ) as confirmation,
-            patch(
-                "profile_automation.uploaders.facebook_uploader.time.monotonic",
-                side_effect=[10, 10],
-            ),
-            patch("profile_automation.uploaders.facebook_uploader.time.sleep") as sleep,
-        ):
-            signal = _wait_for_facebook_publish_confirmation(page)
-
+    async def test_the_wait_polls_until_a_signal_appears(self):
+        await self.show('<div role="dialog"><div aria-label="Post"></div></div>')
+        await self.page.evaluate("setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<p>Reel published</p>'), 700)")
+        signal = await fb._wait_for_facebook_publish_confirmation(self.page, timeout_seconds=10)
         self.assertEqual(signal, 'text="Reel published"')
-        self.assertEqual(confirmation.call_count, 2)
-        sleep.assert_called_once_with(2)
 
-    def test_publish_confirmation_accepts_processing_toast(self):
-        page = Mock()
-        # Text matching returns nothing
-        page.get_by_text.return_value.count.return_value = 0
-        page.url = "https://www.facebook.com/profile.php?id=123"
-
-        toast = Mock()
-        toast.inner_text.return_value = "Bài viết của bạn đang được xử lý. Chúng tôi sẽ thông báo khi có thể xem bài viết."
-        alerts = Mock()
-        alerts.count.return_value = 1
-        alerts.nth.return_value = toast
-
-        composer_dialog = Mock()
-        composer_dialog.count.return_value = 1
-        composer_dialog.first.is_visible.return_value = True
-
-        def locator_mock(selector):
-            if "alert" in selector:
-                return alerts
-            if "dialog" in selector:
-                return composer_dialog
-            return Mock(count=Mock(return_value=0))
-
-        page.locator.side_effect = locator_mock
-
-        signal = _facebook_publish_confirmation_signal(page)
-        self.assertIn("toast=", signal)
-        self.assertIn("Bài viết của bạn đang được xử lý", signal)
-
-    def test_publish_confirmation_accepts_closed_composer_dialog(self):
-        page = Mock()
-        page.get_by_text.return_value.count.return_value = 0
-        page.url = "https://www.facebook.com/profile.php?id=123"
-
-        alerts = Mock(count=Mock(return_value=0))
-        composer_dialog = Mock(count=Mock(return_value=0))
-        main_indicators = Mock(count=Mock(return_value=1))
-        main_indicators.first.is_visible.return_value = True
-
-        def locator_mock(selector):
-            if "alert" in selector:
-                return alerts
-            if "dialog" in selector:
-                return composer_dialog
-            if "Ảnh/video" in selector:
-                return main_indicators
-            return Mock(count=Mock(return_value=0))
-
-        page.locator.side_effect = locator_mock
-
-        signal = _facebook_publish_confirmation_signal(page)
-        self.assertEqual(signal, 'dialog_closed="composer dismissed"')
+    async def test_the_wait_gives_up_with_an_empty_signal(self):
+        await self.show('<div role="dialog"><div aria-label="Post"></div></div>')
+        self.assertEqual(await fb._wait_for_facebook_publish_confirmation(self.page, timeout_seconds=0.3), "")
 
 
-class CheckpointTests(unittest.TestCase):
-    def test_locked_account_stops_the_wait_at_once(self):
-        from types import SimpleNamespace
-        from profile_automation.uploaders import facebook_uploader as module
-
-        page = SimpleNamespace(url="https://www.facebook.com/checkpoint/828281030927956/", locator=lambda *_: None)
+class CheckpointTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_locked_account_stops_the_wait_at_once(self):
+        page = SimpleNamespace(
+            url="https://www.facebook.com/checkpoint/828281030927956/",
+            locator=lambda *_: None,
+            get_by_text=lambda *a, **k: SimpleNamespace(or_=lambda other: other),
+        )
         with self.assertRaisesRegex(RuntimeError, "khoá"):
-            module._wait_for_upload_complete(page)
+            await fb._wait_for_upload_complete(page)
+        with self.assertRaisesRegex(RuntimeError, "khoá"):
+            await fb._wait_for_reel_safe(page)
 
-    def test_normal_page_passes(self):
-        from types import SimpleNamespace
-        from profile_automation.uploaders import facebook_uploader as module
+    def test_a_normal_page_passes(self):
+        fb._raise_if_checkpoint(SimpleNamespace(url="https://www.facebook.com/me"))
 
-        module._raise_if_checkpoint(SimpleNamespace(url="https://www.facebook.com/me"))
+
+FAKE_ME = """<!doctype html><html><body>
+<div id="main" aria-label="Photo/video" hidden></div>
+<div role="button" aria-label="Photo/video" id="pick" onclick="document.getElementById('file').click()">Photo/video</div>
+<input type="file" id="file" accept="video/*" hidden>
+<div id="up" hidden><div><span><i aria-label="Upload complete"></i></span>100%</div></div>
+<div id="nextbar" hidden><div role="button" aria-label="Next" id="next">Next</div></div>
+<div id="captionstep" hidden>
+  <div contenteditable="true" role="textbox" aria-placeholder="Describe your reel..." style="min-height:30px;border:1px solid"></div>
+  <div role="button" aria-label="Post" id="post">Post</div>
+</div>
+<div id="toast" role="alert"></div>
+<script>
+  const $ = id => document.getElementById(id);
+  $('file').addEventListener('change', () => { setTimeout(() => { $('up').hidden = false; $('nextbar').hidden = false; }, 400); });
+  $('next').onclick = () => { $('nextbar').hidden = true; $('captionstep').hidden = false; };
+  $('post').onclick = async () => {
+    window.__caption = document.querySelector('[role=textbox]').innerText;
+    $('captionstep').hidden = true;
+    await fetch('/api/posted', {method: 'POST', body: window.__caption});
+    $('toast').innerText = window.__toast || '';
+  };
+</script></body></html>"""
+
+REELS_BEFORE = '<a href="/reel/111">a</a><a href="/reel/100">b</a>'
+REELS_AFTER = '<a href="/reel/222">new</a>' + REELS_BEFORE
+
+
+def video_with(desc="Xin chào #relay"):
+    return DouyinVideo(
+        aweme_id="999", share_url="", desc=desc, create_time=0, duration_ms=20000,
+        like_count=0, play_count=0, author_uid="1", author_nickname="n",
+    )
+
+
+class FacebookUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = folder.name
+        patcher = patch.object(live_view, "live_dir", return_value=Path(folder.name) / "live")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.profile = {"id": "1", "facebook": {"enabled": True}, "browser": {"provider": "local_chromium"}}
+        self.posted = []
+
+    async def serve(self, harness, *, toast="Your reel is being published", reels_after=REELS_AFTER, me=FAKE_ME):
+        state = {"posted": False}
+
+        async def handler(route, request):
+            url = request.url
+            if url.endswith("/api/posted"):
+                state["posted"] = True
+                self.posted.append(request.post_data)
+                await route.fulfill(status=200, body="{}")
+            elif url.endswith("/reels"):
+                body = reels_after if state["posted"] else REELS_BEFORE
+                await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=f"<body>{body}</body>")
+            else:
+                page = me.replace("window.__toast || ''", repr(toast))
+                await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=page)
+
+        await harness.route("https://www.facebook.com/**", handler)
+
+    @unittest.skipUnless(browser_executable(), "needs Chrome or Edge installed")
+    async def test_posts_the_reel_and_records_its_link(self):
+        video = fake_video(self.dir)
+        self.profile["_runtime_caption"] = "Mô tả thử #relay"
+        with patch.object(fb, "REEL_LOOKUP_RELOAD_SECONDS", 1):
+            async with Harness(MODULE) as harness:
+                await self.serve(harness)
+                ok = await fb.FacebookUploader().upload(video, video_with(), self.profile)
+        self.assertTrue(ok)
+        self.assertEqual(self.posted, ["Mô tả thử #relay"])  # exactly one post, with the caption
+        self.assertEqual(self.profile[POST_URL_KEY], "https://www.facebook.com/reel/222")
+
+    @unittest.skipUnless(browser_executable(), "needs Chrome or Edge installed")
+    async def test_no_confirmation_after_posting_is_unconfirmed_not_failed(self):
+        video = fake_video(self.dir)
+        with patch.object(fb, "_wait_for_facebook_publish_confirmation", lambda page: _empty()):
+            async with Harness(MODULE) as harness:
+                await self.serve(harness)
+                with self.assertRaises(UploadUnconfirmed):
+                    await fb.FacebookUploader().upload(video, video_with(), self.profile)
+        self.assertEqual(len(self.posted), 1)
+
+    @unittest.skipUnless(browser_executable(), "needs Chrome or Edge installed")
+    async def test_a_locked_account_fails_before_anything_is_uploaded(self):
+        video = fake_video(self.dir)
+        async with Harness(MODULE) as harness:
+            async def handler(route, request):
+                await route.fulfill(
+                    status=200, content_type="text/html; charset=utf-8",
+                    body="<script>history.replaceState({}, '', '/checkpoint/123/')</script>locked",
+                )
+
+            await harness.route("https://www.facebook.com/**", handler)
+            ok = await fb.FacebookUploader().upload(video, video_with(), self.profile)
+        self.assertFalse(ok)
+        self.assertIn("khoá", self.profile[UPLOAD_ERROR_KEY])
+
+
+async def _empty():
+    return ""
+
+
+
 
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class FacebookReelUrlTests(unittest.TestCase):
-    def test_reels_tab_url_for_numeric_and_vanity_profiles(self):
-        from profile_automation.uploaders.facebook_uploader import reels_tab_url
-
-        self.assertEqual(
-            reels_tab_url("https://www.facebook.com/profile.php?id=61591820282439"),
-            "https://www.facebook.com/profile.php?id=61591820282439&sk=reels_tab",
-        )
-        self.assertEqual(reels_tab_url("https://www.facebook.com/jett.valorant/"), "https://www.facebook.com/jett.valorant/reels")
-        self.assertEqual(reels_tab_url("https://example.com/x"), "")
-        self.assertEqual(reels_tab_url(""), "")
-
-    def test_reel_ids_keep_page_order_and_drop_repeats_and_the_bare_reel_link(self):
-        from profile_automation.uploaders.facebook_uploader import reel_ids_from_hrefs
-
-        hrefs = [
-            "https://www.facebook.com/reel/",
-            "https://www.facebook.com/reel/1675266710871198/",
-            "https://www.facebook.com/reel/2404249740384235/?s=tab",
-            "https://www.facebook.com/reel/1675266710871198/",
-        ]
-
-        self.assertEqual(reel_ids_from_hrefs(hrefs), ["1675266710871198", "2404249740384235"])
-
-    def test_the_new_reel_is_the_first_id_not_seen_before(self):
-        from profile_automation.uploaders.facebook_uploader import new_reel_url
-
-        self.assertEqual(new_reel_url(["2", "3"], ["9", "2", "3"]), "https://www.facebook.com/reel/9")
-        self.assertEqual(new_reel_url(["2", "3"], ["2", "3"]), "")
-        self.assertEqual(new_reel_url(["2"], []), "")

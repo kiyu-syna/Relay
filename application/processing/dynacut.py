@@ -16,7 +16,6 @@ def is_installed() -> bool:
 
 
 def status(settings: dict) -> dict:
-    """On when the person switched it on; until they choose, on if DynaCut is on this computer."""
+    """There is no switch: DynaCut is used whenever it is on this computer."""
     installed = is_installed()
-    chosen = settings.get(SETTING_KEY)
-    return {"installed": installed, "enabled": chosen if isinstance(chosen, bool) else installed}
+    return {"installed": installed, "enabled": installed}

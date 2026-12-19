@@ -1,11 +1,11 @@
 import { LoaderCircle, Send, WandSparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { request } from "../../shared/api/client";
-import { DateTimeField } from "../../shared/components/DateTimeFields";
 import { useI18n } from "../../shared/i18n";
 import type { PlatformKey, PublishBatchResult } from "../../shared/types";
 import { usePublishTargets } from "../publishing/hooks/usePublishTargets";
-import { TargetMatrix } from "../publishing/TargetMatrix";
+import { SchedulePicker } from "../publishing/SchedulePicker";
+import { TargetPicker } from "../publishing/TargetPicker";
 import { defaultBatchName, minimumScheduleValue } from "../publishing/utils";
 import "../publishing/publishing.css";
 import CaptionBox from "./CaptionBox";
@@ -51,6 +51,8 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
     lastTargets = targets;
   }, [targets]);
 
+  // Fixed while the time is being chosen, so a minute passing does not turn a fresh choice red.
+  const [scheduleMin, setScheduleMin] = useState(minimumScheduleValue);
   const tooSoon = Boolean(draft.scheduledAt) && !(new Date(draft.scheduledAt).getTime() > Date.now() + 30_000);
   const caption = fillOriginal(draft.caption, description);
   const missing = !caption
@@ -115,8 +117,8 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
       change({
         sent: { jobs: result.jobs },
         done: when
-          ? l(`Đã đặt lịch đăng (${result.job_count} tác vụ).`, `Scheduled (${result.job_count} jobs).`, `已排期（${result.job_count} 个任务）。`)
-          : l(`Đã đưa vào hàng đợi đăng (${result.job_count} tác vụ).`, `Queued for publishing (${result.job_count} jobs).`, `已加入发布队列（${result.job_count} 个任务）。`),
+          ? l(`Đã đặt lịch đăng.`, `Scheduled (${result.job_count} jobs).`, `已排期（${result.job_count} 个任务）。`)
+          : l(`Đã đưa vào hàng đợi đăng.`, `Queued for publishing (${result.job_count} jobs).`, `已加入发布队列（${result.job_count} 个任务）。`),
       });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -146,27 +148,24 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
         </button>
       </div>
 
-      <div className="pc-time-cell">
-        <div className="pc-mode" role="radiogroup" aria-label={l("Giờ đăng", "Publish time", "发布时间")}>
-          <button type="button" role="radio" aria-checked={!draft.scheduledAt} className={!draft.scheduledAt ? "active" : ""} onClick={() => change({ scheduledAt: "" })}>
-            {l("Đăng ngay", "Now", "立即")}
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={Boolean(draft.scheduledAt)}
-            className={draft.scheduledAt ? "active" : ""}
-            onClick={() => {
-              if (!draft.scheduledAt) change({ scheduledAt: minimumScheduleValue() });
-            }}
-          >
-            {l("Hẹn giờ", "Schedule", "定时")}
-          </button>
+      <section className="pc-sec">
+        <h4>{l("Đăng lên", "Publish to", "发布到")}</h4>
+        <div className="pc-card2">
+          <div className="pc-field">
+            <TargetPicker profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} />
+          </div>
+          <div className="pc-field">
+            <span>{l("Khi nào đăng", "When to post", "发布时间")}</span>
+            <SchedulePicker value={draft.scheduledAt} min={scheduleMin} onChange={(next) => {
+              if (next && !draft.scheduledAt) {
+                const fresh = minimumScheduleValue();
+                setScheduleMin(fresh);
+                change({ scheduledAt: fresh });
+              } else change({ scheduledAt: next });
+            }} />
+          </div>
         </div>
-        {draft.scheduledAt && <DateTimeField min={minimumScheduleValue()} value={draft.scheduledAt} onChange={(next) => change({ scheduledAt: next })} />}
-      </div>
-
-      <TargetMatrix profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} />
+      </section>
 
       <div className="disc-publish-end">
         <PublishStatus
@@ -185,7 +184,7 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
         <button className="primary-button pc-submit" disabled={Boolean(missing) || Boolean(draft.done) || submitting || writing} onClick={() => void publish()}>
           <Send size={14} />
           {submitting
-            ? l("Đang tạo tác vụ...", "Creating jobs...", "正在创建任务...")
+            ? l("Đang gửi...", "Creating jobs...", "正在创建任务...")
             : draft.scheduledAt
               ? l("Đặt lịch đăng", "Schedule", "定时发布")
               : l("Đăng ngay", "Publish now", "立即发布")}

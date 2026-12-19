@@ -10,9 +10,14 @@ from desktop_backend.schemas import (
     PublisherReadyCheckPayload,
 )
 from application.publishing.manual_publish_service import ManualPublishItem, ManualPublishRequest, ManualPublishTarget
+from services.browser import live_view
 
 
 def register_routes(app, context, protected) -> None:
+    @app.get("/api/publisher/live", dependencies=protected)
+    def publisher_live() -> dict:
+        return {"shots": live_view.snapshot()}
+
     @app.post(
         "/api/publisher/douyin-selections",
         dependencies=protected,
@@ -97,7 +102,9 @@ def register_routes(app, context, protected) -> None:
         result = context.manual_publish.list_jobs(limit=limit)
         for row in result.get("jobs") or []:
             row["media_available"] = (
-                downloaded_video(context, str(row.get("profile_id") or ""), str(row.get("video_id") or ""))
+                downloaded_video(
+                    context, str(row.get("profile_id") or ""), str(row.get("video_id") or ""), job=row
+                )
                 is not None
             )
         return result
@@ -155,6 +162,7 @@ def register_routes(app, context, protected) -> None:
                             file_path=item.file_path,
                             caption=item.caption,
                             scheduled_at=item.scheduled_at,
+                            cover_path=item.cover_path,
                         )
                         for item in payload.items
                     ),

@@ -163,9 +163,7 @@ fn extension_port() -> String {
     std::env::var("DYNA_EXTENSION_PORT").unwrap_or_else(|_| "8765".into())
 }
 
-/// A backend left behind by an earlier run (closed with Ctrl+C, a crash...) keeps the fixed
-/// port and makes the next start time out. Stop it, but only when its parent app is gone, so a
-/// Relay that is still running is never touched.
+/// Something else holding the fixed port makes the start time out; release_port.ps1 says what may be stopped.
 fn release_stale_backend_port() {
     let Ok(port) = extension_port().parse::<u16>() else {
         return;
@@ -180,15 +178,7 @@ fn release_stale_backend_port() {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let script = format!(
-            "Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue | ForEach-Object {{ \
-$p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $_.OwningProcess); \
-if (-not $p -or $p.CommandLine -notmatch 'desktop_backend\\.api|DynaBackend') {{ return }}; \
-$top = $p; $owner = $null; \
-while ($true) {{ $owner = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $top.ParentProcessId); \
-if ($owner -and $owner.CommandLine -match 'desktop_backend\\.api|DynaBackend') {{ $top = $owner }} else {{ break }} }}; \
-if (-not $owner) {{ taskkill /PID $top.ProcessId /T /F | Out-Null }} }}"
-        );
+        let script = format!("$port = {port}\n{}", include_str!("release_port.ps1"));
         let _ = Command::new("powershell")
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .creation_flags(0x0800_0000)
@@ -448,7 +438,10 @@ async fn wait_for_backend(state: &BackendState) -> Result<Value, String> {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    Err("Python backend startup timed out".into())
+    Err(format!(
+        "Relay chưa khởi động được. Có thể một Relay khác đang dùng cổng {}; hãy đóng nó rồi mở lại.",
+        extension_port()
+    ))
 }
 
 fn validate_request(request: &ApiRequest) -> Result<(reqwest::Method, Duration), String> {

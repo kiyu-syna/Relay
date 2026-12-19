@@ -1,0 +1,259 @@
+/* Profiles page. Pattern: a profile list on the left (like a settings nav), one column of cards on the right.
+   Each card = title + one-line description, then rows. Label above input, switch on the right of a row. */
+.rp { height: 100%; min-height: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 0; margin: -8px -10px 0; border-top: 1px solid var(--border); }
+.rp input:not([type="checkbox"]), .rp select, .rp textarea { width: 100%; min-height: 34px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; }
+.rp textarea { padding: 9px 10px; line-height: 1.55; resize: vertical; }
+.rp input:focus, .rp select:focus, .rp textarea:focus { border-color: var(--accent); outline: 3px solid color-mix(in srgb, var(--accent) 18%, transparent); outline-offset: 0; }
+.rp input::placeholder, .rp textarea::placeholder { color: var(--muted); opacity: .75; }
+.rp input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; accent-color: var(--accent-strong); }
+
+/* --- Profile list ----------------------------------------------------------------------------------------------- */
+.rp-nav { min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 18px 12px 12px; border-right: 1px solid var(--border); background: var(--chrome); }
+.rp-nav-top { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
+.rp-nav-top h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.rp-search { position: relative; }
+.rp-search svg { position: absolute; top: 50%; left: 11px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.rp-search input { padding-left: 32px !important; }
+.rp-nav-list { min-height: 0; flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.rp-nav-item { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
+.rp-nav-item:hover { background: var(--surface-2); }
+.rp-nav-item.active { background: var(--surface-3); }
+.rp-avatar { width: 34px; height: 34px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--surface-3); color: var(--text-2); font-size: 13px; font-weight: 600; }
+.rp-nav-item.active .rp-avatar:not(.img) { background: var(--accent-strong); color: #fff; }
+.rp-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.rp-nav-copy { min-width: 0; display: grid; }
+.rp-nav-copy strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.rp-nav-copy small { color: var(--muted); font-size: 11.5px; }
+.rp-nav-item .platform-marks { display: flex; flex-wrap: nowrap; gap: 2px; }
+.rp-nav-item .platform-marks span { width: 20px; height: 20px; padding: 0; gap: 0; justify-content: center; border: 0; font-size: 0; }
+.rp-nav-empty { margin: 16px 6px; color: var(--muted); font-size: 12.5px; }
+
+/* --- Page ------------------------------------------------------------------------------------------------------- */
+.rp-main { min-height: 0; overflow: auto; padding: 28px 32px 48px; }
+.rp-page { max-width: 860px; margin: 0 auto; display: grid; gap: 18px; }
+.rp-header { display: flex; align-items: center; gap: 16px; padding-bottom: 6px; }
+.rp-header-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.rp .rp-name { max-width: 420px; min-height: 36px; margin-left: -10px; padding: 2px 10px; border-color: transparent; background: transparent; font-size: 22px; font-weight: 700; }
+.rp .rp-name:hover { border-color: var(--border); }
+.rp .rp-name:focus { background: var(--surface); }
+.rp-header-copy p { margin: 0; color: var(--muted); font-size: 12.5px; }
+
+.rp-icon { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text-2); cursor: pointer; }
+.rp-icon:hover { color: var(--text); background: var(--surface-3); }
+.rp-icon.danger:hover { color: var(--danger); background: var(--danger-soft); border-color: var(--danger); }
+.rp-menu { position: relative; }
+.rp-menu-pop { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; min-width: 190px; padding: 4px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-2); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+.rp-menu-pop button { width: 100%; height: 34px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--danger); font-size: 13px; cursor: pointer; }
+.rp-menu-pop button:hover { background: var(--danger-soft); }
+
+.rp-button { height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.rp-button:hover:not(:disabled) { background: var(--surface-3); }
+.rp-button:disabled { opacity: .5; cursor: default; }
+.rp-button.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+.rp-button.on i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.rp-button.primary { border-color: var(--accent-strong); background: var(--accent-strong); color: #fff; }
+.rp-button.primary:hover:not(:disabled) { background: var(--accent-strong-hover); }
+.rp-button.danger { border-color: var(--danger); background: var(--danger); color: #fff; }
+.rp-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; }
+.rp-link:hover { color: var(--danger); }
+
+.rp-alert { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-size: 13px; }
+.rp-alert.ok { border-color: var(--success); background: var(--success-soft); color: var(--success); }
+.rp-alert button { margin-left: auto; padding: 4px 10px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+
+/* --- Cards ------------------------------------------------------------------------------------------------------ */
+.rp-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.rp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 22px; }
+.rp-card-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 650; }
+.rp-card-head p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.rp-count { padding: 1px 8px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: 11.5px; font-style: normal; font-weight: 500; }
+.rp-body { display: grid; gap: 16px; padding: 4px 22px 22px; }
+.rp-inline { display: flex; align-items: center; gap: 8px; }
+.rp-inline > input { flex: 1; min-width: 0; }
+.rp-browser-modes { flex-wrap: wrap; }
+.rp-card-head .profile-sign-in-actions { margin: 0; }
+.rp-card-head .primary-button { min-height: 34px; padding: 0 14px; border-radius: 8px; font-size: 13px; }
+
+.rp-field { display: grid; gap: 7px; }
+.rp-field > span { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 12.5px; font-weight: 600; }
+.rp-field > span em { color: var(--muted); font-size: 12px; font-style: normal; font-weight: 400; }
+.rp-note { margin: -4px 0 0; color: var(--muted); font-size: 12.5px; }
+
+.rp-segment { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 10px; background: var(--surface-3); }
+.rp-segment button { height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 13px; cursor: pointer; }
+.rp-segment button:hover { color: var(--text); }
+.rp-segment button.on { background: var(--surface); box-shadow: 0 0 0 1px var(--border-strong); color: var(--text); font-weight: 600; }
+
+/* Platform rows. */
+.rp-rows { border-top: 1px solid var(--border); }
+.rp-row { padding: 14px 22px; border-bottom: 1px solid var(--border); }
+.rp-row:last-child { border-bottom: 0; }
+.rp-row-main { display: flex; align-items: center; gap: 14px; }
+.rp-logo { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.rp-row-text { min-width: 0; flex: 1; }
+.rp-row-text strong { font-size: 14px; font-weight: 600; }
+.rp-row-text p { margin: 1px 0 0; color: var(--muted); font-size: 12px; }
+.rp-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; margin: 14px 0 2px 52px; }
+.rp-fields { align-items: start; }
+.rp-fields label { display: grid; gap: 6px; align-content: start; }
+.rp-fields label > span { color: var(--text-2); font-size: 12px; font-weight: 500; }
+.rp-fields .rp-check { display: flex; align-items: center; gap: 8px; align-self: end; min-height: 34px; color: var(--text-2); font-size: 12.5px; }
+.rp-row small.platform-sign-in { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 11.5px; }
+.rp-row small.platform-sign-in.success { background: var(--success-soft); color: var(--success); }
+.rp-row small.platform-sign-in.warning { background: var(--warning-soft); color: var(--warning); }
+.rp-row small.platform-sign-in.danger { background: var(--danger-soft); color: var(--danger); }
+.rp-row small.platform-sign-in.info { background: var(--accent-soft); color: var(--accent); }
+.rp-hours { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.rp-hours input { width: 150px !important; }
+
+/* Switch. */
+.rp-switch { position: relative; flex: none; display: inline-block; width: 38px; height: 22px; cursor: pointer; }
+.rp-switch input { position: absolute; inset: 0; width: 100% !important; height: 100%; min-height: 0 !important; margin: 0; opacity: 0; cursor: pointer; }
+.rp-switch i { position: absolute; inset: 0; border-radius: 999px; background: var(--border-strong); transition: background 120ms ease; pointer-events: none; }
+.rp-switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left 120ms ease; }
+.rp-switch input:checked + i { background: var(--accent-strong); }
+.rp-switch input:checked + i::after { left: 19px; }
+.rp-switch input:focus-visible + i { outline: 3px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* Reused pieces. */
+.rp .run-mode-switch { background: var(--surface-3); border-radius: 9px; }
+.rp .run-mode-switch label { height: 28px; font-size: 12.5px; }
+.rp .prompt-test { margin: 0; }
+.rp .prompt-test .secondary-button { min-height: 34px; border-radius: 8px; }
+
+/* Sources. */
+.rp-bulk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.rp-sources { display: grid; gap: 8px; }
+.rp-source { display: grid; grid-template-columns: 110px minmax(120px, 0.8fr) minmax(160px, 1.4fr) auto auto auto; align-items: center; gap: 8px; }
+
+/* Dialogs. */
+.rp-modal { width: min(440px, calc(100vw - 48px)); }
+.rp-confirm { margin: 0; color: var(--text-2); font-size: 13.5px; line-height: 1.6; }
+
+@media (max-width: 1000px) {
+  .rp { grid-template-columns: 220px minmax(0, 1fr); }
+  .rp-main { padding: 20px 18px 40px; }
+  .rp-source { grid-template-columns: 1fr 1fr auto auto auto; }
+  .rp-source > input.mono { grid-column: 1 / -1; order: 5; }
+}
+
+/* Fixes after the first look. */
+.rp input.rp-name { max-width: 420px; min-height: 38px; margin-left: -10px; padding: 2px 10px; border-color: transparent; background: transparent; font-size: 22px; font-weight: 700; }
+.rp input.rp-name:hover { border-color: var(--border-strong); }
+.rp input.rp-name:focus { background: var(--surface); }
+.rp input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.rp input[type="number"]::-webkit-inner-spin-button, .rp input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.rp-fields .rp-check { grid-column: 1 / -1; white-space: nowrap; min-height: 0; }
+.rp-header .avatar-picker, .rp-header .avatar-button { width: 56px; height: 56px; }
+.rp-header .avatar-button img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.rp-header .avatar-button { border-radius: 50%; }
+
+/* The page fills the window: one grid row that is exactly the available height, each side scrolls on its own. */
+.rp { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.rp-nav, .rp-main { height: 100%; }
+
+/* Pin the page to its slot so nothing above it can scroll it away. */
+.page-fill:has(> .rp) { position: relative; overflow: hidden; }
+.rp { position: absolute; inset: 0; margin: 0; height: auto; border: 1px solid var(--border); border-radius: 12px; }
+.rp-nav { border-radius: 12px 0 0 12px; }
+
+/* From CreatorHub's DESIGN.md: soft borders, big radii, inset-grouped rows, 44x26 switches, instant press feedback. */
+.rp { --soft-line: color-mix(in srgb, var(--border) 60%, transparent); --spring-sheet: cubic-bezier(.32, .72, 0, 1); font-variant-numeric: tabular-nums; }
+.rp-card { border-color: var(--soft-line); border-radius: 18px; }
+.rp-card-head h3, .rp-nav-top h2, .rp input.rp-name { letter-spacing: -.02em; }
+.rp input:not([type="checkbox"]), .rp select, .rp textarea { border-color: transparent; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.rp input:not([type="checkbox"]):hover, .rp select:hover, .rp textarea:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.rp input:focus, .rp select:focus, .rp textarea:focus { background: var(--surface); border-color: var(--accent); outline: 3px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+.rp-button, .rp-icon { border-color: var(--soft-line); border-radius: 12px; transition: transform 160ms var(--spring-sheet), background 160ms; }
+.rp-button:active:not(:disabled), .rp-icon:active, .rp-nav-item:active { transform: scale(.97); }
+.rp-segment { border-radius: 14px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.rp-segment button { border-radius: 11px; transition: background 220ms var(--spring-sheet), box-shadow 220ms; }
+.rp-segment button.on { box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.rp-nav-item { border-radius: 12px; transition: background 160ms, transform 160ms var(--spring-sheet); }
+.rp-logo { border-color: transparent; border-radius: 12px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+/* Inset grouped: the hairline starts under the text, not at the card edge. */
+.rp-rows { border-top: 0; }
+.rp-row { position: relative; border-bottom: 0; }
+.rp-row + .rp-row::before { content: ""; position: absolute; top: 0; right: 22px; left: 74px; height: 1px; background: var(--soft-line); }
+/* Switch: 44x26 pill with a springy knob. */
+.rp-switch { width: 44px; height: 26px; }
+.rp-switch i::after { top: 3px; left: 3px; width: 20px; height: 20px; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: left 260ms cubic-bezier(.22, 1.14, .36, 1); }
+.rp-switch input:checked + i::after { left: 21px; }
+.rp-switch:active i::after { width: 24px; }
+.rp-switch input:checked:active + i::after { left: 17px; }
+.rp-modal { border-radius: 22px; }
+@media (prefers-reduced-motion: reduce) { .rp * { transition: none !important; } }
+@media (pointer: coarse) { .rp-button, .rp-icon, .rp-switch { min-height: 44px; } }
+
+/* CreatorHub extras: platform brand colours, sliding segmented marker, glass on floating surfaces. */
+.rp-row[data-platform="tiktok"] { --brand: #fe2c55; }
+.rp-row[data-platform="youtube"] { --brand: #ff0033; }
+.rp-row[data-platform="facebook"] { --brand: #1877f2; }
+.rp-row[data-platform="x"] { --brand: #8b8b8b; }
+.rp-row[data-platform="instagram"] { --brand: #e1306c; }
+.rp-row.on .rp-switch input:checked + i { background: var(--brand, var(--accent-strong)); }
+.rp-row.on .rp-logo { background: color-mix(in srgb, var(--brand, var(--accent)) 14%, transparent); }
+.rp-row.on .rp-fields input:focus, .rp-row.on .rp-fields select:focus { border-color: var(--brand); outline-color: color-mix(in srgb, var(--brand) 25%, transparent); }
+
+.rp-segment { position: relative; }
+.rp-segment::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 4)); border-radius: 11px; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform 320ms var(--spring-sheet); }
+.rp-segment button { position: relative; z-index: 1; }
+.rp-segment button.on { background: transparent; box-shadow: none; }
+
+.rp-nav { background: color-mix(in srgb, var(--chrome) 78%, transparent); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
+.rp-menu-pop { background: color-mix(in srgb, var(--surface-2) 82%, transparent); -webkit-backdrop-filter: blur(24px) saturate(190%); backdrop-filter: blur(24px) saturate(190%); border-color: var(--soft-line); border-radius: 14px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 14px 40px rgba(0, 0, 0, .3); animation: rp-pop 220ms cubic-bezier(.22, 1.14, .36, 1); transform-origin: top right; }
+@keyframes rp-pop { from { opacity: 0; transform: scale(.94) translateY(-4px); } }
+.modal-backdrop:has(.rp-modal) { -webkit-backdrop-filter: blur(10px) saturate(150%); backdrop-filter: blur(10px) saturate(150%); }
+.rp-modal { background: color-mix(in srgb, var(--surface) 88%, transparent); -webkit-backdrop-filter: blur(28px) saturate(190%); backdrop-filter: blur(28px) saturate(190%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 24px 60px rgba(0, 0, 0, .35); animation: rp-pop 260ms var(--spring-sheet); transform-origin: center; }
+@media (prefers-reduced-transparency: reduce) { .rp-nav, .rp-menu-pop, .rp-modal { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface); } }
+@media (prefers-reduced-motion: reduce) { .rp-segment::before { transition: none; } .rp-menu-pop, .rp-modal { animation: none; } }
+
+/* Hero: identity on top, browser settings in a toolbar underneath. */
+.rp-hero { border: 1px solid var(--soft-line); border-radius: 18px; background: var(--surface); }
+.rp-hero .rp-header { padding: 18px 22px; }
+.rp-toolbar { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--soft-line); }
+.rp-toolbar .rp-field { flex: 1; min-width: 0; display: block; }
+.rp-toolbar .rp-field > span { display: none; }
+.rp-toolbar .rp-field .rp-inline { width: 100%; }
+.rp-toolbar .rp-field input { flex: 1; }
+.rp-toolbar .run-mode-switch, .rp-toolbar .rp-button { flex: none; }
+@media (max-width: 1100px) { .rp-toolbar { flex-wrap: wrap; } .rp-toolbar .rp-field { flex-basis: 100%; } }
+.rp-toolbar .run-mode-switch { margin-right: 0; }
+
+/* Sign-in check status, right under the profile header: the note on the left, one compact chip per platform on the right. */
+.rp-check { display: grid; gap: 6px; padding: 12px 18px; border-top: 1px solid var(--soft-line); }
+.rp-check-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rp-check-note { flex: 1 1 auto; min-width: 0; color: var(--text-2); font-size: 12.5px; }
+.rp-check-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.rp-check-chip.success { background: color-mix(in srgb, #3fb950 16%, transparent); color: var(--text); }
+.rp-check-chip.warning { background: color-mix(in srgb, #d29922 20%, transparent); color: var(--text); }
+.rp-check-chip.danger { background: color-mix(in srgb, #f85149 18%, transparent); color: var(--text); }
+.rp-check-chip.info { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text-2); }
+.rp-check-problem { margin: 0; color: var(--text-2); font-size: 12px; }
+.rp-check-problem b { text-transform: capitalize; color: var(--text); }
+
+/* Per-platform options stay folded until asked for. */
+.rp-more { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 12.5px; cursor: pointer; }
+.rp-more:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.rp-more svg { transition: transform 0.15s; }
+.rp-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.rp-hint { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; line-height: 1.4; }
+.rp-fields .rp-check { flex-wrap: wrap; }
+.rp-fields .rp-check .rp-hint { flex-basis: 100%; white-space: normal; margin-left: 24px; }
+
+/* New-profile dialog: roomier, a calm focus ring instead of a heavy one. */
+.rp-modal.rp-modal-new { width: min(480px, calc(100vw - 48px)); }
+.rp-modal-new .modal-body { padding: 22px 24px 26px; }
+.rp-modal-new .rp-field { display: grid; gap: 8px; }
+.rp-modal-new .rp-field > span { font-size: 13px; font-weight: 600; color: var(--text); }
+.rp-modal-new .rp-field input { height: 44px; padding: 0 14px; border-radius: 12px; font-size: 14.5px; }
+.rp-modal-new .rp-field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.rp-modal-new .rp-hint { margin-top: 2px; }
+
+/* Daily publish times: label, field and a plain explanation stacked, right-aligned in the card header. */
+.rp-hours { display: grid; gap: 6px; justify-items: stretch; max-width: 280px; white-space: normal; }
+.rp-hours input { width: 100% !important; }
+.rp-browser-path { display: grid; gap: 6px; padding: 0 22px 14px; }
+.rp-browser-path > span { font-size: 12.5px; font-weight: 600; }
+.rp-browser-path > div { display: flex; gap: 8px; }
+.rp-browser-path input { flex: 1; min-width: 0; color: var(--text-2); }

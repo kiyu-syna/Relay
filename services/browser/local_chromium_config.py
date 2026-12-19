@@ -14,6 +14,7 @@ from services.browser.windows_secret_service import (
 
 
 SUPPORTED_NATIVE_BROWSER_NAMES = {"chrome.exe", "msedge.exe"}
+FINGERPRINT_CHROMIUM_MODE = "fingerprint_chromium"
 _STOCK_BROWSER_MARKERS = (
     "\\google\\chrome\\application\\chrome.exe",
     "\\microsoft\\edge\\application\\msedge.exe",
@@ -112,10 +113,26 @@ class LocalChromiumConfig:
     background: bool = True
     launch_timeout_ms: int = 60_000
     proxy: LocalProxyConfig | None = None
+    fingerprint_seed: int | None = None
 
     @property
     def key(self) -> str:
         return normalized_path(self.user_data_dir)
+
+
+def fingerprint_launch_args(seed: int | None) -> list[str]:
+    # The pinned build 150.0.7871.186 crashes its renderer on canvas/WebGL pixel reads while the canvas noise is on
+    # (upstream issues #94, #95, #104, #112, #114, #115), which takes down TikTok and BrowserScan. Everything else stays spoofed.
+    return [] if seed is None else [f"--fingerprint={seed}", "--disable-spoofing=canvas"]
+
+
+def browser_fingerprint_seed(browser: dict[str, Any]) -> int | None:
+    if browser.get("fingerprint_mode") != FINGERPRINT_CHROMIUM_MODE:
+        return None
+    seed = browser.get("fingerprint_seed")
+    if type(seed) is not int or not 1 <= seed <= 0xFFFFFFFF:
+        raise LocalChromiumError("Seed Fingerprint Chromium của hồ sơ không hợp lệ.")
+    return seed
 
 
 class LocalChromiumError(RuntimeError):
@@ -332,12 +349,26 @@ def _ensure_gemlogin_runtime_compatible(
         )
 
 
+def resolve_fingerprint_executable(value: str) -> Path:
+    executable = Path(value.strip())
+    if not executable.is_absolute() or not executable.is_file():
+        raise LocalChromiumError("Hãy chọn đường dẫn tuyệt đối đến chrome.exe của Fingerprint Chromium.")
+    executable = executable.resolve()
+    if (
+        executable.name.casefold() not in {"chrome.exe", "chromium.exe"}
+        or looks_like_stock_browser_path(executable)
+    ):
+        raise LocalChromiumError("Hồ sơ fingerprint cần Fingerprint Chromium, hãy chọn tệp chrome.exe của bản đó.")
+    return executable
+
+
 def _resolve_local_chromium_config(
     profile_config: dict[str, Any],
     *,
     allow_original_references: bool,
 ) -> LocalChromiumConfig:
     browser = dict((profile_config or {}).get("browser") or {})
+    fingerprint_seed = browser_fingerprint_seed(browser)
     user_data_value = str(browser.get("user_data_dir") or "").strip()
     executable_value = str(browser.get("executable_path") or "").strip()
     if not user_data_value:
@@ -355,7 +386,9 @@ def _resolve_local_chromium_config(
         )
     if not user_data_dir.is_dir():
         raise LocalChromiumError(f"User Data Directory không tồn tại: {user_data_dir}")
-    if not executable_path.is_file():
+    if fingerprint_seed is not None:
+        executable_path = resolve_fingerprint_executable(executable_value)
+    elif not executable_path.is_file():
         replacement = _replacement_stock_browser(executable_path)
         if replacement is None:
             raise LocalChromiumError(
@@ -395,39 +428,48 @@ def _resolve_local_chromium_config(
     except (TypeError, ValueError) as exc:
         raise LocalChromiumError("Thời gian chờ mở Chromium không hợp lệ.") from exc
 
-    proxy = None
-    proxy_data = dict(browser.get("proxy") or {})
-    if bool(proxy_data.get("enabled", False)):
-        server = str(proxy_data.get("server") or "").strip()
-        if not server:
-            raise LocalChromiumError("Proxy đã bật nhưng chưa có máy chủ.")
-        password = str(proxy_data.get("password") or "")
-        encrypted_password = str(proxy_data.get("password_encrypted") or "")
-        if not password and encrypted_password:
-            try:
-                password = unprotect_secret(encrypted_password)
-            except SecretProtectionError as exc:
-                raise LocalChromiumError(str(exc)) from exc
-        proxy = LocalProxyConfig(
-            server=server,
-            username=str(proxy_data.get("username") or "").strip(),
-            password=password,
-            bypass=str(proxy_data.get("bypass") or "").strip(),
-        )
-
     return LocalChromiumConfig(
         user_data_dir=user_data_dir.resolve(),
         executable_path=executable_path.resolve(),
         profile_directory=profile_directory,
-        headless=_headless(browser),
+        headless=fingerprint_seed is None and _headless(browser),
         background=bool(browser.get("background", True)),
         launch_timeout_ms=launch_timeout_ms,
-        proxy=proxy,
+        proxy=resolve_local_proxy_config(browser.get("proxy")),
+        fingerprint_seed=fingerprint_seed,
+    )
+
+
+def resolve_local_proxy_config(value: dict[str, Any] | None) -> LocalProxyConfig | None:
+    proxy = value or {}
+    if not proxy.get("enabled"):
+        return None
+    server = str(proxy.get("server") or "").strip()
+    if not server:
+        raise LocalChromiumError("Proxy đã bật nhưng chưa có máy chủ.")
+    password = str(proxy.get("password") or "")
+    encrypted_password = str(proxy.get("password_encrypted") or "")
+    if not password and encrypted_password:
+        try:
+            password = unprotect_secret(encrypted_password)
+        except SecretProtectionError as exc:
+            raise LocalChromiumError(str(exc)) from exc
+    return LocalProxyConfig(
+        server=server,
+        username=str(proxy.get("username") or "").strip(),
+        password=password,
+        bypass=str(proxy.get("bypass") or "").strip(),
     )
 
 
 def _headless(browser: dict[str, Any]) -> bool:
-    """The profile's own setting, unless runtime/state/browser_mode.json says how to run for now."""
+    """The profile's own setting, unless runtime/state/browser_mode.json says how to run for now.
+
+    A sign-in check sets ``force_headless`` in the profile's browser section: it never shows a window,
+    whatever the profile or the file say.
+    """
+    if browser.get("force_headless") is True:
+        return True
     try:
         path = Path(app_config.BASE_DIR) / "runtime" / "state" / "browser_mode.json"
         forced = json.loads(path.read_text(encoding="utf-8")).get("headless")

@@ -19,7 +19,7 @@ from services.runtime.activity_history_service import ActivityHistoryStore
 
 
 SCHEMA_VERSION = 1
-PLATFORMS = ("tiktok", "facebook", "youtube")
+PLATFORMS = ("tiktok", "facebook", "youtube", "x", "instagram")
 TERMINAL_STATUSES = {"completed", "cancelled", "ignored"}
 TERMINAL_JOB_RETENTION_DAYS = 30
 MAX_RETAINED_TERMINAL_JOBS = 500
@@ -209,6 +209,10 @@ class VideoJobStore:
             enabled.append("facebook")
         if profile.get("youtube", {}).get("enabled", False):
             enabled.append("youtube")
+        if profile.get("x", {}).get("enabled", False):
+            enabled.append("x")
+        if profile.get("instagram", {}).get("enabled", False):
+            enabled.append("instagram")
         normalized_source = str(source_platform or "").strip().casefold()
         return [platform for platform in enabled if platform != normalized_source]
 
@@ -549,6 +553,18 @@ class VideoJobStore:
             self._save_unlocked(data)
         self._record_history(profile_id, video_id, "status", status="caption_ready")
 
+    def set_cover(self, profile_id: str, video_id: str, cover_path: str) -> None:
+        """Remember the cover image the platforms should use for this job ("" clears it)."""
+        key = self.job_key(profile_id, video_id)
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            job = data["jobs"].get(key)
+            if not job:
+                raise KeyError(key)
+            job["cover_path"] = str(cover_path or "")
+            job["updated_at"] = _now()
+            self._save_unlocked(data)
+
     def set_batch(
         self,
         profile_id: str,
@@ -887,13 +903,15 @@ class VideoJobStore:
         )
         return result
 
-    def dismiss_job(self, profile_id: str, video_id: str, reason: str = "") -> Optional[dict]:
+    def dismiss_job(
+        self, profile_id: str, video_id: str, reason: str = "", *, source_key: str | None = None,
+    ) -> Optional[dict]:
         """Hide an inactive job from queues without deleting the user's media file."""
         key = self.job_key(profile_id, video_id)
         with _STORE_LOCK:
             data = self._load_unlocked()
             job = data["jobs"].get(key)
-            if not job:
+            if not job or (source_key is not None and job.get("source_key") != source_key):
                 return None
             if job.get("active"):
                 raise RuntimeError("Video đang được xử lý; hãy đợi hoàn tất hoặc hủy trước khi xóa.")

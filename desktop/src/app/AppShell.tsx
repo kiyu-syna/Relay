@@ -4,6 +4,7 @@ import DiscoveryPage from "../features/discovery/DiscoveryPage";
 import type { EditBatch } from "../features/discovery/EditBatches";
 import TranslatedVideos from "../features/discovery/TranslatedVideos";
 import ProfilesPage from "../features/profiles/ProfilesPage";
+import LivePublishWidget from "../features/publishing/LivePublishWidget";
 import PublishWorkspace from "../features/publishing/PublishWorkspace";
 import SettingsPage from "../features/settings/SettingsPage";
 import TrackingPage from "../features/tracking/TrackingPage";
@@ -179,6 +180,7 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
             />
           )}
         </main>
+        <LivePublishWidget />
         <LogDock open={logsOpen} onClose={() => setLogs(false)} />
       </div>
     </>

@@ -1,11 +1,11 @@
 import { DateTimeField } from "./DateTimeFields";
-import { ExternalLink, Pencil, Play, Send, X } from "lucide-react";
+import { ExternalLink, Pencil, Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatDateTime, request } from "../api/client";
 import { useI18n } from "../i18n";
 import type { Job, PlatformKey } from "../types";
 
-export const PLATFORM_KEYS: PlatformKey[] = ["tiktok", "youtube", "facebook"];
+export const PLATFORM_KEYS: PlatformKey[] = ["tiktok", "youtube", "facebook", "x", "instagram"];
 export const TERMINAL_STATUSES = new Set(["completed", "cancelled", "ignored"]);
 export const RUNNING_STATUSES = new Set(["uploading", "downloading", "processing"]);
 
@@ -45,6 +45,8 @@ export const PLATFORM_NAMES: Record<PlatformKey, string> = {
   tiktok: "TikTok",
   youtube: "YouTube",
   facebook: "Facebook",
+  x: "X",
+  instagram: "Instagram",
 };
 
 /** A failed upload where some platform did publish: only the others need attention. */
@@ -168,24 +170,17 @@ export function ScheduleEditDialog({ job, onClose, onSaved }: { job: Job; onClos
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  async function save(publishNow = false) {
-    if (
-      publishNow &&
-      !window.confirm(l("Đăng video này ngay bây giờ?", "Publish this video right now?", "现在立即发布这个视频吗？"))
-    )
-      return;
+  async function save() {
     setSaving(true);
     setError("");
     try {
       await request("/api/publisher/jobs/schedule", {
         method: "POST",
-        body: publishNow
-          ? { profile_id: job.profile_id, video_id: job.video_id, publish_now: true }
-          : {
-              profile_id: job.profile_id,
-              video_id: job.video_id,
-              scheduled_at: new Date(value).toISOString(),
-            },
+        body: {
+          profile_id: job.profile_id,
+          video_id: job.video_id,
+          scheduled_at: new Date(value).toISOString(),
+        },
       });
       await onSaved();
       onClose();
@@ -197,7 +192,7 @@ export function ScheduleEditDialog({ job, onClose, onSaved }: { job: Job; onClos
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <section
-        className="caption-edit-dialog"
+        className="caption-edit-dialog schedule-edit-dialog"
         role="dialog"
         aria-modal="true"
         onMouseDown={(event) => event.stopPropagation()}
@@ -221,31 +216,16 @@ export function ScheduleEditDialog({ job, onClose, onSaved }: { job: Job; onClos
         </p>
         {error && <div className="action-error">{error}</div>}
         <footer>
-          <button
-            className="small-button publish-now-button"
-            onClick={() => void save(true)}
-            disabled={saving}
-            title={l(
-              "Đặt giờ đăng là lúc này; Relay bắt đầu đăng ngay.",
-              "Sets the time to now; Relay starts publishing right away.",
-              "将发布时间设为现在，Relay 立即开始发布。",
-            )}
-          >
-            <Send size={13} />
-            {l("Đăng ngay", "Publish now", "立即发布")}
+          <button className="small-button" onClick={onClose} disabled={saving}>
+            {l("Hủy", "Cancel", "取消")}
           </button>
-          <div>
-            <button className="small-button" onClick={onClose} disabled={saving}>
-              {l("Hủy", "Cancel", "取消")}
-            </button>
-            <button
-              className="small-button primary"
-              onClick={() => void save()}
-              disabled={saving || !value || value < minimum}
-            >
-              {saving ? l("Đang lưu...", "Saving...", "保存中...") : l("Lưu", "Save", "保存")}
-            </button>
-          </div>
+          <button
+            className="small-button primary"
+            onClick={() => void save()}
+            disabled={saving || !value || value < minimum}
+          >
+            {saving ? l("Đang lưu...", "Saving...", "保存中...") : l("Lưu", "Save", "保存")}
+          </button>
         </footer>
       </section>
     </div>
@@ -423,9 +403,14 @@ export function QueueCaptionCell({ job, onEdit }: { job: Job; onEdit(): void }) 
   const editable = isCaptionEditable(job);
   // A video that will not be published (skipped or cancelled) has no caption to wait for.
   const text = caption || (TERMINAL_STATUSES.has(job.status) ? "-" : l("Tự tạo khi đăng", "Generated when published", "发布时自动生成"));
+  const fragments = caption ? caption.split(/(#[\p{L}\p{M}\p{N}_]+)/gu) : [text];
   const content = (
     <>
-      <span className={caption ? "queue-caption-text" : "queue-caption-text queue-caption-empty"}>{text}</span>
+      <span className={caption ? "queue-caption-text" : "queue-caption-text queue-caption-empty"}>
+        {fragments.map((fragment, index) =>
+          index % 2 === 1 ? <span className="queue-caption-hashtag" key={index}>{fragment}</span> : fragment
+        )}
+      </span>
       {editable && <Pencil size={12} className="queue-caption-pencil" />}
     </>
   );

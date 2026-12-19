@@ -2,7 +2,7 @@ from fastapi import HTTPException
 
 import core.config as config
 from application.processing import dynacut
-from desktop_backend.schemas import IntegrationPayload, SettingsPayload
+from desktop_backend.schemas import SettingsPayload
 from services.integrations.dynacut_installer import installer
 
 
@@ -22,13 +22,6 @@ def register_routes(
     @app.get("/api/integrations/dynacut", dependencies=protected)
     def dynacut_status() -> dict:
         return dynacut.status(config.load_settings())
-
-    @app.put("/api/integrations/dynacut", dependencies=protected)
-    def set_dynacut(payload: IntegrationPayload) -> dict:
-        current = config.load_settings()
-        current[dynacut.SETTING_KEY] = payload.enabled
-        hooks._atomic_json_write(hooks.SETTINGS_FILE, current)
-        return dynacut.status(current)
 
     @app.get("/api/integrations/dynacut/install", dependencies=protected)
     def dynacut_install_status() -> dict:

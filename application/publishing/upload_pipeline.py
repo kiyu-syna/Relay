@@ -1,12 +1,17 @@
 from datetime import datetime, timedelta
+import asyncio
 import gc
+import inspect
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 
 from profile_automation.uploaders.tiktok_uploader import TikTokUploader
 from profile_automation.uploaders.facebook_uploader import FacebookUploader
 from profile_automation.uploaders.youtube_uploader import YouTubeUploader
+from profile_automation.uploaders.x_uploader import XUploader
+from profile_automation.uploaders.instagram_uploader import InstagramUploader
 from application.workflows.video_job_store import VideoJobStore
 from profile_automation.uploaders.base_uploader import (
     POST_URL_KEY,
@@ -31,7 +36,9 @@ from profile_automation.uploaders.upload_cooldown import (
 from profile_automation.watchers.douyin_video import DouyinVideo
 from core.utils import logger
 from profile_automation.uploaders.upload_log import log_video_banner, log_video_summary
-from services.browser import shared_browser_pump
+from services.browser import async_wait, shared_browser_pump
+from services.browser.async_browser import AsyncBrowserHub
+from services.browser.profile_browser_lock import profile_browser_lock
 from services.integrations.diagnostic_artifact_service import record_failure_once
 from services.browser.driver_watchdog import DriverExited
 from services.runtime.workload_coordinator import WorkloadCancelled, workload_slot
@@ -40,7 +47,8 @@ from services.runtime.workload_coordinator import WorkloadCancelled, workload_sl
 # A profile publishes to its platforms concurrently: most of the time is spent waiting
 # on the platforms' own content checks, not on this machine. Starts are staggered so the
 # profile's browser is opened once before the other uploaders attach to it.
-MAX_PARALLEL_PLATFORMS = 3
+MAX_PARALLEL_PLATFORMS = 5
+PLATFORM_LABELS = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube", "x": "X", "instagram": "Instagram"}
 PLATFORM_START_STAGGER_SECONDS = 3.0
 
 
@@ -53,6 +61,10 @@ def enabled_platform_names(profile: dict, source_platform: str = "") -> list[str
         enabled.append("facebook")
     if profile.get("youtube", {}).get("enabled", False):
         enabled.append("youtube")
+    if profile.get("x", {}).get("enabled", False):
+        enabled.append("x")
+    if profile.get("instagram", {}).get("enabled", False):
+        enabled.append("instagram")
     normalized_source = str(source_platform or "").strip().casefold()
     return [platform for platform in enabled if platform != normalized_source]
 
@@ -85,7 +97,7 @@ def _daily_cap_reached(profile: dict, platform: str, *, now: datetime | None = N
     if published < cap:
         return None
     seconds_left = (midnight + timedelta(days=1) - current).total_seconds()
-    names = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube"}
+    names = PLATFORM_LABELS
     return DailyCapReached(
         f"Hôm nay đã đăng {published}/{cap} video lên {names.get(platform, platform)}; "
         "tiếp tục từ 00:00 ngày mai (hoặc tăng giới hạn trong cài đặt hồ sơ).",
@@ -93,11 +105,100 @@ def _daily_cap_reached(profile: dict, platform: str, *, now: datetime | None = N
     )
 
 
+def _call_uploader(uploader, video_path, video, profile, should_cancel=None):
+    """Run one uploader to the end from a plain thread (its own event loop for an async one).
+
+    The pipeline itself runs every platform on one shared loop (see ``UploadPipeline.run``); this is for the
+    callers that publish to a single platform, such as the profile test upload.
+    """
+    if not inspect.iscoroutinefunction(uploader.upload):
+        return uploader.upload(video_path, video, profile)
+
+    async def run():
+        async_wait.set_cancel_check(should_cancel)
+        async with AsyncBrowserHub():
+            return await uploader.upload(video_path, video, profile)
+
+    return _run_coroutine(run())
+
+
+def _run_coroutine(coroutine):
+    """``asyncio.run`` that also works when the calling thread already has a running loop."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coroutine)
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="publish-loop") as pool:
+        return pool.submit(asyncio.run, coroutine).result()
+
+
+async def _run_uploader(uploader, video_path, video, profile, should_cancel):
+    """One platform's upload on the shared loop: async uploaders run as a task, older sync ones in a thread."""
+    if inspect.iscoroutinefunction(uploader.upload):
+        async_wait.set_cancel_check(should_cancel)
+        return await uploader.upload(video_path, video, profile)
+
+    def blocking():
+        shared_browser_pump.set_cancel_check(should_cancel)
+        try:
+            return uploader.upload(video_path, video, profile)
+        finally:
+            shared_browser_pump.set_cancel_check(None)
+
+    return await asyncio.to_thread(blocking)
+
+
+async def _thread_call(function, should_cancel, *args, **kwargs):
+    """A blocking helper (cooldown wait, file locks) off the event loop, still stoppable by the job's cancel check."""
+
+    def blocking():
+        shared_browser_pump.set_cancel_check(should_cancel)
+        try:
+            return function(*args, **kwargs)
+        finally:
+            shared_browser_pump.set_cancel_check(None)
+
+    return await asyncio.to_thread(blocking)
+
+
+async def _sleep_unless_cancelled(seconds: float, cancel_event) -> bool:
+    """Sleep without blocking the loop; True when ``cancel_event`` was set meanwhile."""
+    deadline = time.monotonic() + seconds
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        await asyncio.sleep(min(0.2, remaining))
+
+
+@asynccontextmanager
+async def _async_workload_slot(**kwargs):
+    """``workload_slot`` for the event loop: waiting for a free slot happens in a thread."""
+    manager = workload_slot(**kwargs)
+    entering = asyncio.ensure_future(asyncio.to_thread(manager.__enter__))
+    try:
+        token = await asyncio.shield(entering)
+    except asyncio.CancelledError:
+        # Cancelled while queued: give the slot back as soon as the thread gets it, so it is never leaked.
+        entering.add_done_callback(
+            lambda future: None if future.cancelled() or future.exception() else manager.__exit__(None, None, None)
+        )
+        raise
+    try:
+        yield token
+    finally:
+        manager.__exit__(None, None, None)
+
+
 class UploadPipeline:
     def __init__(self):
         self.tiktok_uploader = TikTokUploader()
         self.facebook_uploader = FacebookUploader()
         self.youtube_uploader = YouTubeUploader()
+        self.x_uploader = XUploader()
+        self.instagram_uploader = InstagramUploader()
 
     def run(
         self,
@@ -119,6 +220,8 @@ class UploadPipeline:
             "tiktok": self.tiktok_uploader,
             "facebook": self.facebook_uploader,
             "youtube": self.youtube_uploader,
+            "x": self.x_uploader,
+            "instagram": self.instagram_uploader,
         }
 
         pending = []
@@ -143,7 +246,7 @@ class UploadPipeline:
         status_lock = threading.Lock()
         outcomes: dict[str, tuple[str, float, str]] = {}
         run_started = time.monotonic()
-        platform_labels = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube"}
+        platform_labels = PLATFORM_LABELS
         if pending:
             log_video_banner(
                 str(profile.get("id") or ""),
@@ -162,13 +265,9 @@ class UploadPipeline:
                     else:
                         on_platform_status(platform, status, message)
 
-        def publish(platform, delay):
+        async def publish(platform, delay):
             if delay:
-                if cancel_event is not None:
-                    interrupted = cancel_event.wait(delay)
-                else:
-                    time.sleep(delay)
-                    interrupted = False
+                interrupted = await _sleep_unless_cancelled(delay, cancel_event)
                 if interrupted:
                     report(platform, "pending")
                     raise WorkloadCancelled("Đã hủy trước khi đăng.")
@@ -189,36 +288,38 @@ class UploadPipeline:
                     logger.exception("Không ghi được lịch sử lỗi cho %s", platform)
 
             # A job cancelled while this platform is mid-upload stops at the next wait instead of finishing the post.
-            shared_browser_pump.set_cancel_check(should_cancel)
+            async_wait.set_cancel_check(should_cancel)
             try:
-                paused_for, paused_reason = pause_status(str(profile.get("id") or ""), platform)
+                paused_for, paused_reason = await asyncio.to_thread(pause_status, str(profile.get("id") or ""), platform)
                 if paused_for > 0:
                     raise UploadLimitReached(
                         f"{platform_labels[platform]} đang tạm dừng cho hồ sơ này, còn khoảng "
                         f"{int(paused_for // 3600) + 1} giờ. {paused_reason}".strip()
                     )
-                daily_cap = _daily_cap_reached(profile, platform)
+                daily_cap = await asyncio.to_thread(_daily_cap_reached, profile, platform)
                 if daily_cap is not None:
                     raise daily_cap
                 min_interval_sec = jittered_interval(interval_seconds(profile, platform))
                 if min_interval_sec > 0:
                     account_key = str(profile.get("id") or "1")
-                    rem = remaining_cooldown(platform, account_key, min_interval_sec)
+                    rem = await asyncio.to_thread(remaining_cooldown, platform, account_key, min_interval_sec)
                     if rem > 0:
                         report(
                             platform,
                             "waiting_cooldown",
                             f"Chờ giãn cách {platform_labels[platform]} {int(rem // 60) + 1} phút...",
                         )
-                        wait_for_cooldown(
+                        await _thread_call(
+                            wait_for_cooldown,
+                            should_cancel,
                             platform,
                             account_key,
                             min_interval_sec,
                             cancel_event=cancel_event,
                         )
 
-                with workload_slot(
-                    "upload",
+                async with _async_workload_slot(
+                    resource="upload",
                     profile_id=str(profile.get("id") or ""),
                     video_id=str(video.aweme_id),
                     platform=platform,
@@ -226,9 +327,11 @@ class UploadPipeline:
                     cancel_event=cancel_event,
                 ):
                     report(platform, "uploading")
-                    succeeded = bool(uploaders[platform].upload(video_path, video, platform_profile))
+                    succeeded = bool(
+                        await _run_uploader(uploaders[platform], video_path, video, platform_profile, should_cancel)
+                    )
                 if succeeded is True and platform != "tiktok":  # TikTok records its own upload
-                    record_upload(platform, str(profile.get("id") or "1"))
+                    await asyncio.to_thread(record_upload, platform, str(profile.get("id") or "1"))
                 post_url = str(platform_profile.get(POST_URL_KEY) or "") if succeeded else ""
                 if post_url:
                     logger.info("[Tiến trình đăng] Link bài đăng %s: %s", platform, post_url)
@@ -314,22 +417,41 @@ class UploadPipeline:
                 record(platform, "thất bại", started, str(e))
                 return False
             finally:
-                shared_browser_pump.set_cancel_check(None)
+                async_wait.set_cancel_check(None)
                 gc.collect()
 
         cancelled = None
         if pending:
-            workers = max(1, min(MAX_PARALLEL_PLATFORMS, len(pending)))
-            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="publish") as pool:
-                futures = {
-                    platform: pool.submit(publish, platform, index * PLATFORM_START_STAGGER_SECONDS)
-                    for index, platform in enumerate(pending)
-                }
-                for platform, future in futures.items():
-                    try:
-                        results[platform] = future.result()
-                    except WorkloadCancelled as exc:
-                        cancelled = cancelled or exc
+
+            async def publish_everywhere():
+                # One browser per profile, shared by every platform task of this run. A sign-in check or scan that
+                # has the profile right now is short: wait for it instead of fighting over the same browser.
+                browser_lock = profile_browser_lock(profile.get("id"))
+                if not browser_lock.acquire(blocking=False):
+                    logger.info(
+                        "[Tiến trình đăng][Profile %s] Trình duyệt đang được dùng cho việc khác; chờ xong rồi đăng.",
+                        profile.get("id"),
+                    )
+                    await asyncio.to_thread(browser_lock.acquire)
+                try:
+                    async with AsyncBrowserHub():
+                        tasks = {
+                            platform: asyncio.ensure_future(publish(platform, index * PLATFORM_START_STAGGER_SECONDS))
+                            for index, platform in enumerate(pending)
+                        }
+                        done = await asyncio.gather(*tasks.values(), return_exceptions=True)
+                finally:
+                    browser_lock.release()
+                return dict(zip(tasks, done))
+
+            for platform, outcome in _run_coroutine(publish_everywhere()).items():
+                if isinstance(outcome, WorkloadCancelled):
+                    cancelled = cancelled or outcome
+                elif isinstance(outcome, BaseException):
+                    logger.error("[Tiến trình đăng] Lỗi không lường trước khi đăng lên %s: %s", platform, outcome)
+                    results[platform] = False
+                else:
+                    results[platform] = outcome
         if pending:
             failed = any(status in ("thất bại", "chưa xác nhận") for status, _s, _r in outcomes.values())
             log_video_summary(

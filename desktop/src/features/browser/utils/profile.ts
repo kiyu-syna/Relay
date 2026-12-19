@@ -4,15 +4,16 @@ import type { BrowserProvider } from "../types";
 type Localize = (vi: string, en: string, zh: string) => string;
 
 export function loginStatusLabel(check: PublisherReadyCheck | undefined, l: Localize) {
-  if (!check || check.status === "unknown") return l("Chưa kiểm tra", "Not checked", "未检查");
+  // Only two answers matter: signed in or not. When the check itself failed we do not know, so it reads "not checked".
+  if (!check || check.status === "unknown" || check.status === "error")
+    return l("Chưa kiểm tra", "Not checked", "未检查");
   return (
     (
       {
         checking: l("Đang kiểm tra", "Checking", "正在检查"),
         ready: l("Đã đăng nhập", "Signed in", "已登录"),
-        login_required: l("Cần đăng nhập", "Sign-in required", "需要登录"),
-        attention: l("Cần kiểm tra", "Needs attention", "需要检查"),
-        error: l("Không kiểm tra được", "Could not check", "无法检查"),
+        login_required: l("Chưa đăng nhập", "Not signed in", "未登录"),
+        attention: l("Chưa đăng nhập", "Not signed in", "未登录"),
       } as Record<string, string>
     )[check.status] || check.status
   );
@@ -22,7 +23,6 @@ export function loginStatusTone(check: PublisherReadyCheck | undefined) {
   if (check?.status === "ready") return "success" as const;
   if (check?.status === "checking") return "info" as const;
   if (check?.status === "login_required" || check?.status === "attention") return "warning" as const;
-  if (check?.status === "error") return "danger" as const;
   return "neutral" as const;
 }
 
@@ -55,6 +55,14 @@ export function mergeBrowserSettings(latest: ProfileConfig, draft: ProfileConfig
     facebook: {
       ...(latest.facebook || {}),
       gemlogin_profile_id: draft.facebook?.gemlogin_profile_id || latest.facebook?.gemlogin_profile_id || latest.id,
+    },
+    x: {
+      ...(latest.x || {}),
+      gemlogin_profile_id: draft.x?.gemlogin_profile_id || latest.x?.gemlogin_profile_id || latest.id,
+    },
+    instagram: {
+      ...(latest.instagram || {}),
+      gemlogin_profile_id: draft.instagram?.gemlogin_profile_id || latest.instagram?.gemlogin_profile_id || latest.id,
     },
   };
 }

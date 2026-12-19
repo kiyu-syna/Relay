@@ -48,3 +48,36 @@ export async function uploadLocalVideo(file: File, onProgress?: (fraction: numbe
     request.send(file);
   });
 }
+
+export const COVER_EXTENSIONS = ["jpg", "jpeg", "png", "webp"] as const;
+
+export function isCoverFile(file: Pick<File, "name">): boolean {
+  const dot = file.name.lastIndexOf(".");
+  return dot > 0 && (COVER_EXTENSIONS as readonly string[]).includes(file.name.slice(dot + 1).toLowerCase());
+}
+
+/** Sends a cover image dropped on the page to the app and gives back the path it was kept at. */
+export async function uploadLocalCover(file: File): Promise<string> {
+  const address = await window.dyna?.localUploadUrl?.();
+  if (!address) throw new Error("no-bridge");
+  const url = new URL(address);
+  url.pathname = "/api/local-media/upload-cover";
+  url.searchParams.set("name", file.name);
+  return new Promise<string>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", url.toString());
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.onerror = () => reject(new Error("Không kết nối được với Relay."));
+    request.onload = () => {
+      if (request.status < 200 || request.status >= 300) return reject(new Error(failure(request)));
+      try {
+        const path = (JSON.parse(request.responseText) as { path?: unknown }).path;
+        if (typeof path === "string" && path) return resolve(path);
+      } catch {
+        // Falls through to the error below.
+      }
+      reject(new Error("Relay không trả về đường dẫn ảnh."));
+    };
+    request.send(file);
+  });
+}

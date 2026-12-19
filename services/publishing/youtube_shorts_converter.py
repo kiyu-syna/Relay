@@ -22,8 +22,10 @@ VALID_PRESETS = (
     "slower",
     "veryslow",
 )
-DEFAULT_PRESET = "slow"
-DEFAULT_CRF = 16
+# YouTube re-encodes everything it receives, so a slow, high-quality encode only costs minutes and disk space:
+# on a 163 s video "slow/16" took 3.5x as long and gave twice the file of "veryfast/21".
+DEFAULT_PRESET = "veryfast"
+DEFAULT_CRF = 21
 # A conversion is stopped after this long, so a damaged file cannot hold the only FFmpeg slot for good.
 FFMPEG_TIMEOUT_SECONDS = 45 * 60
 

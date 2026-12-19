@@ -1,17 +1,18 @@
-.window-titlebar { position: fixed; z-index: 999; top: 0; right: 0; left: 0; height: 36px; display: flex; align-items: stretch; gap: 10px; padding-left: 10px; background: var(--chrome); border-bottom: 1px solid var(--border); color: var(--text-2); -webkit-app-region: drag; }.window-title-copy { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: var(--text); }.window-title-copy img { width: 18px; height: 18px; object-fit: contain; }.window-controls { height: 100%; display: flex; margin-left: 6px; -webkit-app-region: no-drag; }.window-controls button { width: 44px; height: 100%; display: grid; place-items: center; border: 0; border-radius: 0; color: var(--text-2); background: transparent; cursor: pointer; font-family: "Segoe UI", sans-serif; font-size: 16px; font-weight: 400; line-height: 1; }.window-controls button:nth-child(2) { font-size: 14px; }.window-controls button:hover { color: var(--text); background: var(--surface-3); }.window-controls .window-close { font-size: 20px; }.window-controls .window-close:hover { color: #fff; background: #c93a45; }
+.window-titlebar { position: fixed; z-index: 999; top: 0; right: 0; left: 0; height: 32px; display: flex; align-items: stretch; gap: 10px; padding-left: 10px; background: var(--chrome); border-bottom: 1px solid var(--border); color: var(--text-2); -webkit-app-region: drag; }.window-title-copy { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: var(--text); }.window-title-copy img { width: 18px; height: 18px; object-fit: contain; }.window-controls { height: 100%; display: flex; margin-left: 6px; -webkit-app-region: no-drag; }.window-controls button { width: 44px; height: 100%; display: grid; place-items: center; border: 0; border-radius: 0; color: var(--text-2); background: transparent; cursor: pointer; font-family: "Segoe UI", sans-serif; font-size: 16px; font-weight: 400; line-height: 1; }.window-controls button:nth-child(2) { font-size: 14px; }.window-controls button:hover { color: var(--text); background: var(--surface-3); }.window-controls .window-close { font-size: 20px; }.window-controls .window-close:hover { color: #fff; background: #c93a45; }
 
 /* Shell: title bar / top bar / content / log dock / status bar. */
-.app-shell { height: 100%; min-height: 0; padding-top: 36px; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; background: var(--app); }
+.app-shell { height: 100%; min-height: 0; padding-top: 32px; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; background: var(--app); }
 
 .topbar-tabs { display: flex; align-items: stretch; gap: 2px; -webkit-app-region: no-drag; }
-.topbar-tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: transparent; color: var(--text-2); font-size: 12.5px; cursor: pointer; }
+.topbar-tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; }
 .topbar-tabs button:hover { color: var(--text); background: var(--surface-2); }
 .topbar-tabs button.active { color: var(--text); font-weight: 600; background: var(--app); }
-.topbar-tabs button.has-error, .topbar-tabs button.has-error:hover, .topbar-tabs button.has-error.active { color: var(--danger); }
-.topbar-tabs button.no-error, .topbar-tabs button.no-error:hover, .topbar-tabs button.no-error.active { color: var(--success); }
+.topbar-tabs .tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+.topbar-system { margin-right: 2px; }
+.topbar-sep { width: 1px; height: 16px; margin: 0 6px; background: var(--border-strong); }
 .topbar-tabs button.active::after { content: ""; position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--accent); }
 .topbar-stats { margin-left: auto; display: flex; align-items: center; gap: 4px; -webkit-app-region: no-drag; }
-.topbar-stats .stat, .topbar-stats .stat-button { height: 24px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.topbar-stats .stat, .topbar-stats .stat-button { height: 22px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
 .topbar-stats .stat b { color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .topbar-stats .stat small { font-size: 11px; }
 .topbar-stats .stat.warning, .topbar-stats .stat.warning b { color: var(--warning); }
@@ -22,7 +23,7 @@
 .topbar-stats .stat-button:disabled { opacity: .6; cursor: progress; }
 
 .main-area { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
-.content-scroll { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 12px 14px 16px; }
+.content-scroll { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 8px 10px 10px; }
 /* A page that fills the window, instead of ending where its content does. */
 .page-fill:not([hidden]) { height: 100%; }
 /* A page that fills the window reaches its bottom edge: no empty strip under it. */
@@ -31,7 +32,7 @@
 .content-scroll::-webkit-scrollbar-thumb, .table-wrap::-webkit-scrollbar-thumb, .log-view::-webkit-scrollbar-thumb, .profile-log-stream::-webkit-scrollbar-thumb, .profile-editor::-webkit-scrollbar-thumb { background: var(--border-strong); border: 3px solid transparent; background-clip: padding-box; border-radius: 5px; }
 
 /* View switch inside a workspace (Publish: queue / calendar). */
-.publish-workspace { display: grid; gap: 10px; }
+.publish-workspace { display: grid; gap: 8px; }
 .view-switch { display: inline-flex; align-self: start; justify-self: start; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: var(--surface); }
 .view-switch button { height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-right: 1px solid var(--border); background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; }
 .view-switch button:last-child { border-right: 0; }
@@ -39,8 +40,8 @@
 .view-switch button.active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 
 /* Log dock. */
-.log-dock { position: relative; display: grid; grid-template-rows: 26px minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--border-strong); background: #0b0f14; }
-.log-dock.maximised { position: fixed; z-index: 40; top: 36px; right: 0; bottom: 0; left: 0; }
+.log-dock { position: relative; display: grid; grid-template-rows: 24px minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--border-strong); background: #0f0e0d; }
+.log-dock.maximised { position: fixed; z-index: 40; top: 32px; right: 0; bottom: 0; left: 0; }
 .log-dock-resize { position: absolute; z-index: 3; top: -3px; right: 0; left: 0; height: 6px; cursor: ns-resize; }
 .log-dock-resize:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .log-dock > header { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 12px; background: var(--chrome); border-bottom: 1px solid var(--border); }

@@ -1,6 +1,6 @@
 {
   "name": "dyna-tool-desktop",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "productName": "Relay",
   "private": true,
   "description": "Tauri and React desktop interface for Relay",

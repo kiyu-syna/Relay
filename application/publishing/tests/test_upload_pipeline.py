@@ -1,3 +1,4 @@
+import asyncio
 import threading
 import unittest
 from contextlib import nullcontext
@@ -407,3 +408,185 @@ class UploadPipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CallUploaderTests(unittest.TestCase):
+    """The pipeline's worker threads run async uploaders on their own event loop."""
+
+    def test_an_async_uploader_runs_from_a_plain_thread_and_a_sync_one_still_works(self):
+        import threading
+
+        from application.publishing.upload_pipeline import _call_uploader
+
+        class AsyncOne:
+            async def upload(self, path, video, profile):
+                await asyncio.sleep(0.05)
+                return path == "a.mp4"
+
+        class SyncOne:
+            def upload(self, path, video, profile):
+                return True
+
+        results = {}
+
+        def work(name, uploader):
+            results[name] = _call_uploader(uploader, "a.mp4", None, {})
+
+        threads = [threading.Thread(target=work, args=(n, u)) for n, u in (("a", AsyncOne()), ("b", AsyncOne()), ("s", SyncOne()))]
+        [t.start() for t in threads]
+        [t.join(10) for t in threads]
+        self.assertEqual(results, {"a": True, "b": True, "s": True})
+
+    def test_enabled_platforms_include_x_and_instagram(self):
+        from application.publishing.upload_pipeline import enabled_platform_names
+
+        profile = {"tiktok": {"enabled": False}, "x": {"enabled": True}, "instagram": {"enabled": True}}
+        self.assertEqual(enabled_platform_names(profile, "douyin"), ["x", "instagram"])
+        self.assertEqual(enabled_platform_names(profile, "x"), ["instagram"])  # never repost to the source platform
+
+
+class _AsyncUploaderStub:
+    """An async uploader: it can only finish when every platform is inside upload() on the same loop."""
+
+    def __init__(self, gate, result=True, error=None, hold=0.0):
+        self.gate = gate
+        self.result = result
+        self.error = error
+        self.hold = hold
+        self.loops = []
+        self.hubs = []
+
+    async def upload(self, _video_path, _video, profile):
+        from services.browser import async_browser
+
+        self.loops.append(id(asyncio.get_running_loop()))
+        self.hubs.append(async_browser.current_hub())
+        self.gate["inside"] += 1
+        for _ in range(100):
+            if self.gate["inside"] >= self.gate["need"]:
+                break
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(self.hold)
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+class AsyncPublishingTests(unittest.TestCase):
+    def setUp(self):
+        for patcher in _PATCHES:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_every_platform_runs_on_one_loop_and_shares_one_browser_hub(self):
+        gate = {"inside": 0, "need": 3}
+        stubs = {name: _AsyncUploaderStub(gate) for name in ("tiktok", "facebook", "youtube")}
+        pipeline = _fast_pipeline(**stubs)
+
+        results = pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile())
+
+        self.assertEqual(results, {"tiktok": True, "facebook": True, "youtube": True})
+        self.assertEqual(len({loop for stub in stubs.values() for loop in stub.loops}), 1)
+        hubs = {id(hub) for stub in stubs.values() for hub in stub.hubs}
+        self.assertEqual(len(hubs), 1)
+        self.assertNotIn(id(None), hubs)
+
+    def test_a_mix_of_async_and_sync_uploaders_in_one_run(self):
+        gate = {"inside": 0, "need": 1}
+        pipeline = _fast_pipeline(
+            tiktok=_AsyncUploaderStub(gate), facebook=_ResultUploader(True), youtube=_ResultUploader(False)
+        )
+        results = pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile())
+        self.assertEqual(results, {"tiktok": True, "facebook": True, "youtube": False})
+
+    def test_an_async_uploader_raising_the_pipeline_exceptions_is_mapped_like_a_sync_one(self):
+        gate = {"inside": 0, "need": 3}
+        pipeline = _fast_pipeline(
+            tiktok=_AsyncUploaderStub(gate, error=UploadUnconfirmed("chưa xác nhận")),
+            facebook=_AsyncUploaderStub(gate, error=UploadSkipped("bản quyền")),
+            youtube=_AsyncUploaderStub(gate, error=RuntimeError("boom")),
+        )
+        statuses = []
+        results = pipeline.run(
+            "video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile(),
+            on_platform_status=lambda *args, **kwargs: statuses.append(args[:2]),
+        )
+        self.assertEqual(results, {"tiktok": False, "facebook": "skipped", "youtube": False})
+        self.assertIn(("tiktok", "failed"), statuses)
+        self.assertIn(("facebook", "skipped"), statuses)
+
+    def test_a_slow_platform_does_not_hold_back_the_others(self):
+        import time as _time
+
+        gate = {"inside": 0, "need": 3}
+        pipeline = _fast_pipeline(
+            tiktok=_AsyncUploaderStub(gate, hold=1.0),
+            facebook=_AsyncUploaderStub(gate, hold=1.0),
+            youtube=_AsyncUploaderStub(gate, hold=1.0),
+        )
+        started = _time.monotonic()
+        pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile())
+        self.assertLess(_time.monotonic() - started, 2.5)  # three one-second uploads overlap instead of adding up
+
+    def test_a_stopped_job_ends_an_async_upload_at_its_next_wait_and_raises_cancelled(self):
+        from services.browser import async_wait
+
+        class Waiting:
+            started = threading.Event()
+
+            async def upload(self, *_a):
+                self.started.set()
+                for _ in range(600):
+                    await async_wait.sleep(0.1)
+                return True
+
+        waiting = Waiting()
+        pipeline = _fast_pipeline(tiktok=waiting, facebook=_ResultUploader(True), youtube=_ResultUploader(True))
+        cancelled = threading.Event()
+        threading.Timer(0.5, cancelled.set).start()
+        with self.assertRaises(WorkloadCancelled):
+            pipeline.run(
+                "video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile(), should_cancel=cancelled.is_set
+            )
+        self.assertTrue(waiting.started.is_set())
+
+    def test_the_workload_slot_is_given_back_after_every_platform(self):
+        from contextlib import contextmanager
+
+        held = {"now": 0, "max": 0}
+
+        @contextmanager
+        def slot(*_a, **_k):
+            held["now"] += 1
+            held["max"] = max(held["max"], held["now"])
+            try:
+                yield {}
+            finally:
+                held["now"] -= 1
+
+        gate = {"inside": 0, "need": 3}
+        pipeline = _fast_pipeline(
+            tiktok=_AsyncUploaderStub(gate), facebook=_AsyncUploaderStub(gate), youtube=_AsyncUploaderStub(gate, error=RuntimeError("x"))
+        )
+        with patch("application.publishing.upload_pipeline.workload_slot", slot):
+            pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile())
+        self.assertEqual(held["now"], 0)
+        self.assertEqual(held["max"], 3)
+
+    def test_run_works_from_a_thread_that_already_has_an_event_loop(self):
+        async def inside():
+            pipeline = _fast_pipeline(
+                tiktok=_ResultUploader(True), facebook=_ResultUploader(True), youtube=_ResultUploader(True)
+            )
+            return pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile())
+
+        self.assertEqual(asyncio.run(inside()), {"tiktok": True, "facebook": True, "youtube": True})
+
+    def test_x_and_instagram_are_published_when_enabled(self):
+        gate = {"inside": 0, "need": 2}
+        pipeline = _fast_pipeline(tiktok=_ResultUploader(True))
+        pipeline.x_uploader = _AsyncUploaderStub(gate)
+        pipeline.instagram_uploader = _AsyncUploaderStub(gate)
+        profile = {"id": "3", "tiktok": {"enabled": False}, "x": {"enabled": True}, "instagram": {"enabled": True}}
+        results = pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), profile)
+        self.assertEqual(results, {"x": True, "instagram": True})

@@ -146,7 +146,7 @@ export function MobileUploadDialog({ onClose, onImport }: MobileUploadDialogProp
 
   return createPortal(
     <div className="video-ai-dyna-media-modal-backdrop" role="dialog" aria-modal="true" aria-label={l("Tải media từ điện thoại", "Upload from phone", "从手机上传")} onPointerDown={close}>
-      <div className="video-ai-mobile-upload-dialog" onPointerDown={(event) => event.stopPropagation()}>
+      <div className="video-ai-mobile-upload-dialog video-ai-phone-dialog" onPointerDown={(event) => event.stopPropagation()}>
         <header>
           <div><strong>{l("Tải từ điện thoại", "Upload from phone", "从手机上传")}</strong><span>{l("Gửi trực tiếp qua mạng Wi-Fi nội bộ", "Send directly over your local Wi-Fi", "通过本地 Wi-Fi 直接发送")}</span></div>
           <button type="button" onClick={close} aria-label={l("Đóng", "Close", "关闭")}><X size={15} /></button>

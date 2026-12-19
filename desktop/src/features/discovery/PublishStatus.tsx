@@ -97,7 +97,7 @@ function Download({ sessionId, message, onJobs, onRetry }: { sessionId: string; 
     const downloading = session.items.some((item) => item.status !== "downloaded");
     return (
       <Line tone="success" busy>
-        {downloading ? l("Đang tải video...", "Downloading...", "正在下载...") : l("Đã tải xong, đang tạo tác vụ đăng...", "Downloaded, creating jobs...", "下载完成，正在创建任务...")}
+        {downloading ? l("Đang tải video...", "Downloading...", "正在下载...") : l("Đã tải xong, đang đưa vào hàng đợi đăng...", "Downloaded, creating jobs...", "下载完成，正在创建任务...")}
       </Line>
     );
   }

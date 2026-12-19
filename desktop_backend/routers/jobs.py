@@ -12,11 +12,12 @@ _ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _VIDEO_SUFFIXES = {".mp4", ".m4v", ".mov", ".webm"}
 
 
-def downloaded_video(context, profile_id: str, video_id: str) -> Path | None:
+def downloaded_video(context, profile_id: str, video_id: str, *, job: dict | None = None) -> Path | None:
     """The downloaded file of a queue job, only when it still exists on disk."""
     if not (_ID_PATTERN.match(profile_id) and _ID_PATTERN.match(video_id)):
         return None
-    job = context.jobs.get_job(profile_id, video_id) or {}
+    if job is None:
+        job = context.jobs.get_job(profile_id, video_id) or {}
     raw = str(job.get("download_path") or "").strip()
     if not raw:
         return None

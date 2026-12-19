@@ -1,9 +1,7 @@
 import {
+  Hash,
   AlertCircle,
-  Ban,
-  CalendarClock,
   CalendarRange,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock3,
@@ -13,25 +11,30 @@ import {
   Smartphone,
   Upload,
   Layers3,
-  Pencil,
   RefreshCw,
-  RotateCcw,
+  Search,
   Send,
-  Square,
   Trash2,
   WandSparkles,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
-import { LocalVideoThumb } from "./LocalVideoThumb";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import CaptionBox from "../discovery/CaptionBox";
+import "../discovery/discovery.css";
+import { CoverField } from "./CoverField";
+import { InlineVideo, LocalVideoThumb } from "./LocalVideoThumb";
 import { PublishDropZone } from "./PublishDropZone";
-import { TargetMatrix } from "./TargetMatrix";
+import { SchedulePicker } from "./SchedulePicker";
+import { QueueTable } from "./QueueTable";
+import { QueueRowActions } from "./QueueRowActions";
+import { TargetPicker } from "./TargetPicker";
 import { useFileDrop } from "./ingest/useFileDrop";
 import { MobileUploadDialog } from "./ingest/MobileUploadDialog";
 import { VideoLinkDialog } from "./ingest/VideoLinkDialog";
 import "./ingest/ingest.css";
 import { formatDateTime } from "../../shared/api/client";
-import { EmptyState, PlatformMarks, Section, SkeletonRows, StatusPill } from "../../shared/components/Common";
+import { EmptyState, PlatformMarks, Section, SkeletonRows } from "../../shared/components/Common";
 import { DateField, DateTimeField, TimeField } from "../../shared/components/DateTimeFields";
+import { PlatformLogo } from "../../shared/components/PlatformLogo";
 import { ProfileOpenButton } from "../../shared/components/ProfileOpenButton";
 import {
   CaptionEditDialog,
@@ -39,30 +42,29 @@ import {
   isRetryWaiting,
   formatCountdown,
   friendlyJobError,
-  isScheduleEditable,
-  scheduledPillText,
   scheduleSummary,
   ScheduleEditDialog,
   useNow,
-  jobLabel,
-  jobTone,
   orderQueueRows,
-  partialFailure,
   QueueCaptionCell,
   QueueVideoCell,
   uploadingPlatforms,
   VideoPlayerDialog,
 } from "../../shared/components/JobCells";
 import {
+  CAPTION_LIMITS,
+  captionLength,
   directoryName,
   fileName,
+  hashtagCount,
   localDateValue,
   minimumScheduleValue,
+  publishedAt,
   sourceFileName,
 } from "./utils";
 import { usePublishCenter } from "./hooks/usePublishCenter";
 import "./publishing.css";
-import type { Job } from "../../shared/types";
+import type { Job, PlatformKey } from "../../shared/types";
 
 type JobBatch = {
   key: string;
@@ -101,8 +103,12 @@ function groupJobsByBatch(jobs: Job[]): JobBatch[] {
 
 export default function PublishCenterPage() {
   const [ingest, setIngest] = useState<"phone" | "link" | null>(null);
+  const [selectedPath, setSelectedPath] = useState("");
+  // Width over height of the video in the preview; the phone takes this shape.
+  const [previewRatio, setPreviewRatio] = useState(9 / 16);
   const {
     l,
+    locale,
     profiles,
     jobs,
     items,
@@ -128,7 +134,8 @@ export default function PublishCenterPage() {
     aiGenerating,
     aiCaptionProgress,
     busyJob,
-    message,
+    deletePending,
+    deleteErrorFor,
     error,
     selectedTargets,
     missingCaptionCount,
@@ -148,6 +155,10 @@ export default function PublishCenterPage() {
     jobAction,
     resetQueue,
   } = usePublishCenter();
+  const completedTimeFormat = useMemo(() => ({
+    clock: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+    date: new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }),
+  }), [locale]);
   const { dragging, handlers: dropHandlers } = useFileDrop((files) => void addDroppedFiles(files));
   const [tool, setTool] = useState<"ai" | "schedule" | null>(null);
   const [aiPrompt, setAiPrompt] = useState("");
@@ -215,7 +226,8 @@ export default function PublishCenterPage() {
         jobs: batch.jobs.filter((job) => {
           if (queueFilter !== "all" && jobBucket(job) !== queueFilter) return false;
           if (!query) return true;
-          const haystack = `${job.caption || ""} ${job.profile_id} ${profileNames[job.profile_id] || ""} ${job.video_id} ${sourceFileName(job)} ${batch.name}`.toLowerCase();
+          const haystack =
+            `${job.caption || ""} ${job.profile_id} ${profileNames[job.profile_id] || ""} ${job.video_id} ${sourceFileName(job)} ${batch.name}`.toLowerCase();
           return haystack.includes(query);
         }),
       }))
@@ -227,23 +239,49 @@ export default function PublishCenterPage() {
   }
 
   const platformCount = selectedTargets.reduce((sum, target) => sum + target.platforms.length, 0);
+  const publishLabel = submitting
+    ? l("Đang gửi...", "Sending...", "发送中...")
+    : items.length
+      ? l(`Đăng ${items.length} video`, `Publish ${items.length} videos`, `发布 ${items.length} 个视频`)
+      : l("Đăng", "Publish", "发布");
+  const publishHint = selectedTargets.length
+    ? l(
+        `lên ${selectedTargets.length} hồ sơ · ${platformCount} nền tảng`,
+        `to ${selectedTargets.length} profiles · ${platformCount} platforms`,
+        `发布到 ${selectedTargets.length} 个配置文件 · ${platformCount} 个平台`,
+      )
+    : "";
+  const current = items.find((item) => item.file_path === selectedPath) ?? items[0];
+  const limitPlatforms = Array.from(new Set(selectedTargets.flatMap((target) => target.platforms))).filter(
+    (platform) => CAPTION_LIMITS[platform],
+  );
   const jobCount = items.length * selectedTargets.length;
   const checks: Array<{ ok: boolean; text: string }> = [
     { ok: items.length > 0, text: `${l("Video", "Videos", "视频")}: ${items.length}` },
     {
       ok: Boolean(batchName.trim()),
-      text: batchName.trim() ? `${l("Tên lô", "Batch", "批次")}: ${batchName.trim()}` : l("Chưa đặt tên lô", "Batch is unnamed", "批次未命名"),
+      text: batchName.trim()
+        ? `${l("Tên lô", "Batch", "批次")}: ${batchName.trim()}`
+        : l("Chưa đặt tên lô", "Batch is unnamed", "批次未命名"),
     },
     {
       ok: missingCaptionCount === 0 && items.length > 0,
       text: missingCaptionCount
-        ? l(`Thiếu mô tả: ${missingCaptionCount} video`, `Missing captions: ${missingCaptionCount}`, `缺少文案：${missingCaptionCount} 个`)
+        ? l(
+            `Thiếu mô tả: ${missingCaptionCount} video`,
+            `Missing captions: ${missingCaptionCount}`,
+            `缺少文案：${missingCaptionCount} 个`,
+          )
         : l("Mô tả đầy đủ", "Captions complete", "文案完整"),
     },
     {
       ok: invalidScheduleCount === 0,
       text: invalidScheduleCount
-        ? l(`Lịch lỗi hoặc quá gần: ${invalidScheduleCount}`, `Invalid or too-soon schedules: ${invalidScheduleCount}`, `排期无效或过近：${invalidScheduleCount}`)
+        ? l(
+            `Lịch lỗi hoặc quá gần: ${invalidScheduleCount}`,
+            `Invalid or too-soon schedules: ${invalidScheduleCount}`,
+            `排期无效或过近：${invalidScheduleCount}`,
+          )
         : l("Lịch hợp lệ", "Schedules valid", "排期有效"),
     },
     {
@@ -253,17 +291,16 @@ export default function PublishCenterPage() {
         : l("Chưa chọn hồ sơ/nền tảng", "No Profile/platform selected", "未选择配置文件/平台"),
     },
   ];
-  const toolButton = (key: "ai" | "schedule", icon: ReactNode, label: string, title: string) => (
-    <button
-      className={`pc-tool ${tool === key ? "active" : ""}`}
-      disabled={aiGenerating || !items.length}
-      onClick={() => setTool((current) => (current === key ? null : key))}
-      title={title}
-    >
-      {icon}
-      {label}
-    </button>
-  );
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      if (event.key.toLowerCase() !== "i" || upload || ingest) return;
+      event.preventDefault();
+      void chooseFiles();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [chooseFiles, upload, ingest]);
 
   return (
     <div className="page-stack publish-page">
@@ -277,76 +314,12 @@ export default function PublishCenterPage() {
           }
         }}
       >
-        {(error || message) && (
-          <div className={`pc-result pc-banner ${error ? "error" : "success"}`} role="status">
-            {error ? <AlertCircle size={13} /> : <CheckCircle2 size={13} />}
-            <span>{error || message}</span>
+        {error && (
+          <div className="pc-result pc-banner error" role="alert">
+            <AlertCircle size={13} />
+            <span>{error}</span>
           </div>
         )}
-
-        {!items.length && (
-          <PublishDropZone
-            dragging={dragging}
-            upload={upload}
-            onPick={() => void chooseFiles()}
-            onPhone={() => setIngest("phone")}
-            onLink={() => setIngest("link")}
-          />
-        )}
-
-        {items.length > 0 && (
-          <>
-        <header className="pc-toolbar">
-          <button className="pc-add" disabled={Boolean(upload)} onClick={() => void chooseFiles()}>
-            <Plus size={14} />
-            {l("Thêm video", "Add videos", "添加视频")}
-          </button>
-          <button className="pc-add secondary" onClick={() => setIngest("phone")}>
-            <Smartphone size={14} />
-            {l("Từ điện thoại", "From phone", "从手机")}
-          </button>
-          <button className="pc-add secondary" onClick={() => setIngest("link")}>
-            <Link2 size={14} />
-            {l("Từ link", "From link", "从链接")}
-          </button>
-          {items.length > 0 && (
-            <div className="pc-tools">
-              {toolButton(
-                "ai",
-                <WandSparkles size={13} />,
-                l("Mô tả AI", "AI captions", "AI 文案"),
-                l("Tạo lại mô tả hàng loạt bằng AI", "Rewrite captions in bulk with AI", "用 AI 批量改写文案"),
-              )}
-              {toolButton(
-                "schedule",
-                <CalendarRange size={13} />,
-                l("Chia lịch", "Auto-schedule", "自动排期"),
-                l("Chia lịch hàng loạt theo thứ tự bên dưới", "Schedule all videos in table order", "按表格顺序批量排期"),
-              )}
-            </div>
-          )}
-          <span className="pc-spacer" />
-          {upload && (
-            <span className="pc-upload-note">
-              <RefreshCw size={12} className="spin" />
-              {l("Đang nạp", "Receiving", "正在接收")} {Math.min(upload.done + 1, upload.total)}/{upload.total} · {Math.round(upload.fraction * 100)}%
-            </span>
-          )}
-          <span className="pc-count">
-            {items.length} video{selectedTargets.length ? ` × ${selectedTargets.length} ${l("hồ sơ", "profiles", "配置文件")} = ${jobCount} ${l("tác vụ", "jobs", "任务")}` : ""}
-          </span>
-          {items.length > 0 && (
-            <button
-              className="pc-clear"
-              disabled={!items.length || aiGenerating}
-              onClick={() => setItems([])}
-              title={l("Bỏ toàn bộ video khỏi danh sách", "Remove every video from the list", "移除列表中的所有视频")}
-            >
-              <Trash2 size={13} />
-              {l("Xóa hết", "Clear", "清空")}
-            </button>
-          )}
-        </header>
 
         {tool === "ai" && (
           <div className="pc-panel">
@@ -373,7 +346,11 @@ export default function PublishCenterPage() {
                       `Generating ${aiCaptionProgress.completed}/${aiCaptionProgress.total} · ${aiCaptionProgress.failed} failed`,
                       `正在生成 ${aiCaptionProgress.completed}/${aiCaptionProgress.total} · ${aiCaptionProgress.failed} 个失败`,
                     )
-                  : l("Tối đa 3 video song song; video lỗi giữ mô tả cũ.", "Up to 3 videos in parallel; failed ones keep their caption.", "最多 3 个并行；失败的保留原文案。")}
+                  : l(
+                      "Tối đa 3 video song song; video lỗi giữ mô tả cũ.",
+                      "Up to 3 videos in parallel; failed ones keep their caption.",
+                      "最多 3 个并行；失败的保留原文案。",
+                    )}
               </small>
               <button className="small-button" disabled={aiGenerating} onClick={() => setTool(null)}>
                 {l("Đóng", "Close", "关闭")}
@@ -394,11 +371,7 @@ export default function PublishCenterPage() {
           <div className="pc-panel pc-schedule">
             <label>
               <span>{l("Ngày bắt đầu", "Start date", "开始日期")}</span>
-              <DateField
-                min={localDateValue(new Date())}
-                value={scheduleStartDate}
-                onChange={setScheduleStartDate}
-              />
+              <DateField min={localDateValue(new Date())} value={scheduleStartDate} onChange={setScheduleStartDate} />
             </label>
             <label>
               <span>{l("Tần suất", "Frequency", "频率")}</span>
@@ -429,14 +402,23 @@ export default function PublishCenterPage() {
             </label>
             <label>
               <span>{l("Kiểu giờ", "Time mode", "时间方式")}</span>
-              <select value={scheduleMode} onChange={(event) => setScheduleMode(event.target.value as "fixed" | "random")}>
+              <select
+                value={scheduleMode}
+                onChange={(event) => setScheduleMode(event.target.value as "fixed" | "random")}
+              >
                 <option value="fixed">{l("Giờ cố định", "Fixed times", "固定时间")}</option>
                 <option value="random">{l("Ngẫu nhiên trong khoảng", "Random in range", "范围内随机")}</option>
               </select>
             </label>
             {scheduleMode === "fixed" ? (
               <label className="pc-wide">
-                <span>{l(`Các giờ đăng (≥ ${videosPerDay}, cách nhau dấu phẩy)`, `Times (≥ ${videosPerDay}, comma separated)`, `发布时间（至少 ${videosPerDay} 个，逗号分隔）`)}</span>
+                <span>
+                  {l(
+                    `Các giờ đăng (≥ ${videosPerDay}, cách nhau dấu phẩy)`,
+                    `Times (≥ ${videosPerDay}, comma separated)`,
+                    `发布时间（至少 ${videosPerDay} 个，逗号分隔）`,
+                  )}
+                </span>
                 <input
                   type="text"
                   value={scheduleTimes}
@@ -467,112 +449,235 @@ export default function PublishCenterPage() {
               </button>
               <button className="small-button primary" onClick={applyAutoSchedule}>
                 <WandSparkles size={13} />
-                {l(`Chia lịch ${items.length} video`, `Schedule ${items.length} videos`, `为 ${items.length} 个视频排期`)}
+                {l(
+                  `Chia lịch ${items.length} video`,
+                  `Schedule ${items.length} videos`,
+                  `为 ${items.length} 个视频排期`,
+                )}
               </button>
             </div>
           </div>
         )}
 
-        <div className="pc-body">
-          <div className="pc-items table-wrap">
-            <table className="pc-table">
-              <thead>
-                <tr>
-                  <th className="pc-col-index">#</th>
-                  <th className="pc-col-file">{l("Video", "Video", "视频")}</th>
-                  <th>{l("Mô tả", "Caption", "文案")}</th>
-                  <th className="pc-col-time">{l("Giờ đăng", "Publish time", "发布时间")}</th>
-                  <th className="pc-col-act" />
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item, index) => (
-                  <tr key={item.file_path}>
-                    <td className="pc-col-index mono">{index + 1}</td>
-                    <td className="pc-col-file">
-                      <div className="pc-file" title={item.source_url || item.file_path}>
-                        <LocalVideoThumb path={item.file_path} />
-                        <span>
-                          <strong className="mono">{fileName(item.file_path)}</strong>
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <textarea
-                        className="pc-caption"
-                        value={item.caption}
-                        maxLength={10000}
-                        rows={2}
-                        placeholder={l("Mô tả...", "Caption...", "文案...")}
-                        onChange={(event) => updateItem(item.file_path, { caption: event.target.value })}
-                      />
-                    </td>
-                    <td className="pc-col-time">
-                      <div className="pc-time-cell">
-                        <div className="pc-mode" role="radiogroup" aria-label={l("Giờ đăng", "Publish time", "发布时间")}>
-                          <button
-                            type="button"
-                            role="radio"
-                            aria-checked={!item.scheduled_at}
-                            className={!item.scheduled_at ? "active" : ""}
-                            onClick={() => updateItem(item.file_path, { scheduled_at: "" })}
-                          >
-                            {l("Đăng ngay", "Now", "立即")}
-                          </button>
-                          <button
-                            type="button"
-                            role="radio"
-                            aria-checked={Boolean(item.scheduled_at)}
-                            className={item.scheduled_at ? "active" : ""}
-                            onClick={() => {
-                              if (!item.scheduled_at) updateItem(item.file_path, { scheduled_at: minimumScheduleValue() });
-                            }}
-                          >
-                            {l("Hẹn giờ", "Schedule", "定时")}
-                          </button>
-                        </div>
-                        {item.scheduled_at && (
-                          <DateTimeField
-                            min={minimumScheduleValue()}
-                            value={item.scheduled_at}
-                            onChange={(next) => updateItem(item.file_path, { scheduled_at: next })}
-                          />
-                        )}
-                      </div>
-                    </td>
-                    <td className="pc-col-act">
-                      <button
-                        className="icon-button danger"
-                        onClick={() => setItems((current) => current.filter((entry) => entry.file_path !== item.file_path))}
-                        title={l("Bỏ video", "Remove video", "移除视频")}
+        <div className={`pc-body${items.length ? "" : " empty"}`}>
+          {!items.length && (
+            <div className="pc-empty-left">
+              <PublishDropZone
+                dragging={dragging}
+                upload={upload}
+                onPick={() => void chooseFiles()}
+                onPhone={() => setIngest("phone")}
+                onLink={() => setIngest("link")}
+              />
+            </div>
+          )}
+          {items.length > 0 && current && (
+            <>
+              <div className="pc-editor">
+                <div className="pc-list pc-left">
+                  <div className="pc-list-tools">
+                    <button className="pc-add" disabled={Boolean(upload)} onClick={() => void chooseFiles()}>
+                      <Plus size={14} />
+                      {l("Thêm video", "Add videos", "添加视频")}
+                    </button>
+                    <button
+                      className="pc-add secondary"
+                      onClick={() => setIngest("phone")}
+                      title={l("Từ điện thoại", "From phone", "从手机")}
+                    >
+                      <Smartphone size={14} />
+                    </button>
+                    <button
+                      className="pc-add secondary"
+                      onClick={() => setIngest("link")}
+                      title={l("Từ link", "From link", "从链接")}
+                    >
+                      <Link2 size={14} />
+                    </button>
+                    <button
+                      className="pc-add secondary"
+                      disabled={aiGenerating}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            l(
+                              `Xóa hết ${items.length} video khỏi danh sách đăng? File video gốc vẫn được giữ nguyên.`,
+                              `Remove all ${items.length} videos from the publish list? The original video files are kept.`,
+                              `从发布列表中移除全部 ${items.length} 个视频？原始视频文件将保留。`,
+                            ),
+                          )
+                        )
+                          setItems([]);
+                      }}
+                      title={l("Xóa hết video", "Clear all", "清空")}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                  {upload && (
+                    <span className="pc-upload-note">
+                      <RefreshCw size={12} className="spin" />
+                      {Math.min(upload.done + 1, upload.total)}/{upload.total} · {Math.round(upload.fraction * 100)}%
+                    </span>
+                  )}
+                  <div role="listbox" aria-label={l("Danh sách video", "Videos", "视频列表")} className="pc-list-items">
+                    {items.map((item, index) => (
+                      <div
+                        key={item.file_path}
+                        role="option"
+                        aria-selected={item.file_path === current.file_path}
+                        tabIndex={0}
+                        className={`pc-li ${item.file_path === current.file_path ? "active" : ""}`}
+                        onClick={() => {
+                          if (item.file_path === current.file_path) return;
+                          setSelectedPath(item.file_path);
+                          setPreviewRatio(9 / 16);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") setSelectedPath(item.file_path);
+                        }}
                       >
-                        <Trash2 size={13} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        <span className="pc-li-index mono">{index + 1}</span>
+                        <LocalVideoThumb path={item.file_path} plain />
+                        <span className="pc-li-text" title={item.source_url || item.file_path}>
+                          <strong>{fileName(item.file_path)}</strong>
+                          <small className={item.caption.trim() ? "" : "missing"}>
+                            {item.caption.trim() || l("Chưa có mô tả", "No caption yet", "尚无文案")}
+                          </small>
+                          <em>
+                            {item.scheduled_at ? formatDateTime(item.scheduled_at) : l("Đăng ngay", "Now", "立即")}
+                          </em>
+                        </span>
+                        <button
+                          className="icon-button danger"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setItems((currentItems) =>
+                              currentItems.filter((entry) => entry.file_path !== item.file_path),
+                            );
+                          }}
+                          title={l("Bỏ video", "Remove video", "移除视频")}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="pc-main">
+                  <section className="pc-sec">
+                    <h4>
+                      {l("Chi tiết", "Details", "详情")}
+                      <small title={current.source_url || current.file_path}>{fileName(current.file_path)}</small>
+                    </h4>
+                    <div className="pc-card2">
+                      <div className="pc-field">
+                        <span>{l("Mô tả", "Description", "文案")}</span>
+                        <div className="pc-capbox">
+                          <CaptionBox
+                            value={current.caption}
+                            original=""
+                            textareaClass="pc-caption"
+                            rows={3}
+                            onChange={(caption) => updateItem(current.file_path, { caption })}
+                            wrapEditor={(editor) => (
+                              <div className="pc-desc">
+                                {editor}
+                          <div className="pc-desc-bar">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateItem(current.file_path, {
+                                  caption: `${current.caption}${current.caption && !/\s$/.test(current.caption) ? " " : ""}#`,
+                                })
+                              }
+                            >
+                              <Hash size={13} /> Hashtag
+                            </button>
+                            <span className="pc-spacer" />
+                            {limitPlatforms.length > 0 ? (
+                              <span className="pc-counters">
+                                {limitPlatforms.map((platform) => {
+                                  const limit = CAPTION_LIMITS[platform] as number;
+                                  const used = captionLength(platform, current.caption);
+                                  const tags = platform === "instagram" ? hashtagCount(current.caption) : 0;
+                                  const over = used > limit || tags > 30;
+                                  return (
+                                    <span key={platform} className={over ? "over" : ""}>
+                                      <PlatformLogo platform={platform as PlatformKey} size={12} />
+                                      {used}/{limit}
+                                      {platform === "instagram" && ` · #${tags}/30`}
+                                    </span>
+                                  );
+                                })}
+                              </span>
+                            ) : (
+                              <span className="pc-counters">
+                                <span>{Array.from(current.caption).length}/10000</span>
+                              </span>
+                            )}
+                          </div>
+                              </div>
+                            )}
+                          />
+                        </div>
+                      </div>
+                      <div className="pc-field">
+                        <span>{l("Ảnh bìa", "Cover", "封面")}</span>
+                        <CoverField
+                          value={current.cover_path || ""}
+                          onChange={(next) => updateItem(current.file_path, { cover_path: next })}
+                        />
+                      </div>
+                    </div>
+                  </section>
 
-          <aside className="pc-targets">
-            <h3>{l("Đích đăng", "Targets", "发布目标")}</h3>
-            <p className="pc-note">
-              {l("Chọn hồ sơ và nền tảng sẽ đăng video lên.", "Choose the profiles and platforms to publish to.", "选择要发布到的配置文件和平台。")}
-            </p>
-            <TargetMatrix profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} />
+                  <section className="pc-sec">
+                    <h4>{l("Đăng lên", "Publish to", "发布到")}</h4>
+                    <div className="pc-card2">
+                      <div className="pc-field">
+                        <TargetPicker profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} />
+                      </div>
+                      <div className="pc-field">
+                        <span>{l("Khi nào đăng", "When to post", "发布时间")}</span>
+                        <SchedulePicker
+                          value={current.scheduled_at}
+                          min={minimumScheduleValue()}
+                          onChange={(next) => updateItem(current.file_path, { scheduled_at: next })}
+                        />
+                      </div>
+                    </div>
+                  </section>
 
-            <button className="primary-button pc-submit" disabled={!canSubmit} onClick={() => void publish()}>
-              <Send size={14} />
-              {submitting
-                ? l("Đang tạo tác vụ...", "Creating jobs...", "正在创建任务...")
-                : l("Tạo tác vụ đăng", "Create jobs", "创建任务")}
-              <kbd>Ctrl+↵</kbd>
-            </button>
-          </aside>
+                  <div className="pc-actions">
+                    <button className="primary-button pc-submit" disabled={!canSubmit} onClick={() => void publish()}>
+                      <Send size={14} />
+                      {publishLabel}
+                      <kbd>Ctrl+↵</kbd>
+                    </button>
+                    <span className="pc-count">
+                      {items.length} video{publishHint ? ` · ${publishHint}` : ""}
+                    </span>
+                  </div>
+                </div>
+
+                <aside className="pc-phone-col">
+                  <div className="pc-phone">
+                    <div className="pc-phone-screen" style={{ "--ratio": previewRatio } as CSSProperties}>
+                      <InlineVideo key={current.file_path} path={current.file_path} onRatio={setPreviewRatio} />
+                    </div>
+                  </div>
+                  <small className="pc-phone-note">
+                    {current.scheduled_at
+                      ? `${l("Hẹn giờ", "Scheduled", "定时")}: ${formatDateTime(current.scheduled_at)}`
+                      : l("Đăng ngay khi bấm Đăng", "Posts as soon as you press Publish", "点击发布后立即发布")}
+                  </small>
+                </aside>
+              </div>
+            </>
+          )}
+
         </div>
-          </>
-        )}
 
         {dragging && items.length > 0 && (
           <div className="pc-drop-overlay" aria-hidden="true">
@@ -584,11 +689,13 @@ export default function PublishCenterPage() {
 
       <section className="pq">
         <header className="pq-toolbar">
-          <strong className="pq-title">{l("Hàng đợi", "Queue", "队列")}</strong>
-          <span className="pq-count mono">
-            {jobs.data?.total ?? 0} {l("tác vụ", "jobs", "任务")}
-          </span>
-          <div className="pq-filters" role="tablist">
+          <div className="pq-heading">
+            <h2 className="pq-title">{l("Hàng đợi", "Queue", "队列")}</h2>
+            <span className="pq-count mono">
+              {jobs.data?.total ?? 0} {l("bài", "jobs", "任务")}
+            </span>
+          </div>
+          <div className="pq-filters" role="tablist" aria-label={l("Trạng thái bài đăng", "Post status", "发布状态")}>
             {(
               [
                 ["all", l("Tất cả", "All", "全部")],
@@ -610,25 +717,35 @@ export default function PublishCenterPage() {
               </button>
             ))}
           </div>
-          <input
-            className="pq-search"
-            value={queueQuery}
-            placeholder={l("Lọc: mô tả, hồ sơ, video...", "Filter: caption, profile, video...", "筛选：文案、配置文件、视频...")}
-            onChange={(event) => setQueueQuery(event.target.value)}
-          />
-          <span className="pc-spacer" />
+          <label className="pq-search-field">
+            <Search size={15} aria-hidden="true" />
+            <input
+              className="pq-search"
+              type="search"
+              value={queueQuery}
+              aria-label={l("Tìm trong hàng đợi", "Search the queue", "搜索队列")}
+              placeholder={l("Mô tả, hồ sơ, video…", "Caption, profile, video…", "文案、配置文件、视频…")}
+              onChange={(event) => setQueueQuery(event.target.value)}
+            />
+          </label>
           <button
             className="pc-clear"
-            disabled={!jobs.data?.total || Boolean(busyJob)}
+            disabled={!jobs.data?.total || Boolean(busyJob) || deletePending}
             onClick={() => void resetQueue()}
             title={
               !jobs.data?.total
                 ? l("Hàng đợi đang trống", "The queue is empty", "队列为空")
-                : l("Xóa sạch toàn bộ hàng đợi Trung tâm đăng", "Clear the entire Publish Center queue", "清空整个发布中心队列")
+                : l(
+                    "Xóa sạch toàn bộ hàng đợi Trung tâm đăng",
+                    "Clear the entire Publish Center queue",
+                    "清空整个发布中心队列",
+                  )
             }
           >
             <Trash2 size={13} />
-            {busyJob === "queue-reset" ? l("Đang reset...", "Resetting...", "正在重置...") : l("Reset", "Reset", "重置")}
+            {busyJob === "queue-reset"
+              ? l("Đang xóa…", "Clearing…", "正在清空…")
+              : l("Xóa hàng đợi", "Clear queue", "清空队列")}
           </button>
         </header>
 
@@ -646,168 +763,87 @@ export default function PublishCenterPage() {
         ) : !jobs.data?.jobs.length ? (
           <EmptyState message={l("Hàng đợi trống.", "The queue is empty.", "队列为空。")} />
         ) : !visibleBatches.length ? (
-          <EmptyState message={l("Không có tác vụ khớp bộ lọc.", "No jobs match the filter.", "没有符合筛选的任务。")} />
+          <EmptyState
+            message={l("Không có bài nào khớp bộ lọc.", "No jobs match the filter.", "没有符合筛选的任务。")}
+          />
         ) : (
-          <div className="table-wrap pq-wrap">
-            <table className="pq-table">
-              <thead>
-                <tr>
-                  <th className="pq-c-index">#</th>
-                  <th className="pq-c-video">Video</th>
-                  <th className="pq-c-profile">{l("Hồ sơ", "Profile", "配置文件")}</th>
-                  <th>{l("Mô tả", "Caption", "文案")}</th>
-                  <th className="pq-c-plat">{l("Nền tảng", "Platforms", "平台")}</th>
-                  <th className="pq-c-status">{l("Trạng thái", "Status", "状态")}</th>
-                  <th className="pq-c-time">{l("Lịch", "Schedule", "排期")}</th>
-                  <th className="pq-c-act">{l("Thao tác", "Actions", "操作")}</th>
-                </tr>
-              </thead>
+          <QueueTable>
               {visibleBatches.map((batch, batchIndex) => {
-                const firstRowNumber = visibleBatches.slice(0, batchIndex).reduce((sum, earlier) => sum + earlier.jobs.length, 0);
-                const total = batch.jobs.length;
-                const completedCount = batch.jobs.filter((job) => job.status === "completed").length;
-                const failedCount = batch.jobs.filter((job) => job.status.startsWith("failed")).length;
-                const activeCount = batch.jobs.filter((job) => job.active).length;
-                const uniqueVideos = new Set(batch.jobs.map((job) => job.video_id)).size;
-                const summaryStatus =
-                  completedCount === total
-                    ? "completed"
-                    : failedCount
-                      ? "failed"
-                      : activeCount
-                        ? "uploading"
-                        : batch.jobs.some((job) => job.status === "scheduled")
-                          ? "scheduled"
-                          : batch.jobs[0]?.status || "detected";
-                const fallbackName = l(`Video riêng ${batchIndex + 1}`, `Single video ${batchIndex + 1}`, `单个视频 ${batchIndex + 1}`);
+                const firstRowNumber = visibleBatches
+                  .slice(0, batchIndex)
+                  .reduce((sum, earlier) => sum + earlier.jobs.length, 0);
                 return (
                   <tbody key={batch.key}>
                     {orderQueueRows(batch.jobs).map((job, rowIndex) => {
-                        const retryKey = `${job.profile_id}:${job.video_id}:retry`;
-                        const cancelKey = `${job.profile_id}:${job.video_id}:cancel`;
-                        return (
-                          <tr key={`${job.profile_id}:${job.video_id}`} className={`pq-row ${jobBucket(job)}`}>
-                            <td className="pq-c-index mono">{firstRowNumber + rowIndex + 1}</td>
-                            <td className="pq-c-video">
-                              <div className="queue-video-cell" title={sourceFileName(job)}>
-                                {job.media_available ? (
-                                  <QueueVideoCell job={job} onPlay={() => setPlaying(job)} onOpenLink={() => undefined} />
-                                ) : (
-                                  <span className="publish-video-file mono" title={sourceFileName(job)}>
-                                    <FileVideo size={13} />
-                                    {sourceFileName(job)}
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="pq-c-profile">
-                              <ProfileOpenButton id={job.profile_id} name={profileNames[job.profile_id]} avatar={profileAvatars[job.profile_id]} />
-                            </td>
-                            <td className="pq-c-caption">
-                              <QueueCaptionCell job={job} onEdit={() => setEditing(job)} />
-                            </td>
-                            <td className="pq-c-plat">
-                              <div
-                                className={`queue-platform-status ${isRetryWaiting(job) ? "previous-attempt " : ""}${uploadingPlatforms(job)
-                                  .map((platform) => `uploading-${platform}`)
-                                  .join(" ")}`}
-                              >
-                                <PlatformMarks
-                                  platforms={job.enabled_platforms || []}
-                                  failedPlatforms={failedPlatforms(job)}
-                                  results={job.platforms || {}}
-                                  onlyEnabled
-                                />
-                              </div>
-                            </td>
-                            <td className="pq-c-status" title={job.last_error || undefined}>
-                              <StatusPill
-                                text={
-                                  job.status === "scheduled" && job.scheduled_at
-                                    ? scheduledPillText(job, now, l)
-                                    : jobLabel(job.status, l, 0, partialFailure(job), isRetryWaiting(job))
-                                }
-                                tone={jobTone(job.status, Boolean(partialFailure(job)))}
-                              />
-                              {job.last_error && !/^Đăng thất bại:/.test(job.last_error) && (
-                                <small className="pq-error">{friendlyJobError(job.last_error, l)}</small>
-                              )}
-                            </td>
-                            <td className="pq-c-time mono">
-                              {isScheduleEditable(job) ? (
-                                <button
-                                  className="queue-schedule-cell editable"
-                                  onClick={() => setRescheduling(job)}
-                                  title={l("Bấm để sửa lịch đăng", "Click to edit the publish time", "点击修改发布时间")}
-                                >
-                                  {job.scheduled_at ? formatDateTime(job.scheduled_at) : l("Ngay", "Now", "立即")}
-                                  <Pencil size={11} />
-                                </button>
-                              ) : job.scheduled_at ? (
-                                formatDateTime(job.scheduled_at)
+                      const completedAt = publishedAt(job);
+                      const completedTime = Date.parse(completedAt ?? "");
+                      const deleteError = deleteErrorFor(job);
+                      return (
+                        <tr key={`${job.profile_id}:${job.video_id}`} className={`pq-row ${jobBucket(job)}`}>
+                          <td className="pq-c-index mono">{firstRowNumber + rowIndex + 1}</td>
+                          <td className="pq-c-video">
+                            <div className="queue-video-cell" title={sourceFileName(job)}>
+                              {job.media_available && window.dyna?.jobMediaUrl ? (
+                                <QueueVideoCell job={job} onPlay={() => setPlaying(job)} onOpenLink={() => undefined} />
                               ) : (
-                                l("Ngay", "Now", "立即")
+                                <span
+                                  className="pq-video-placeholder"
+                                  aria-label={l("Không có bản xem trước", "Preview unavailable", "无法预览")}
+                                >
+                                  <FileVideo size={16} aria-hidden="true" />
+                                </span>
                               )}
-                            </td>
-                            <td className="pq-c-act">
-                              <div className="row-actions">
-                                {(job.status.startsWith("failed") || job.status === "cancelled") && (
-                                  <button
-                                    className="small-button"
-                                    disabled={busyJob === retryKey}
-                                    onClick={() => void jobAction("retry", job)}
-                                  >
-                                    <RotateCcw size={12} />
-                                    {l("Thử lại", "Retry", "重试")}
-                                  </button>
-                                )}
-                                {job.active && ["uploading", "processing"].includes(job.status) && (
-                                  <button
-                                    className="small-button danger"
-                                    disabled={busyJob === cancelKey}
-                                    title={l(
-                                      "Ngừng các nền tảng chưa đăng. Nền tảng đã đăng xong được giữ nguyên.",
-                                      "Stops the platforms not published yet. Platforms already done are kept.",
-                                      "停止尚未发布的平台，已发布的平台保持不变。",
-                                    )}
-                                    onClick={() => void jobAction("cancel", job)}
-                                  >
-                                    <Square size={12} />
-                                    {l("Dừng", "Stop", "停止")}
-                                  </button>
-                                )}
-                                {/* A failed job has nothing left to cancel: Retry or Delete. */}
-                                {!job.active && !job.status.startsWith("failed") && !["completed", "cancelled", "ignored"].includes(job.status) && (
-                                  <button
-                                    className="small-button danger"
-                                    disabled={busyJob === cancelKey}
-                                    onClick={() => void jobAction("cancel", job)}
-                                  >
-                                    <Ban size={12} />
-                                    {l("Hủy", "Cancel", "取消")}
-                                  </button>
-                                )}
-                                {!(job.active && ["uploading", "processing"].includes(job.status)) && (
-                                  <button
-                                    className="small-button danger"
-                                    disabled={busyJob === `${job.profile_id}:${job.video_id}:delete`}
-                                    onClick={() => void jobAction("delete", job)}
-                                    title={l("Xóa khỏi hàng đợi", "Remove from the queue", "从队列中删除")}
-                                  >
-                                    <Trash2 size={12} />
-                                    {l("Xóa", "Delete", "删除")}
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                            </div>
+                          </td>
+                          <td className="pq-c-profile">
+                            <ProfileOpenButton
+                              id={job.profile_id}
+                              name={profileNames[job.profile_id]}
+                              avatar={profileAvatars[job.profile_id]}
+                            />
+                          </td>
+                          <td className="pq-c-caption">
+                            <QueueCaptionCell job={job} onEdit={() => setEditing(job)} />
+                          </td>
+                          <td className="pq-c-plat" title={job.last_error ? friendlyJobError(job.last_error, l) : undefined}>
+                            <div
+                              className={`queue-platform-status ${isRetryWaiting(job) ? "previous-attempt " : ""}${uploadingPlatforms(
+                                job,
+                              )
+                                .map((platform) => `uploading-${platform}`)
+                                .join(" ")}`}
+                            >
+                              <PlatformMarks
+                                platforms={job.enabled_platforms || []}
+                                failedPlatforms={failedPlatforms(job)}
+                                results={job.platforms || {}}
+                                onlyEnabled
+                              />
+                            </div>
+                          </td>
+                          <td className="pq-c-time mono">
+                            {Number.isFinite(completedTime) ? (
+                              <time className="pq-completed-time" dateTime={completedAt}>
+                                <strong>{completedTimeFormat.clock.format(completedTime)}</strong>
+                                <span>{completedTimeFormat.date.format(completedTime)}</span>
+                              </time>
+                            ) : "—"}
+                          </td>
+                          <td className="pq-c-act">
+                            <QueueRowActions
+                              job={job}
+                              busyJob={busyJob}
+                              onAction={(action) => void jobAction(action, job)}
+                            />
+                            {deleteError && <small className="pq-error" role="alert">{deleteError}</small>}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 );
               })}
-            </table>
-          </div>
+          </QueueTable>
         )}
       </section>
 

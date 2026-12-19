@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "../../shared/types";
-import { buildRandomSchedule, directoryName, fileName, parseScheduleTimes, sourceFileName } from "./utils";
+import { buildRandomSchedule, directoryName, fileName, parseScheduleTimes, publishedAt, sourceFileName } from "./utils";
 
 describe("publishing utilities", () => {
   it("normalizes and sorts valid schedule times", () => {
@@ -45,5 +45,20 @@ describe("publishing utilities", () => {
   it("prefers the source filename embedded in a job label", () => {
     const job = { source_label: "TikTok · clip.mp4", video_id: "123" } as Job;
     expect(sourceFileName(job)).toBe("clip.mp4");
+  });
+
+  it("shows the last successful post time only for completed jobs", () => {
+    const job = {
+      status: "completed",
+      updated_at: "2026-12-19T17:45:00",
+      platforms: {
+        instagram: { status: "success", updated_at: "2026-12-19T17:40:00" },
+        tiktok: { status: "success", updated_at: "2026-12-19T17:35:00" },
+        youtube: { status: "skipped", updated_at: "2026-12-19T17:42:00" },
+      },
+    };
+    expect(publishedAt(job)).toBe("2026-12-19T17:40:00");
+    expect(publishedAt({ ...job, status: "failed_upload" })).toBeUndefined();
+    expect(publishedAt({ ...job, platforms: undefined })).toBe(job.updated_at);
   });
 });

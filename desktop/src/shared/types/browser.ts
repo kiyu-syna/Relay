@@ -12,6 +12,8 @@ export type BrowserRuntimeInfo = {
   error?: string;
 };
 
+export type BrowserFingerprintMode = "system" | "fingerprint_chromium";
+
 export type BrowserProfileSetupState = {
   profile_id: string;
   status: "starting" | "running" | "closing" | "completed" | "error" | string;
@@ -22,9 +24,9 @@ export type BrowserProfileSetupState = {
   profile_directory: string;
   mode?: "create" | "existing";
   login_mode?: "native" | "playwright";
-  fingerprint_mode?: "system";
+  fingerprint_mode?: BrowserFingerprintMode;
   browser_name?: string;
-  sessions: Partial<Record<"facebook" | "tiktok" | "youtube" | "douyin", boolean>>;
+  sessions: Partial<Record<"facebook" | "tiktok" | "youtube" | "x" | "instagram" | "douyin", boolean>>;
   last_error: string;
   started_at: string;
   updated_at: string;

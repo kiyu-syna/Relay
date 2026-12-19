@@ -79,6 +79,8 @@ class AiAssistantService:
         prompt = (
             "Bạn đang viết mô tả để đăng một video lên mạng xã hội.\n"
             "Hãy tạo đúng MỘT mô tả hoàn chỉnh, tự nhiên và phù hợp riêng cho video này.\n"
+            "Bắt buộc dựa trên MÔ TẢ GỐC bên dưới: giữ đúng nội dung, ý chính và thông tin của nó, "
+            "chỉ viết lại theo yêu cầu của người dùng; không bịa thêm chi tiết không có trong mô tả gốc.\n"
             "Không giải thích, không dùng dấu ngoặc kép bao quanh, không thêm tiêu đề như "
             "'Mô tả:' và chỉ trả về nội dung mô tả cuối cùng.\n"
             f"Tên/ID video: {label or 'Không có'}\n"

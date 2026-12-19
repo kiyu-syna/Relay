@@ -83,6 +83,9 @@ class ProfileTestUploadService:
             from profile_automation.uploaders.facebook_uploader import FacebookUploader
             from profile_automation.uploaders.tiktok_uploader import TikTokUploader
             from profile_automation.uploaders.youtube_uploader import YouTubeUploader
+            from profile_automation.uploaders.x_uploader import XUploader
+            from profile_automation.uploaders.instagram_uploader import InstagramUploader
+            from application.publishing.upload_pipeline import _call_uploader
             from profile_automation.watchers.douyin_profile_monitor import DouyinProfileMonitor
             from profile_automation.watchers.tiktok_profile_monitor import TikTokProfileMonitor
 
@@ -143,6 +146,8 @@ class ProfileTestUploadService:
                 "tiktok": ("TikTok", TikTokUploader),
                 "facebook": ("Facebook Reels", FacebookUploader),
                 "youtube": ("YouTube Shorts", YouTubeUploader),
+                "x": ("X", XUploader),
+                "instagram": ("Instagram Reels", InstagramUploader),
             }
             results: dict[str, dict[str, Any]] = {}
             for key, (label, uploader_class) in uploaders.items():
@@ -157,7 +162,7 @@ class ProfileTestUploadService:
                         platform=key,
                         priority=0,
                     ):
-                        ok = bool(uploader_class().upload(video_path, video, profile_for_upload))
+                        ok = bool(_call_uploader(uploader_class(), video_path, video, profile_for_upload))
                     results[key] = {"ok": ok, "message": "Đăng thành công." if ok else "Đăng thất bại."}
                 except Exception as exc:
                     results[key] = {"ok": False, "message": str(exc)}

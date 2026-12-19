@@ -101,7 +101,7 @@ describe("usePublishCenter publishing flow", () => {
       body: {
         batch_name: "July gaming batch",
         hold_unscheduled: false,
-        items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "" }],
+        items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "", cover_path: "" }],
         targets: [{ profile_id: "1", platforms: ["tiktok"] }],
       },
       timeoutMs: 120_000,
@@ -110,6 +110,18 @@ describe("usePublishCenter publishing flow", () => {
     expect(renewBatchName).toHaveBeenCalledOnce();
     expect(refreshJobs).toHaveBeenCalledOnce();
     expect(result.current.message).toBe("Created 1 jobs from 1 videos.");
+  });
+
+  it("sends the chosen cover image with the video", async () => {
+    draftMock.mockReturnValue({
+      ...draftMock(),
+      items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "", cover_path: "C:/img/c.png" }],
+    });
+    requestMock.mockResolvedValueOnce({ ok: true, file_count: 1, job_count: 1, scheduled_count: 0 });
+    const { result } = renderHook(() => usePublishCenter());
+    await act(async () => result.current.publish());
+    const body = requestMock.mock.calls[0][1].body;
+    expect(body.items[0].cover_path).toBe("C:/img/c.png");
   });
 
   it("can put the videos in the unscheduled list without any time", async () => {
@@ -131,7 +143,7 @@ describe("usePublishCenter publishing flow", () => {
       expect.objectContaining({
         body: expect.objectContaining({
           hold_unscheduled: true,
-          items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "" }],
+          items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "", cover_path: "" }],
         }),
       }),
     );

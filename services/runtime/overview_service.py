@@ -15,6 +15,8 @@ PLATFORM_LABELS = {
     "tiktok": "TikTok",
     "facebook": "Facebook Reels",
     "youtube": "YouTube Shorts",
+    "x": "X",
+    "instagram": "Instagram Reels",
 }
 RESTRICTION_TERMS = ("hạn chế", "han che", "bản quyền", "ban quyen", "copyright", "restricted", "restriction")
 

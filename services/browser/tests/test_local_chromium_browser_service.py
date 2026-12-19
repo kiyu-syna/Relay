@@ -264,6 +264,51 @@ class LocalChromiumBrowserServiceTests(unittest.TestCase):
             owner_thread.join(timeout=1)
             self.assertNotIn(config.key, service._ACTIVE_SESSIONS)
 
+    def _fake_browser(self, command: str, pid: int = 4242):
+        proc = Mock()
+        proc.pid = pid
+        proc.ppid.return_value = 1
+        proc.cmdline.return_value = command.split()
+        return proc
+
+    def test_a_sign_in_window_left_open_is_asked_to_close_politely(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            window = self._fake_browser("chrome.exe --new-window https://youtube.com")
+            with patch.object(service, "_browser_processes_using", return_value=[window]), patch.object(
+                service.subprocess, "run"
+            ) as run, patch.object(service.psutil, "wait_procs", return_value=([window], [])):
+                self.assertTrue(service.close_manual_profile_browser(profile))
+            command = run.call_args.args[0]
+            self.assertEqual(command[:2], ["taskkill", "/PID"])
+            self.assertNotIn("/F", command)  # forcing it would lose the cookies it has not written yet
+
+    def test_a_browser_relay_is_driving_is_never_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            driven = self._fake_browser("chrome.exe --remote-debugging-port=0 --user-data-dir=x")
+            with patch.object(service, "_browser_processes_using", return_value=[driven]), patch.object(
+                service.subprocess, "run"
+            ) as run:
+                self.assertFalse(service.close_manual_profile_browser(profile))
+            run.assert_not_called()
+
+    def test_headless_browser_gets_a_desktop_sized_window(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            profile["browser"]["headless"] = True
+            config = service.resolve_local_chromium_config(profile)
+            args = service.local_chromium_launch_options(config)["args"]
+            self.assertIn("--window-size=1366,900", args)
+
+    def test_force_headless_wins_over_the_profile_setting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            profile["browser"]["headless"] = False
+            self.assertFalse(service.resolve_local_chromium_config(profile).headless)
+            profile["browser"]["force_headless"] = True
+            self.assertTrue(service.resolve_local_chromium_config(profile).headless)
+
     def test_headless_uses_normal_chrome_user_agent_for_site_compatibility(self):
         with tempfile.TemporaryDirectory() as directory:
             profile, _, _ = self._profile_copy(Path(directory))

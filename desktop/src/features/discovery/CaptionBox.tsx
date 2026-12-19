@@ -1,14 +1,19 @@
 import { Check, Plus, Quote, Trash2 } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { useI18n } from "../../shared/i18n";
 import { type CaptionTemplate, fillOriginal, keepOriginal, loadChosen, loadTemplates, pressTemplate, saveChosen, saveTemplates, TEMPLATE_LIMIT, withoutHashtags } from "./captionTemplates";
 
 /** The description box with its saved templates. */
-export default function CaptionBox({ value, original, onChange }: {
+export default function CaptionBox({ value, original, onChange, textareaClass, rows = 6, wrapEditor }: {
   value: string;
   /** The video's description, translated when it was. A template's {goc} stands for its words. */
   original: string;
   onChange(next: string): void;
+  /** Class for the text box, when its page styles it. */
+  textareaClass?: string;
+  rows?: number;
+  /** Puts the text box inside a frame of the page's own, so the templates stay outside it. */
+  wrapEditor?(editor: ReactNode): ReactNode;
 }) {
   const { l } = useI18n();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -62,6 +67,19 @@ export default function CaptionBox({ value, original, onChange }: {
     box.current?.focus();
   }
 
+  const editor = (
+    <textarea
+        ref={box}
+        value={value}
+        maxLength={10000}
+        rows={rows}
+        className={textareaClass}
+        aria-label={l("Mô tả", "Caption", "文案")}
+        placeholder={l("Gõ mô tả hoặc chọn một mẫu...", "Write, or pick a template...", "输入文案或选择模板...")}
+        onChange={(event) => onChange(event.target.value)}
+      />
+  );
+
   return (
     <>
       <div className="disc-tpls" role="group" aria-label={l("Mẫu đã lưu", "Saved templates", "已存模板")}>
@@ -99,25 +117,19 @@ export default function CaptionBox({ value, original, onChange }: {
         </form>
       )}
       {note && <small className="disc-publish-note">{note}</small>}
-      <textarea
-        ref={box}
-        value={value}
-        maxLength={10000}
-        rows={6}
-        aria-label={l("Mô tả", "Caption", "文案")}
-        placeholder={l("Gõ mô tả hoặc chọn một mẫu...", "Write, or pick a template...", "输入文案或选择模板...")}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      {wrapEditor ? wrapEditor(editor) : editor}
       <div className="disc-publish-row">
-        <button
-          type="button"
-          className="small-button"
-          disabled={!withoutHashtags(original)}
-          title={l("Chèn mô tả của video (bỏ hashtag), bản tiếng Việt đã dịch", "Inserts the video's description without its hashtags, translated when there is a translation", "插入原视频文案（不含话题标签）")}
-          onClick={insertOriginal}
-        >
-          <Quote size={12} /> {l("Chèn mô tả gốc", "Insert original", "插入原文案")}
-        </button>
+        {original !== "" && (
+          <button
+            type="button"
+            className="small-button"
+            disabled={!withoutHashtags(original)}
+            title={l("Chèn mô tả của video (bỏ hashtag), bản tiếng Việt đã dịch", "Inserts the video's description without its hashtags, translated when there is a translation", "插入原视频文案（不含话题标签）")}
+            onClick={insertOriginal}
+          >
+            <Quote size={12} /> {l("Chèn mô tả gốc", "Insert original", "插入原文案")}
+          </button>
+        )}
         <span className="pc-spacer" />
         {chosen && value.trim() && !value.includes(filled(chosen).text) && (
           <button type="button" className="small-button" title={chosen.name} onClick={() => keep(templates.map((item) => (item.id === chosen.id ? { ...item, text: keepOriginal(value.trim(), original) } : item)))}>

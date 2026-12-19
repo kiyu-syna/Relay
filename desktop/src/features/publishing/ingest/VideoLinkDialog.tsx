@@ -397,6 +397,7 @@ export function VideoLinkDialog({ onClose, onImport, initialValue = "" }: VideoL
             />
             <button type="button" onClick={() => void paste()} title={l("Dán từ clipboard", "Paste from clipboard", "从剪贴板粘贴")}>
               <Clipboard size={14} />
+              <span>{l("Dán", "Paste", "粘贴")}</span>
             </button>
           </label>
           {menu && (

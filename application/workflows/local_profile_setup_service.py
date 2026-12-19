@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import subprocess
 import threading
 import time
@@ -11,6 +12,7 @@ from typing import Any
 from playwright.sync_api import sync_playwright
 from core.runtime_paths import state_dir
 
+from services.browser.fingerprint_chromium_installer import FingerprintChromiumError, ensure_fingerprint_chromium
 from services.browser.browser_runtime_service import (
     install_playwright_chromium_runtime,
     list_browser_runtimes,
@@ -22,7 +24,7 @@ from services.browser.local_chromium_recovery import (
 from services.browser.local_chromium_browser_service import (
     LocalChromiumConfig,
     classify_local_chromium_error,
-    close_local_chromium_profile,
+    close_manual_chromium_window,
     inspect_local_chromium_profile,
     local_chromium_launch_options,
     local_chromium_recovery_action,
@@ -31,8 +33,14 @@ from services.browser.local_chromium_browser_service import (
     summarize_local_chromium_error,
 )
 from services.browser.local_chromium_config import (
+    FINGERPRINT_CHROMIUM_MODE,
+    LocalChromiumError,
     _is_stock_supported_browser,
+    browser_fingerprint_seed,
+    fingerprint_launch_args,
     installed_supported_browser_candidates,
+    resolve_fingerprint_executable,
+    resolve_local_proxy_config,
 )
 from application.tracking.profile_management_service import ProfileManagementService
 
@@ -41,7 +49,14 @@ LOGIN_URLS = (
     "https://www.facebook.com/",
     "https://www.tiktok.com/",
     "https://studio.youtube.com/",
+    "https://x.com/",
+    "https://www.instagram.com/",
 )
+BROWSER_SCAN_URLS = {
+    "vi": "https://www.browserscan.net/vi",
+    "en": "https://www.browserscan.net/en",
+    "zh": "https://www.browserscan.net/zh",
+}
 ACTIVE_SETUP_STATUSES = {"starting", "running", "closing"}
 
 
@@ -192,10 +207,42 @@ class LocalProfileSetupService:
         runtime = install_playwright_chromium_runtime(destination_root=self.runtime_root)
         return Path(runtime.executable_path).resolve()
 
-    def start(self, profile_id: str, *, executable_path: str = "") -> dict[str, Any]:
+    def start(
+        self,
+        profile_id: str,
+        *,
+        executable_path: str = "",
+        fingerprint_mode: str = "system",
+        language: str = "vi",
+    ) -> dict[str, Any]:
         profile_id = self.profiles.normalize_profile_id(profile_id)
         profile = self.profiles.load(profile_id)
         current_browser = dict(profile.get("browser") or {})
+        if fingerprint_mode != FINGERPRINT_CHROMIUM_MODE and not str(executable_path or "").strip():
+            # A new browser is Fingerprint Chromium unless one was picked by hand.
+            try:
+                executable_path = str(ensure_fingerprint_chromium(self.runtime_root))
+            except FingerprintChromiumError as exc:
+                raise LocalProfileSetupError(str(exc)) from exc
+            fingerprint_mode = FINGERPRINT_CHROMIUM_MODE
+        if fingerprint_mode == FINGERPRINT_CHROMIUM_MODE:
+            try:
+                executable = resolve_fingerprint_executable(executable_path)
+            except LocalChromiumError as exc:
+                raise LocalProfileSetupError(str(exc)) from exc
+            seed = browser_fingerprint_seed(current_browser)
+            if seed is not None and Path(current_browser["executable_path"]).resolve() == executable:
+                return self.open_existing(profile_id, language=language)
+            return self._start_session(
+                profile_id,
+                (self.profile_root / f"profile-{profile_id}-fp-{secrets.token_hex(6)}").resolve(),
+                executable,
+                mode="create",
+                profile_directory="Default",
+                launch_timeout_ms=60_000,
+                language=language,
+                fingerprint_seed=seed if seed is not None else secrets.randbelow(0xFFFFFFFF) + 1,
+            )
         current_user_data_value = str(current_browser.get("user_data_dir") or "").strip()
         if (
             str(current_browser.get("provider") or "") == "local_chromium"
@@ -220,9 +267,10 @@ class LocalProfileSetupService:
             mode="create",
             profile_directory="Default",
             launch_timeout_ms=60_000,
+            language=language,
         )
 
-    def open_existing(self, profile_id: str) -> dict[str, Any]:
+    def open_existing(self, profile_id: str, *, language: str = "vi") -> dict[str, Any]:
         profile_id = self.profiles.normalize_profile_id(profile_id)
         profile = self.profiles.load(profile_id)
         try:
@@ -236,7 +284,7 @@ class LocalProfileSetupService:
             raise LocalProfileSetupError(str(exc)) from exc
         executable = (
             self._select_executable(str(config.executable_path))
-            if self._native_login
+            if self._native_login and config.fingerprint_seed is None
             else config.executable_path
         )
         return self._start_session(
@@ -246,6 +294,8 @@ class LocalProfileSetupService:
             mode="existing",
             profile_directory=config.profile_directory,
             launch_timeout_ms=config.launch_timeout_ms,
+            language=language,
+            fingerprint_seed=config.fingerprint_seed,
         )
 
     def _start_session(
@@ -257,6 +307,8 @@ class LocalProfileSetupService:
         mode: str,
         profile_directory: str,
         launch_timeout_ms: int,
+        language: str,
+        fingerprint_seed: int | None = None,
     ) -> dict[str, Any]:
 
         with self._lock:
@@ -280,9 +332,13 @@ class LocalProfileSetupService:
                 "launch_timeout_ms": max(5_000, int(launch_timeout_ms)),
                 "mode": mode,
                 "login_mode": "native" if self._native_login else "playwright",
-                "fingerprint_mode": "system",
+                "fingerprint_mode": FINGERPRINT_CHROMIUM_MODE if fingerprint_seed is not None else "system",
+                "_fingerprint_seed": fingerprint_seed,
+                "_browser_scan_url": BROWSER_SCAN_URLS.get(language, BROWSER_SCAN_URLS["vi"]),
                 "browser_name": (
-                    _native_browser_label(executable)
+                    "Fingerprint Chromium"
+                    if fingerprint_seed is not None
+                    else _native_browser_label(executable)
                     if self._native_login
                     else "Chromium"
                 ),
@@ -314,6 +370,8 @@ class LocalProfileSetupService:
                 raise LocalProfileSetupError("Profile chưa có phiên thiết lập Local Chromium.")
             if str(session.get("status") or "") not in ACTIVE_SETUP_STATUSES:
                 return self._public_session(session)
+            if session["status"] != "running":
+                return self._public_session(session)
             session["status"] = "closing"
             session["message"] = "Đang lưu session và đóng cửa sổ đăng nhập."
             session["updated_at"] = _now()
@@ -325,6 +383,7 @@ class LocalProfileSetupService:
             sessions = list(self._sessions.values())
             for session in sessions:
                 if str(session.get("status") or "") in ACTIVE_SETUP_STATUSES:
+                    session["_cancelled"] = True
                     session["status"] = "closing"
                     session["message"] = "Relay đang đóng cửa sổ thiết lập Local Profile."
                     session["_stop_event"].set()
@@ -361,15 +420,19 @@ class LocalProfileSetupService:
         tiktok = names_for("tiktok.com")
         douyin = names_for("douyin.com")
         google = names_for("google.com") | names_for("youtube.com")
+        x_site = names_for("x.com") | names_for("twitter.com")
+        instagram = names_for("instagram.com")
         return {
             "facebook": "c_user" in facebook,
             "tiktok": bool({"sessionid", "sessionid_ss", "sid_tt"} & tiktok),
             "douyin": bool({"sessionid", "sessionid_ss", "sid_guard"} & douyin),
             "youtube": bool({"SID", "HSID", "SAPISID", "__Secure-1PSID"} & google),
+            "x": "auth_token" in x_site,
+            "instagram": bool({"sessionid", "ds_user_id"} & instagram),
         }
 
     @staticmethod
-    def _open_login_pages(context) -> None:
+    def _open_login_pages(context, browser_scan_url: str) -> None:
         pages = list(context.pages)
         for index, url in enumerate(LOGIN_URLS):
             try:
@@ -377,8 +440,13 @@ class LocalProfileSetupService:
                 page.goto(url, wait_until="commit", timeout=15_000)
             except Exception:
                 continue
+        try:
+            context.new_page().goto(browser_scan_url, wait_until="commit", timeout=5_000)
+        except Exception:
+            pass
 
     def _persist_profile_config(self, profile_id: str, session: dict[str, Any]) -> None:
+        seed = session.get("_fingerprint_seed")
         profile = self.profiles.load(profile_id)
         browser = dict(profile.get("browser") or {})
         browser.update(
@@ -388,7 +456,8 @@ class LocalProfileSetupService:
                 "executable_path": str(session["executable_path"]),
                 "profile_directory": str(session.get("profile_directory") or "Default"),
                 "login_mode": str(session.get("login_mode") or "native"),
-                "fingerprint_mode": "system",
+                "fingerprint_mode": session["fingerprint_mode"],
+                "fingerprint_seed": seed,
             }
         )
         browser.setdefault("headless", False)
@@ -397,6 +466,25 @@ class LocalProfileSetupService:
         profile["browser"] = browser
         resolve_local_chromium_config(profile)
         self.profiles.save(profile_id, profile)
+
+    def _complete_session(self, profile_id: str, session: dict[str, Any], markers: dict[str, bool]) -> None:
+        with self._lock:
+            if session.get("_cancelled"):
+                self._set(profile_id, status="cancelled", message="Đã dừng phiên đăng nhập.")
+                return
+            if not self._native_profile_ready(Path(session["user_data_dir"]), session["profile_directory"]):
+                raise LocalProfileSetupError("Trình duyệt đóng trước khi ghi xong dữ liệu. Hãy mở đăng nhập lại.")
+            self._persist_profile_config(profile_id, session)
+            self._set(
+                profile_id,
+                status="completed",
+                message=f"Đã lưu hồ sơ {session['browser_name']}.",
+                sessions=markers,
+                completed_at=_now(),
+                last_error="",
+                error_code="",
+                suggested_action="",
+            )
 
     @staticmethod
     def _native_profile_ready(user_data_dir: Path, profile_directory: str) -> bool:
@@ -415,6 +503,8 @@ class LocalProfileSetupService:
         user_data_dir: Path,
         profile_directory: str,
         proxy: dict[str, Any] | None = None,
+        fingerprint_seed: int | None = None,
+        browser_scan_url: str = BROWSER_SCAN_URLS["vi"],
     ) -> list[str]:
         proxy = proxy or {}
         proxy_args: list[str] = []
@@ -429,44 +519,16 @@ class LocalProfileSetupService:
             str(executable),
             f"--user-data-dir={user_data_dir}",
             f"--profile-directory={profile_directory}",
+            *fingerprint_launch_args(fingerprint_seed),
             "--no-first-run",
             "--no-default-browser-check",
+            "--disable-background-mode",
             "--disable-session-crashed-bubble",
             "--new-window",
             *proxy_args,
             *LOGIN_URLS,
+            browser_scan_url,
         ]
-
-    def _close_native_browser(
-        self,
-        process: Any,
-        user_data_dir: Path,
-        executable_path: Path,
-        profile_directory: str,
-    ) -> None:
-        if self._native_profile_ready(user_data_dir, profile_directory):
-            try:
-                close_local_chromium_profile(
-                    {
-                        "browser": {
-                            "provider": "local_chromium",
-                            "user_data_dir": str(user_data_dir),
-                            "executable_path": str(executable_path),
-                            "profile_directory": profile_directory,
-                        }
-                    }
-                )
-            except Exception:
-                pass
-        try:
-            if process.poll() is None:
-                process.terminate()
-                process.wait(timeout=5)
-        except Exception:
-            try:
-                process.kill()
-            except Exception:
-                pass
 
     def _run_native_session(self, profile_id: str) -> None:
         with self._lock:
@@ -475,9 +537,8 @@ class LocalProfileSetupService:
             user_data_dir = Path(str(session["user_data_dir"]))
             executable_path = Path(str(session["executable_path"]))
             profile_directory = str(session["profile_directory"])
-            launch_timeout_ms = int(session.get("launch_timeout_ms") or 60_000)
+            fingerprint_seed = session["_fingerprint_seed"]
 
-        process = None
         try:
             user_data_dir.mkdir(parents=True, exist_ok=True)
             browser = dict(self.profiles.load(profile_id).get("browser") or {})
@@ -486,6 +547,8 @@ class LocalProfileSetupService:
                 user_data_dir,
                 profile_directory,
                 browser.get("proxy"),
+                fingerprint_seed,
+                session["_browser_scan_url"],
             )
             process = self._native_launcher(
                 command,
@@ -498,52 +561,33 @@ class LocalProfileSetupService:
                 profile_id,
                 status="running",
                 message=(
-                    f"{_native_browser_label(executable_path)} đang mở ở chế độ bình thường. "
-                    "Fingerprint dùng thông số thật, đồng nhất của máy. "
-                    "Hãy đăng nhập rồi bấm Đã đăng nhập xong trong Relay."
+                    f"{session['browser_name']} đang mở. "
+                    "Hãy đăng nhập rồi đóng cửa sổ trình duyệt để Relay lưu hồ sơ."
                 ),
                 last_error="",
                 error_code="",
                 suggested_action="",
             )
 
-            while not stop_event.wait(0.25):
-                if process.poll() is None:
-                    continue
-                try:
-                    active_processes = _browser_processes_using(user_data_dir)
-                except Exception:
-                    active_processes = []
-                if active_processes:
-                    continue
-                break
-
-            if stop_event.is_set():
-                self._close_native_browser(
-                    process,
-                    user_data_dir,
-                    executable_path,
-                    profile_directory,
-                )
-            process = None
-            if not self._native_profile_ready(user_data_dir, profile_directory):
-                raise LocalProfileSetupError(
-                    "Trình duyệt chưa tạo xong dữ liệu hồ sơ. Hãy mở lại và chờ trang đăng nhập xuất hiện."
-                )
-            self._persist_profile_config(profile_id, session)
-            self._set(
-                profile_id,
-                status="completed",
-                message=(
-                    f"Đã lưu hồ sơ {_native_browser_label(executable_path)} riêng. "
-                    "Relay dùng fingerprint thật, đồng nhất của máy."
-                ),
-                sessions={},
-                completed_at=_now(),
-                last_error="",
-                error_code="",
-                suggested_action="",
-            )
+            while True:
+                exit_code = process.poll()
+                if exit_code is not None and not _browser_processes_using(user_data_dir):
+                    if exit_code != 0 and not session.get("_cancelled"):
+                        raise LocalProfileSetupError(f"Trình duyệt đóng bất thường (mã thoát {exit_code}).")
+                    break
+                if stop_event.wait(0.25):
+                    closed = close_manual_chromium_window(user_data_dir, timeout_seconds=5)
+                    with self._lock:
+                        if session.get("_cancelled"):
+                            break
+                        stop_event.clear()
+                        if not closed or process.poll() is None:
+                            self._set(
+                                profile_id,
+                                status="running",
+                                message="Hãy đóng cửa sổ trình duyệt để Relay lưu hồ sơ.",
+                            )
+            self._complete_session(profile_id, session, {})
         except Exception as exc:
             self._set(
                 profile_id,
@@ -553,14 +597,6 @@ class LocalProfileSetupService:
                 error_code=classify_local_chromium_error(exc),
                 suggested_action=local_chromium_recovery_action(exc),
             )
-        finally:
-            if process is not None:
-                self._close_native_browser(
-                    process,
-                    user_data_dir,
-                    executable_path,
-                    profile_directory,
-                )
 
     def _run_session(self, profile_id: str) -> None:
         if self._native_login:
@@ -584,6 +620,7 @@ class LocalProfileSetupService:
         closed_event = threading.Event()
         try:
             Path(user_data_dir).mkdir(parents=True, exist_ok=True)
+            browser = self.profiles.load(profile_id).get("browser") or {}
             launch_config = LocalChromiumConfig(
                 user_data_dir=Path(user_data_dir),
                 executable_path=Path(executable_path),
@@ -591,6 +628,8 @@ class LocalProfileSetupService:
                 headless=False,
                 background=False,
                 launch_timeout_ms=launch_timeout_ms,
+                proxy=resolve_local_proxy_config(browser.get("proxy")),
+                fingerprint_seed=session["_fingerprint_seed"],
             )
             last_launch_error: Exception | None = None
             opened_safe_mode = False
@@ -599,13 +638,13 @@ class LocalProfileSetupService:
                 manager = self._playwright_factory()
                 try:
                     playwright = manager.start()
-                    context = playwright.chromium.launch_persistent_context(
-                        **local_chromium_launch_options(
-                            launch_config,
-                            safe_mode=safe_mode,
-                            visible=True,
-                        )
+                    options = local_chromium_launch_options(
+                        launch_config,
+                        safe_mode=safe_mode,
+                        visible=True,
                     )
+                    options["args"].append("--disable-background-mode")
+                    context = playwright.chromium.launch_persistent_context(**options)
                     opened_safe_mode = safe_mode
                     if safe_mode:
                         self._set(
@@ -659,33 +698,23 @@ class LocalProfileSetupService:
                 status="running",
                 message=(
                     "Chromium đang chạy ở chế độ an toàn. Hãy kiểm tra đăng nhập, "
-                    "sau đó bấm Hoàn tất trong Relay."
+                    "sau đó đóng cửa sổ trình duyệt để Relay lưu hồ sơ."
                     if opened_safe_mode
                     else "Hãy đăng nhập các nền tảng trong cửa sổ Chromium, "
-                    "sau đó bấm Hoàn tất đăng nhập trong Relay."
+                    "sau đó đóng cửa sổ trình duyệt để Relay lưu hồ sơ."
                 ),
                 last_error="",
                 error_code="",
                 suggested_action="",
             )
-            self._open_login_pages(context)
+            self._open_login_pages(context, session["_browser_scan_url"])
             while not stop_event.is_set() and not closed_event.wait(0.25):
                 pass
             markers = self._session_markers(context) if stop_event.is_set() else {}
             if not closed_event.is_set():
                 context.close()
             context = None
-            self._persist_profile_config(profile_id, session)
-            self._set(
-                profile_id,
-                status="completed",
-                message="Đã tạo Local Chromium và lưu cấu hình Profile.",
-                sessions=markers,
-                completed_at=_now(),
-                last_error="",
-                error_code="",
-                suggested_action="",
-            )
+            self._complete_session(profile_id, session, markers)
         except Exception as exc:
             error_summary = summarize_local_chromium_error(exc)
             self._set(

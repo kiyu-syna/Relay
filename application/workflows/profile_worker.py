@@ -244,6 +244,7 @@ class ProfileWorker:
 
         profile_for_upload = copy.deepcopy(self.profile)
         profile_for_upload["_runtime_caption"] = selected_caption
+        profile_for_upload["_runtime_cover_path"] = str(job.get("cover_path") or "")
         profile_for_upload["_runtime_use_original_desc"] = use_source_original_caption(
             self.profile,
             source_platform,
@@ -575,8 +576,10 @@ class ProfileWorker:
             return outcome
         except WorkloadCancelled:
             current = self.job_store.get_job(self.profile_id, video.aweme_id) or {}
-            next_status = next_status_after_cancellation(current)
-            self.job_store.set_status(self.profile_id, video.aweme_id, next_status)
+            # A video the person stopped stays stopped; only an interrupted wait goes back to its resumable state.
+            if current.get("status") not in TERMINAL_STATUSES:
+                next_status = next_status_after_cancellation(current)
+                self.job_store.set_status(self.profile_id, video.aweme_id, next_status)
             logger.info(
                 "[Profile %s] Dừng chờ tài nguyên cho video %s.",
                 self.profile_id,

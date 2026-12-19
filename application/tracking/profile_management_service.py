@@ -21,6 +21,11 @@ from services.browser.windows_secret_service import (
     protect_secret,
     unprotect_secret,
 )
+from services.browser.local_chromium_config import (
+    FINGERPRINT_CHROMIUM_MODE,
+    LocalChromiumError,
+    browser_fingerprint_seed,
+)
 
 
 MAX_AVATAR_CHARS = 150_000
@@ -138,8 +143,15 @@ class ProfileManagementService:
         fingerprint_mode = str(
             browser.get("fingerprint_mode") or "system"
         ).strip().casefold()
-        if fingerprint_mode != "system":
+        if fingerprint_mode != FINGERPRINT_CHROMIUM_MODE or provider != "local_chromium":
             fingerprint_mode = "system"
+        try:
+            fingerprint_seed = browser_fingerprint_seed({
+                "fingerprint_mode": fingerprint_mode,
+                "fingerprint_seed": browser.get("fingerprint_seed", existing_browser.get("fingerprint_seed")),
+            })
+        except LocalChromiumError as exc:
+            raise ValueError(str(exc)) from exc
 
         if provider == "local_chromium":
             if bool(user_data_dir) != bool(executable_path):
@@ -159,11 +171,12 @@ class ProfileManagementService:
             "user_data_dir": user_data_dir,
             "executable_path": executable_path,
             "profile_directory": profile_directory,
-            "headless": bool(browser.get("headless", False)),
+            "headless": fingerprint_seed is None and bool(browser.get("headless", False)),
             "background": bool(browser.get("background", True)),
             "launch_timeout_ms": launch_timeout_ms,
             "login_mode": login_mode,
             "fingerprint_mode": fingerprint_mode,
+            **({"fingerprint_seed": fingerprint_seed} if fingerprint_seed is not None else {}),
             "proxy": cls._normalize_proxy_config(
                 browser.get("proxy"),
                 existing_browser.get("proxy"),
@@ -265,8 +278,19 @@ class ProfileManagementService:
                 "gemlogin_profile_id": profile_id,
                 "enabled": False,
                 "use_original_desc": False,
-                "preset": "slow",
-                "crf": 16,
+                "preset": "veryfast",
+                "crf": 21,
+            },
+            "x": {
+                "gemlogin_profile_id": profile_id,
+                "enabled": False,
+                "use_original_desc": False,
+                "max_video_seconds": 140,
+            },
+            "instagram": {
+                "gemlogin_profile_id": profile_id,
+                "enabled": False,
+                "use_original_desc": False,
             },
             "filters": {},
             "save_dir": "",
@@ -425,7 +449,7 @@ class ProfileManagementService:
             "preset_name": str(processing.get("preset_name") or "").strip()[:80],
         }
 
-        for platform in ("tiktok", "facebook", "youtube"):
+        for platform in ("tiktok", "facebook", "youtube", "x", "instagram"):
             section = dict(profile.get(platform) or {})
             section["enabled"] = bool(section.get("enabled", False))
             section["use_original_desc"] = bool(section.get("use_original_desc", False))
@@ -449,7 +473,7 @@ class ProfileManagementService:
             tiktok["min_interval_minutes"] = max(1, int(tiktok.get("min_interval_minutes") or 10))
         except (TypeError, ValueError):
             tiktok["min_interval_minutes"] = 10
-        for platform in ("facebook", "youtube"):  # no gap unless the user sets one
+        for platform in ("facebook", "youtube", "x", "instagram"):  # no gap unless the user sets one
             try:
                 profile[platform]["min_interval_minutes"] = max(
                     0, int(profile[platform].get("min_interval_minutes") or 0)
@@ -460,13 +484,18 @@ class ProfileManagementService:
         profile["tiktok"]["skip_checks"] = bool(profile["tiktok"].get("skip_checks", False))
 
         youtube = profile["youtube"]
-        youtube["preset"] = str(youtube.get("preset") or "slow")
+        youtube["preset"] = str(youtube.get("preset") or "veryfast")
         try:
-            youtube["crf"] = int(youtube.get("crf") or 16)
+            youtube["crf"] = int(youtube.get("crf") or 21)
         except (TypeError, ValueError) as exc:
             raise ValueError("CRF YouTube phải là số nguyên.") from exc
         if not 0 <= youtube["crf"] <= 51:
             raise ValueError("CRF YouTube phải nằm trong khoảng 0 đến 51.")
+
+        try:
+            profile["x"]["max_video_seconds"] = max(1, int(profile["x"].get("max_video_seconds") or 140))
+        except (TypeError, ValueError):
+            profile["x"]["max_video_seconds"] = 140
 
         self._atomic_write(self._profile_path(profile_id), profile)
         return self._with_decrypted_browser_secret(profile)

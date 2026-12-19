@@ -132,6 +132,29 @@ class DesktopApiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.dict("os.environ", {"RELAY_MEDIA_DIR": folder}):
             yield Path(folder).resolve()
 
+    def upload_cover(self, name, body, token="test-token"):
+        return self.client.post(
+            "/api/local-media/upload-cover",
+            params={"name": name, "access_token": token},
+            content=body,
+            headers={"Content-Type": "application/octet-stream"},
+        )
+
+    def test_dropped_cover_is_kept_only_when_it_is_a_real_image(self):
+        import io
+        from PIL import Image
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (8, 8), "red").save(buffer, "PNG")
+        with self.media_dir() as folder:
+            good = self.upload_cover("bia.png", buffer.getvalue())
+            self.assertEqual(good.status_code, 200)
+            self.assertTrue(Path(good.json()["path"]).is_file())
+            self.assertTrue(str(Path(good.json()["path"])).startswith(str(folder)))
+            self.assertEqual(self.upload_cover("fake.png", b"not an image at all").status_code, 400)
+            self.assertEqual(self.upload_cover("bia.gif", buffer.getvalue()).status_code, 415)
+            self.assertEqual(self.upload_cover("bia.png", buffer.getvalue(), token="wrong").status_code, 401)
+
     def upload(self, name, body=b"video-bytes", token="test-token"):
         return self.client.post(
             "/api/local-media/upload",
@@ -215,6 +238,23 @@ class DesktopApiTests(unittest.TestCase):
             instruction="Viết vui vẻ và giữ hashtag",
             video_label="76620001",
         )
+
+    def test_publisher_queue_uses_the_listed_download_path_without_loading_each_job(self):
+        with tempfile.TemporaryDirectory() as directory:
+            video = Path(directory) / "clip.mp4"
+            video.write_bytes(b"fake-video-bytes")
+            self.manual_publish.list_jobs.return_value = {
+                "jobs": [
+                    {"profile_id": "2", "video_id": "local-1", "download_path": str(video)},
+                    {"profile_id": "2", "video_id": "local-2", "download_path": ""},
+                ],
+                "total": 2,
+            }
+            response = self.client.get("/api/publisher/jobs", headers=self.headers)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["media_available"] for row in response.json()["jobs"]], [True, False])
+        self.job_store.get_job.assert_not_called()
 
     def test_downloaded_video_has_a_cover_and_plays_with_a_query_token(self):
         import tempfile
@@ -510,9 +550,30 @@ class DesktopApiTests(unittest.TestCase):
         self.assertEqual(started.status_code, 200)
         self.assertEqual(finished.status_code, 200)
         self.assertEqual(opened.status_code, 200)
-        self.local_profiles.start.assert_called_once_with("2", executable_path="")
+        self.local_profiles.start.assert_called_once_with("2", executable_path="", fingerprint_mode="system", language="vi")
         self.local_profiles.finish.assert_called_once_with("2")
-        self.local_profiles.open_existing.assert_called_once_with("2")
+        self.local_profiles.open_existing.assert_called_once_with("2", language="vi")
+
+    def test_local_profile_setup_accepts_fingerprint_runtime(self):
+        self.local_profiles.start.return_value = {"profile_id": "2", "status": "starting"}
+        executable = "C:/Browsers/FingerprintChromium/chrome.exe"
+        response = self.client.post(
+            "/api/browser-profiles/2/initialize",
+            headers=self.headers,
+            json={"executable_path": executable, "fingerprint_mode": "fingerprint_chromium", "language": "en"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.local_profiles.start.assert_called_once_with(
+            "2", executable_path=executable, fingerprint_mode="fingerprint_chromium", language="en",
+        )
+
+    def test_open_local_profile_passes_the_browser_scan_language(self):
+        self.local_profiles.open_existing.return_value = {"profile_id": "2", "status": "starting"}
+        response = self.client.post(
+            "/api/browser-profiles/2/open", headers=self.headers, json={"language": "zh"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.local_profiles.open_existing.assert_called_once_with("2", language="zh")
 
     def test_local_profile_check_can_repair_stale_locks(self):
         self.local_profiles.check.return_value = {
@@ -865,7 +926,10 @@ class DesktopApiTests(unittest.TestCase):
         self.assertEqual(profile["source_count"], 2)
         self.assertEqual(profile["enabled_source_count"], 1)
         self.assertEqual(profile["check_interval_minutes"], 15)
-        self.assertEqual(profile["platforms"], {"tiktok": True, "youtube": False, "facebook": True})
+        self.assertEqual(
+            profile["platforms"],
+            {"tiktok": True, "youtube": False, "facebook": True, "x": False, "instagram": False},
+        )
 
     def test_profile_save_is_atomic_and_preserves_nested_config(self):
         response = self.client.put(

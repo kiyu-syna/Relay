@@ -1,5 +1,7 @@
 // Shared contracts exchanged between the desktop UI and the local backend.
-export type PlatformKey = "tiktok" | "youtube" | "facebook";
+import type { BrowserFingerprintMode } from "./browser";
+
+export type PlatformKey = "tiktok" | "youtube" | "facebook" | "x" | "instagram";
 
 export type ProfileSummary = {
   id: string;
@@ -126,7 +128,8 @@ export type ProfileConfig = {
     background?: boolean;
     launch_timeout_ms?: number;
     login_mode?: "native" | "playwright";
-    fingerprint_mode?: "system";
+    fingerprint_mode?: BrowserFingerprintMode;
+    fingerprint_seed?: number;
     proxy?: {
       enabled?: boolean;
       server?: string;
@@ -187,6 +190,24 @@ export type ProfileConfig = {
     [key: string]: unknown;
   };
   facebook?: {
+    enabled?: boolean;
+    gemlogin_profile_id?: string;
+    use_original_desc?: boolean;
+    daily_limit?: number;
+    min_interval_minutes?: number;
+    [key: string]: unknown;
+  };
+  x?: {
+    enabled?: boolean;
+    gemlogin_profile_id?: string;
+    use_original_desc?: boolean;
+    daily_limit?: number;
+    min_interval_minutes?: number;
+    /** Longest video the account may post, in seconds (140 for a free account, more with Premium). */
+    max_video_seconds?: number;
+    [key: string]: unknown;
+  };
+  instagram?: {
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;

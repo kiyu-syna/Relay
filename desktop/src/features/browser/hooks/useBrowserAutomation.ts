@@ -8,7 +8,7 @@ import { useBrowserSessions } from "./useBrowserSessions";
 import { usePublisherLoginStatus } from "./usePublisherLoginStatus";
 
 export function useBrowserAutomation() {
-  const { l } = useI18n();
+  const { l, language } = useI18n();
   const summaries = usePolling<{ profiles: ProfileSummary[] }>("/api/profiles", 10_000);
   const setups = usePolling<{ sessions: Record<string, BrowserProfileSetupState> }>(
     "/api/browser-profiles/sessions",
@@ -43,6 +43,7 @@ export function useBrowserAutomation() {
     setProfiles: browserProfiles.setProfiles,
   });
   const sessions = useBrowserSessions({
+    language,
     sessions: setups.data?.sessions || {},
     refreshSessions: setups.refresh,
     reloadProfile: browserProfiles.reloadProfile,

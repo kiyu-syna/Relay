@@ -53,6 +53,8 @@ export function useBrowserProfileSettings({
       tiktok: { ...(current.tiktok || {}), gemlogin_profile_id: value },
       youtube: { ...(current.youtube || {}), gemlogin_profile_id: value },
       facebook: { ...(current.facebook || {}), gemlogin_profile_id: value },
+      x: { ...(current.x || {}), gemlogin_profile_id: value },
+      instagram: { ...(current.instagram || {}), gemlogin_profile_id: value },
     }));
   }
 

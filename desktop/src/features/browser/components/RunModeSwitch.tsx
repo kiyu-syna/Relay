@@ -15,7 +15,7 @@ export default function RunModeSwitch({ profileId, headless, disabled, onChange 
   const options: Array<{ mode: BrowserRunMode; label: string; hint: string; icon: typeof Monitor }> = [
     {
       mode: "headless",
-      label: "Headless",
+      label: l("Ẩn cửa sổ", "Hide window", "隐藏窗口"),
       hint: l(
         "Chạy ngầm, không có cửa sổ trình duyệt. Gọn nhưng một số trang có thể nhận biết hoặc kém ổn định hơn.",
         "Runs with no browser window. Tidy, but some sites may detect it or behave less reliably.",

@@ -92,6 +92,8 @@ def record_browser_diagnostic(
     error: object = "",
     url: str = "",
     last_response: dict | None = None,
+    screenshot_bytes: bytes | None = None,
+    screenshot_error: str = "",
 ) -> dict:
     occurred_at = datetime.now()
     event_id = f"{occurred_at.strftime('%H%M%S_%f')}_{uuid.uuid4().hex[:6]}"
@@ -107,11 +109,15 @@ def record_browser_diagnostic(
     screenshot_path = directory / "screenshot.png"
     metadata_path = directory / "diagnostic.json"
     page_url = _safe_page_url(page, url)
-    screenshot_error = ""
 
     with _WRITE_LOCK:
         directory.mkdir(parents=True, exist_ok=True)
-        if page is not None:
+        if screenshot_bytes:
+            try:
+                screenshot_path.write_bytes(screenshot_bytes)
+            except OSError as exc:
+                screenshot_error = str(exc)
+        elif page is not None:
             try:
                 page.screenshot(path=str(screenshot_path), full_page=True, timeout=15000)
             except Exception as exc:
@@ -144,6 +150,73 @@ def record_browser_diagnostic(
         metadata_path,
     )
     return record
+
+
+def attach_async_response_trace(page) -> dict:
+    """``attach_response_trace`` for an async page: the body preview is read in a short-lived task."""
+    import asyncio
+
+    trace: dict[str, Any] = {}
+
+    async def preview(response, item: dict) -> None:
+        try:
+            item["body_preview"] = str(await response.text() or "")[:4000]
+        except Exception:
+            pass
+
+    def capture(response) -> None:
+        try:
+            request = getattr(response, "request", None)
+            resource_type = str(getattr(request, "resource_type", "") or "")
+            status = int(getattr(response, "status", 0) or 0)
+            if resource_type not in {"document", "xhr", "fetch"} and status < 400:
+                return
+            headers = getattr(response, "headers", {}) or {}
+            content_type = str(headers.get("content-type", ""))
+            item: dict[str, Any] = {
+                "url": str(getattr(response, "url", "") or ""),
+                "status": status,
+                "resource_type": resource_type,
+                "content_type": content_type,
+            }
+            trace.clear()
+            trace.update(item)
+            if status >= 400 or "json" in content_type.lower():
+                asyncio.ensure_future(preview(response, trace))
+        except Exception:
+            pass
+
+    try:
+        page.on("response", capture)
+    except Exception:
+        pass
+    return trace
+
+
+async def arecord_browser_diagnostic(*, page=None, **kwargs) -> dict:
+    """``record_browser_diagnostic`` for an async page: screenshot with ``await``, write files off the loop."""
+    import asyncio
+
+    screenshot_bytes = None
+    screenshot_error = ""
+    url = str(kwargs.pop("url", "") or "")
+    if page is not None:
+        try:
+            screenshot_bytes = await asyncio.wait_for(page.screenshot(full_page=True, timeout=15000), 20)
+        except Exception as exc:
+            screenshot_error = str(exc)
+        try:
+            url = str(page.url or url)
+        except Exception:
+            pass
+    return await asyncio.to_thread(
+        record_browser_diagnostic,
+        page=None,
+        url=url,
+        screenshot_bytes=screenshot_bytes,
+        screenshot_error=screenshot_error,
+        **kwargs,
+    )
 
 
 def record_failure_once(

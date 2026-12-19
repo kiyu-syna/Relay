@@ -25,8 +25,8 @@ describe("PublishDropZone", () => {
 
   it("offers the phone and link ways of adding videos", () => {
     const { onPhone, onLink, onPick } = setup();
-    fireEvent.click(screen.getByRole("button", { name: /from your phone/ }));
-    fireEvent.click(screen.getByRole("button", { name: /from a link/ }));
+    fireEvent.click(screen.getByRole("button", { name: /from your phone/i }));
+    fireEvent.click(screen.getByRole("button", { name: /from a link/i }));
     expect(onPhone).toHaveBeenCalledOnce();
     expect(onLink).toHaveBeenCalledOnce();
     expect(onPick).not.toHaveBeenCalled();

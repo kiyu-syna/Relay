@@ -25,8 +25,7 @@ export function installTauriBridge(): void {
   window.dyna = {
     request: <T>(request: DynaRequest) => invoke<T>("dyna_api", { request }),
     backendInfo: () => invoke<Record<string, unknown>>("backend_info"),
-    jobMediaUrl: (profileId, videoId, kind) =>
-      invoke<string>("job_media_url", { profileId, videoId, kind }),
+    jobMediaUrl: (profileId, videoId, kind) => invoke<string>("job_media_url", { profileId, videoId, kind }),
     localUploadUrl: () => invoke<string>("local_upload_url"),
     async selectMedia() {
       const selected = await open({
@@ -37,6 +36,24 @@ export function installTauriBridge(): void {
       });
       if (!selected) return [];
       return Array.isArray(selected) ? selected : [selected];
+    },
+    async selectImage() {
+      const selected = await open({
+        title: "Chọn ảnh bìa",
+        multiple: false,
+        directory: false,
+        filters: [{ name: "Ảnh", extensions: ["jpg", "jpeg", "png", "webp"] }],
+      });
+      return typeof selected === "string" ? selected : null;
+    },
+    async selectBrowser() {
+      const selected = await open({
+        title: "Chọn trình duyệt cho hồ sơ",
+        multiple: false,
+        directory: false,
+        filters: [{ name: "Trình duyệt", extensions: ["exe"] }],
+      });
+      return typeof selected === "string" ? selected : null;
     },
     async selectFolder(defaultPath) {
       const selected = await open({

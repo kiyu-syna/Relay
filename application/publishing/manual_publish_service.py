@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import os
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from application.publishing.cover_validation import validate_cover_image
 from core.utils import logger
 from application.publishing.extension_upload_service import (
     LOCAL_SOURCE_KEY,
@@ -21,6 +24,10 @@ from application.publishing.publisher_ready_check_service import PublisherReadyC
 READY_CHECK_PREFLIGHT = timedelta(minutes=10)
 # A video later than this when Relay finds it overdue is moved to a new slot instead of posted late.
 MISSED_GRACE = timedelta(minutes=30)
+# Background sign-in check of every enabled account (0 disables). The first one waits a few
+# minutes after start so opening Relay never triggers a burst of browser launches.
+LOGIN_CHECK_INTERVAL_MINUTES = int(os.environ.get("RELAY_LOGIN_CHECK_MINUTES", "30") or 0)
+LOGIN_CHECK_FIRST_DELAY_SECONDS = 300
 
 
 @dataclass(frozen=True)
@@ -34,6 +41,7 @@ class ManualPublishItem:
     file_path: str
     caption: str
     scheduled_at: str = ""
+    cover_path: str = ""  # optional cover image; platforms that support one use it
     video_id: str = ""
     source_url: str = ""
     source_label: str = ""
@@ -59,6 +67,10 @@ class ManualPublishRequest:
 
 class ManualPublishService:
     """Turns local files into normal Relay upload jobs."""
+
+    @staticmethod
+    def _validate_cover_path(value: str) -> str:
+        return validate_cover_image(value)
 
     def __init__(
         self,
@@ -150,14 +162,15 @@ class ManualPublishService:
         if not request.targets:
             raise ValueError("Hãy chọn ít nhất một Profile để đăng.")
 
-        normalized_items: list[tuple[Path, ManualPublishItem, str, str]] = []
+        normalized_items: list[tuple[Path, ManualPublishItem, str, str, str]] = []
         for index, item in enumerate(requested_items, start=1):
             resolved_path = self.ingest._validate_file_path(item.file_path)
             caption = str(item.caption or "").strip()
             if not caption:
                 raise ValueError(f"Video {index} chưa có caption.")
             scheduled_at = self._normalize_scheduled_at(item.scheduled_at)
-            normalized_items.append((resolved_path, item, caption, scheduled_at))
+            cover = self._validate_cover_path(item.cover_path)
+            normalized_items.append((resolved_path, item, caption, scheduled_at, cover))
 
         profile_rows = {row["id"]: row for row in self.list_profiles()}
         normalized_targets: list[ManualPublishTarget] = []
@@ -202,7 +215,7 @@ class ManualPublishService:
             batch_name = f"Lô video {datetime.now().astimezone().strftime('%d/%m/%Y %H:%M')}"
         accepted: list[dict[str, Any]] = []
         scheduled_count = 0
-        for index, (file_path, item, caption, scheduled_at) in enumerate(normalized_items, start=1):
+        for index, (file_path, item, caption, scheduled_at, cover_path) in enumerate(normalized_items, start=1):
             video_id = str(item.video_id or "").strip() or f"local_{batch_id}_{index}"
             source_label = str(item.source_label or "").strip() or f"{LOCAL_SOURCE_LABEL} · {file_path.name}"
             if scheduled_at:
@@ -227,6 +240,7 @@ class ManualPublishService:
                         platforms=target.platforms,
                         use_supplied_caption=True,
                         scheduled_at=scheduled_at,
+                        cover_path=cover_path,
                         batch_id=batch_id,
                         batch_name=batch_name,
                         hold=bool(request.hold_unscheduled and not scheduled_at),
@@ -247,10 +261,13 @@ class ManualPublishService:
         # Sign-in is checked after the jobs exist (in the background); the scheduler holds a job
         # back until its accounts are ready, so a missing session never blocks creating jobs.
         try:
-            self.ready_check.start_checks(
-                ((target.profile_id, target.platforms) for target in normalized_targets),
-                force=False,
-            )
+            # A video that goes out right now needs no pre-check: the upload itself finds out, and a check
+            # opening the same browser at the same moment is exactly what breaks it.
+            if scheduled_count or request.hold_unscheduled:
+                self.ready_check.start_checks(
+                    ((target.profile_id, target.platforms) for target in normalized_targets),
+                    force=False,
+                )
         except Exception:  # noqa: BLE001 - a failed check must not undo the created jobs
             logger.exception("Could not start the sign-in check after creating jobs")
         return {
@@ -422,10 +439,43 @@ class ManualPublishService:
             self._scheduler_thread.start()
             return True
 
+    def run_periodic_login_check(self, *, force: bool = False) -> int:
+        """Re-check the sign-in of every enabled account that is not busy publishing.
+
+        Returns how many profiles were queued. Accounts with an active upload are skipped: they
+        prove their own session, and a second browser visit would only get in the way.
+        """
+        busy = {
+            str(job.get("profile_id") or "")
+            for job in self.ingest.jobs.list_jobs(include_terminal=False)
+            if job.get("active")
+        }
+        targets: list[tuple[str, tuple[str, ...]]] = []
+        for row in self.ingest.list_profiles():
+            profile_id = str(row.get("id") or "")
+            platforms = tuple(
+                platform for platform, enabled in (row.get("platforms") or {}).items() if enabled
+            )
+            if profile_id and platforms and profile_id not in busy:
+                targets.append((profile_id, platforms))
+        if not targets:
+            return 0
+        try:
+            self.ready_check.start_checks(targets, force=force)
+        except Exception:  # noqa: BLE001 - a failed background check must never stop the scheduler
+            logger.exception("[Trung tâm đăng] Không bắt đầu được lượt kiểm tra đăng nhập định kỳ")
+            return 0
+        return len(targets)
+
     def _scheduler_loop(self) -> None:
         self.run_due_jobs()
+        interval = LOGIN_CHECK_INTERVAL_MINUTES * 60
+        next_check = time.monotonic() + LOGIN_CHECK_FIRST_DELAY_SECONDS
         while not self._scheduler_stop.wait(2):
             self.run_due_jobs()
+            if interval > 0 and time.monotonic() >= next_check:
+                next_check = time.monotonic() + interval
+                self.run_periodic_login_check()
 
     def stop_scheduler(self) -> None:
         with self._scheduler_lock:
@@ -442,7 +492,15 @@ class ManualPublishService:
         current = self.ingest.jobs.get_job(str(profile_id), str(video_id))
         if current is None or str(current.get("source_key") or "") != LOCAL_SOURCE_KEY:
             return None
-        platforms = tuple(str(item) for item in current.get("enabled_platforms") or ())
+        done = {
+            name
+            for name, state in (current.get("platforms") or {}).items()
+            if isinstance(state, dict) and str(state.get("status") or "") == "success"
+        }
+        # Only the platforms that will actually be tried again need a sign-in check; the ones that already posted do not.
+        platforms = tuple(
+            str(item) for item in current.get("enabled_platforms") or () if str(item) not in done
+        ) or tuple(str(item) for item in current.get("enabled_platforms") or ())
         readiness = self.ready_check.ensure_ready(str(profile_id), platforms, force=False)
         if not readiness.get("ready"):
             raise RuntimeError(
@@ -461,13 +519,11 @@ class ManualPublishService:
         )
 
     def delete(self, profile_id: str, video_id: str) -> dict[str, Any] | None:
-        current = self.ingest.jobs.get_job(str(profile_id), str(video_id))
-        if current is None or str(current.get("source_key") or "") != LOCAL_SOURCE_KEY:
-            return None
         return self.ingest.jobs.dismiss_job(
             str(profile_id),
             str(video_id),
             reason="Người dùng xóa video khỏi hàng đợi Publish Center.",
+            source_key=LOCAL_SOURCE_KEY,
         )
 
     def reset_jobs(self) -> dict[str, Any]:

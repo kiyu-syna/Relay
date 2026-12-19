@@ -3,7 +3,7 @@ from __future__ import annotations
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 import core.config as config
 from profile_automation.browser_utils import is_captcha_present
@@ -14,12 +14,22 @@ from services.browser.browser_profile_service import (
     create_background_page,
 )
 from application.tracking.profile_management_service import ProfileManagementService
+from services.browser.profile_browser_lock import try_hold_profile_browser
+from profile_automation.uploaders.instagram_uploader import instagram_page_problem
+from profile_automation.uploaders.x_uploader import x_page_problem
 
 
-SUPPORTED_PLATFORMS = ("tiktok", "youtube", "facebook")
+SUPPORTED_PLATFORMS = ("tiktok", "youtube", "facebook", "x", "instagram")
 READY_TTL = timedelta(minutes=15)
 NOT_READY_TTL = timedelta(minutes=2)
 PAGE_CHECK_TIMEOUT_SECONDS = 18
+X_SIGNED_IN_MARKERS = (
+    '[data-testid="SideNav_AccountSwitcher_Button"]',
+    '[data-testid="AppTabBar_Home_Link"]',
+    '[data-testid="SideNav_NewTweet_Button"]',
+)
+# Language-independent links that only exist once signed in.
+INSTAGRAM_SIGNED_IN_MARKERS = ('a[href="/direct/inbox/"]', 'a[href^="/explore"]')
 
 
 def _utc_now() -> datetime:
@@ -240,8 +250,38 @@ class PublisherReadyCheckService:
                 if force or not self._is_fresh(self._state(normalized_id, platform))
             )
             if due:
-                results = self._check_profile_platforms(normalized_id, profile, due)
-                self._store_results(normalized_id, results)
+                with try_hold_profile_browser(normalized_id) as free:
+                    if not free:
+                        # A video is being published with this profile's browser: opening it again would fight
+                        # the upload. Not a failure; the next check (or the scheduler) looks again.
+                        logger.info("[Kiểm tra sẵn sàng] Profile %s đang đăng video; bỏ qua lượt kiểm tra.", normalized_id)
+                        self._store_results(
+                            normalized_id,
+                            {
+                                platform: {
+                                    "status": "unknown",
+                                    "ready": False,
+                                    "message": "Đang đăng video, sẽ kiểm tra sau.",
+                                }
+                                for platform in due
+                            },
+                        )
+                    else:
+                        started = time.monotonic()
+                        # Each platform is stored the moment it has an answer, so the page turns green one by one.
+                        results = self._check_profile_platforms(
+                            normalized_id,
+                            profile,
+                            due,
+                            on_result=lambda platform, result: self._store_results(normalized_id, {platform: result}),
+                        )
+                        self._store_results(normalized_id, results)
+                        logger.info(
+                            "[Kiểm tra sẵn sàng] Profile %s: %s trong %.1fs",
+                            normalized_id,
+                            ", ".join(f"{p}={r.get('status')}" for p, r in results.items()),
+                            time.monotonic() - started,
+                        )
 
         checks = [self._state(normalized_id, platform) for platform in normalized_platforms]
         ready = all(bool(check.get("ready")) for check in checks)
@@ -280,7 +320,16 @@ class PublisherReadyCheckService:
         profile_id: str,
         profile: dict[str, Any],
         platforms: tuple[str, ...],
+        on_result: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> dict[str, dict[str, Any]]:
+        def record(platform: str, result: dict[str, Any]) -> None:
+            results[platform] = result
+            if on_result is not None:
+                try:
+                    on_result(platform, result)
+                except Exception:  # noqa: BLE001 - reporting progress must never break the check
+                    logger.exception("[Kiểm tra sẵn sàng] Không lưu được kết quả từng phần của %s", platform)
+
         grouped: dict[str, list[str]] = {}
         for platform in platforms:
             grouped.setdefault(self._browser_id(profile_id, profile, platform), []).append(platform)
@@ -289,10 +338,12 @@ class PublisherReadyCheckService:
         for browser_key, browser_platforms in grouped.items():
             browser_profile_id = profile_id if browser_key == "__local_chromium__" else browser_key
             try:
+                # A sign-in check never opens a window, whatever the Profile's run mode is.
+                quiet_profile = {**profile, "browser": {**(profile.get("browser") or {}), "force_headless": True}}
                 with connected_browser_profile(
                     browser_profile_id,
                     config.API_URL,
-                    profile_config=profile,
+                    profile_config=quiet_profile,
                     attempts=2,
                     retry_delay_seconds=0.5,
                 ) as browser:
@@ -303,22 +354,28 @@ class PublisherReadyCheckService:
                         page = None
                         try:
                             page = create_background_page(browser, context)
-                            results[platform] = self._inspect_platform_page(page, platform, profile)
+                            record(platform, self._inspect_platform_page(page, platform, profile))
                         except Exception as exc:
-                            results[platform] = {
-                                "status": "error",
-                                "ready": False,
-                                "message": f"Không mở được trang {platform}: {exc}",
-                            }
+                            record(
+                                platform,
+                                {
+                                    "status": "error",
+                                    "ready": False,
+                                    "message": f"Không mở được trang {platform}: {exc}",
+                                },
+                            )
                         finally:
                             _close_page_quietly(page)
             except Exception as exc:
                 for platform in browser_platforms:
-                    results[platform] = {
-                        "status": "error",
-                        "ready": False,
-                        "message": f"Không kết nối được trình duyệt: {exc}",
-                    }
+                    record(
+                        platform,
+                        {
+                            "status": "error",
+                            "ready": False,
+                            "message": f"Không kết nối được trình duyệt: {exc}",
+                        },
+                    )
         return results
 
     @staticmethod
@@ -327,6 +384,10 @@ class PublisherReadyCheckService:
             return "https://www.tiktok.com/tiktokstudio/upload?from=webapp"
         if platform == "youtube":
             return "https://studio.youtube.com/channel/content?d=ud"
+        if platform == "x":
+            return "https://x.com/home"
+        if platform == "instagram":
+            return "https://www.instagram.com/"
         return "https://www.facebook.com/me"
 
     @staticmethod
@@ -391,6 +452,20 @@ class PublisherReadyCheckService:
                     ),
                 ):
                     return {"status": "ready", "ready": True, "message": "YouTube Studio sẵn sàng."}
+            elif platform == "x":
+                problem = x_page_problem(current_url)
+                if problem:
+                    return {"status": "login_required", "ready": False, "message": problem}
+                if self._visible(page, X_SIGNED_IN_MARKERS):
+                    return {"status": "ready", "ready": True, "message": "X sẵn sàng."}
+            elif platform == "instagram":
+                problem = instagram_page_problem(current_url)
+                if problem:
+                    return {"status": "login_required", "ready": False, "message": problem}
+                if self._visible(page, ('input[name="username"]',)):
+                    return {"status": "login_required", "ready": False, "message": "Instagram đã hết phiên đăng nhập."}
+                if self._visible(page, INSTAGRAM_SIGNED_IN_MARKERS):
+                    return {"status": "ready", "ready": True, "message": "Instagram sẵn sàng."}
             else:
                 if any(marker in current_url for marker in ("/login", "/checkpoint", "/recover")) or self._visible(
                     page,
@@ -407,7 +482,7 @@ class PublisherReadyCheckService:
                     return {"status": "ready", "ready": True, "message": "Facebook Reels sẵn sàng."}
             time.sleep(0.5)
 
-        labels = {"tiktok": "TikTok Studio", "youtube": "YouTube Studio", "facebook": "Facebook"}
+        labels = {"tiktok": "TikTok Studio", "youtube": "YouTube Studio", "facebook": "Facebook", "x": "X", "instagram": "Instagram"}
         return {
             "status": "attention",
             "ready": False,

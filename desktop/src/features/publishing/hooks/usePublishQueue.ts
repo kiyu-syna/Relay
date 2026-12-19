@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { request } from "../../../shared/api/client";
 import { usePolling } from "../../../shared/hooks/usePolling";
 import type { Job } from "../../../shared/types";
@@ -15,11 +15,65 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+type Deletion = { status: "pending" | "confirmed" } | { status: "failed"; message: string };
+
+function jobKey(job: Job) {
+  return `${job.profile_id}:${job.video_id}`;
+}
+
 export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions) {
-  const jobs = usePolling<{ jobs: Job[]; total: number }>("/api/publisher/jobs?limit=500", 2_000);
+  const polled = usePolling<{ jobs: Job[]; total: number }>("/api/publisher/jobs?limit=500", 2_000);
   const [busyJob, setBusyJob] = useState("");
+  const [deletions, setDeletions] = useState<Record<string, Deletion>>({});
+  const deleteRequests = useRef(new Set<string>());
+  const deletePending = Object.values(deletions).some(({ status }) => status === "pending");
+
+  const data = useMemo(() => {
+    if (!polled.data) return null;
+    const visible = polled.data.jobs.filter((job) => {
+      const status = deletions[jobKey(job)]?.status;
+      return status !== "pending" && status !== "confirmed";
+    });
+    const hidden = polled.data.jobs.length - visible.length;
+    return hidden ? { jobs: visible, total: polled.data.total - hidden } : polled.data;
+  }, [polled.data, deletions]);
+
+  useEffect(() => {
+    if (!polled.data) return;
+    const visibleKeys = new Set(polled.data.jobs.map(jobKey));
+    setDeletions((current) => {
+      const entries = Object.entries(current);
+      const remaining = entries.filter(([key, entry]) => entry.status === "pending" || visibleKeys.has(key));
+      return remaining.length === entries.length ? current : Object.fromEntries(remaining);
+    });
+  }, [polled.data, deletions]);
+
+  async function deleteJob(job: Job) {
+    const key = jobKey(job);
+    if (deleteRequests.current.has(key) || deletions[key]?.status === "confirmed" || busyJob === "queue-reset") return;
+    deleteRequests.current.add(key);
+    setDeletions((current) => ({ ...current, [key]: { status: "pending" } }));
+    try {
+      await request("/api/publisher/jobs/delete", {
+        method: "POST",
+        body: { profile_id: job.profile_id, video_id: job.video_id },
+      });
+      setDeletions((current) => ({ ...current, [key]: { status: "confirmed" } }));
+      void polled.refresh();
+    } catch (error) {
+      setDeletions((current) => ({ ...current, [key]: { status: "failed", message: errorText(error) } }));
+    } finally {
+      deleteRequests.current.delete(key);
+    }
+  }
+
+  function deleteErrorFor(job: Job) {
+    const deletion = deletions[jobKey(job)];
+    return deletion?.status === "failed" ? deletion.message : "";
+  }
 
   async function jobAction(action: "retry" | "cancel" | "delete", job: Job) {
+    if (action === "delete") return deleteJob(job);
     const key = `${job.profile_id}:${job.video_id}:${action}`;
     setBusyJob(key);
     setError("");
@@ -28,7 +82,7 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
         method: "POST",
         body: { profile_id: job.profile_id, video_id: job.video_id },
       });
-      await jobs.refresh();
+      await polled.refresh();
     } catch (error) {
       setError(errorText(error));
     } finally {
@@ -38,12 +92,13 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
 
   async function resetQueue() {
     if (
-      !jobs.data?.total ||
+      !data?.total ||
+      deleteRequests.current.size > 0 ||
       !window.confirm(
         l(
-          `Reset toàn bộ ${jobs.data.total} video trong hàng đợi Trung tâm đăng? File video gốc sẽ được giữ nguyên.`,
-          `Reset all ${jobs.data.total} videos in the Publish Center queue? Original video files will be kept.`,
-          `重置发布中心队列中的全部 ${jobs.data.total} 个视频？原始视频文件将保留。`,
+          `Reset toàn bộ ${data.total} video trong hàng đợi Trung tâm đăng? File video gốc sẽ được giữ nguyên.`,
+          `Reset all ${data.total} videos in the Publish Center queue? Original video files will be kept.`,
+          `重置发布中心队列中的全部 ${data.total} 个视频？原始视频文件将保留。`,
         ),
       )
     )
@@ -54,7 +109,7 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
       const result = await request<{ reset_count: number }>("/api/publisher/jobs/reset", {
         method: "POST",
       });
-      await jobs.refresh();
+      await polled.refresh();
       setMessage(
         l(
           `Đã reset ${result.reset_count} video khỏi hàng đợi.`,
@@ -69,5 +124,5 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
     }
   }
 
-  return { jobs, busyJob, jobAction, resetQueue };
+  return { jobs: { ...polled, data }, busyJob, deletePending, deleteErrorFor, jobAction, resetQueue };
 }

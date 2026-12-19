@@ -4,6 +4,8 @@ export const PLATFORM_LABELS: Record<PlatformKey, string> = {
   tiktok: "TikTok",
   youtube: "YouTube Shorts",
   facebook: "Facebook Reels",
+  x: "X",
+  instagram: "Instagram Reels",
 };
 
 export type PublishItemDraft = {
@@ -11,6 +13,8 @@ export type PublishItemDraft = {
   caption: string;
   original_description?: string;
   scheduled_at: string;
+  /** Optional cover image (a local .jpg/.png/.webp path). */
+  cover_path?: string;
   source_type?: "local" | "douyin";
   selection_id?: string;
   video_id?: string;
@@ -114,4 +118,41 @@ export function buildRandomSchedule(
 export function sourceFileName(job: Job) {
   const label = String(job.source_label || "");
   return label.includes(" · ") ? label.split(" · ").slice(1).join(" · ") : label || job.video_id;
+}
+
+export function publishedAt(job: Pick<Job, "status" | "platforms" | "updated_at">): string | undefined {
+  if (job.status !== "completed") return undefined;
+  let latest: string | undefined;
+  let latestTime = -Infinity;
+  for (const result of Object.values(job.platforms || {})) {
+    if (result.status !== "success" || !result.updated_at) continue;
+    const time = Date.parse(result.updated_at);
+    if (time > latestTime) {
+      latest = result.updated_at;
+      latestTime = time;
+    }
+  }
+  return latest || job.updated_at;
+}
+
+/** What each platform allows in a caption; X counts CJK and emoji double and every link as 23. */
+export const CAPTION_LIMITS: Partial<Record<string, number>> = { tiktok: 2200, youtube: 5000, x: 280, instagram: 2200 };
+
+export function captionLength(platform: string, text: string): number {
+  if (platform !== "x") return Array.from(text).length;
+  let total = 0;
+  let rest = text.replace(/https?:\/\/[^\s<>"']+/gi, () => {
+    total += 23;
+    return "";
+  });
+  for (const ch of rest) {
+    const code = ch.codePointAt(0) ?? 0;
+    total += code <= 0x10ff || (code >= 0x2000 && code <= 0x200d) ? 1 : 2;
+  }
+  rest = "";
+  return total;
+}
+
+export function hashtagCount(text: string): number {
+  return (text.match(/#[^\s#@]+/g) || []).length;
 }

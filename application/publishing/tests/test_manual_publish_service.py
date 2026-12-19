@@ -74,6 +74,48 @@ class ManualPublishServiceTests(unittest.TestCase):
         self.assertEqual(second.batch_name, "Lô game tháng 7")
         self.assertEqual(result["batch_name"], "Lô game tháng 7")
 
+    def test_cover_is_validated_and_passed_to_every_job(self):
+        cover = self.root / "cover.png"
+        from PIL import Image
+
+        Image.new("RGB", (4, 4), "blue").save(cover, "PNG")
+        item = ManualPublishItem(file_path=str(self.video_a), caption="Caption", cover_path=str(cover))
+        request = ManualPublishRequest(items=(item,), targets=(ManualPublishTarget("2", ("tiktok", "youtube")),))
+        with patch.object(self.ingest, "submit", side_effect=lambda r: {"accepted": True, "job": {}}) as submit:
+            self.service.submit(request)
+        self.assertEqual(submit.call_args.args[0].cover_path, str(cover.resolve()))
+
+    def test_bad_cover_is_rejected(self):
+        for name, data in (("cover.gif", b"x"), ("missing.png", None), ("fake.png", b"not an image"), ("empty.jpg", b"")):
+            path = self.root / name
+            if data is not None:
+                path.write_bytes(data)
+            item = ManualPublishItem(file_path=str(self.video_a), caption="Caption", cover_path=str(path))
+            request = ManualPublishRequest(items=(item,), targets=(ManualPublishTarget("2", ("tiktok",)),))
+            with self.assertRaises(ValueError):
+                self.service.submit(request)
+
+    def test_periodic_login_check_skips_profiles_that_are_publishing(self):
+        with patch.object(self.ingest.jobs, "list_jobs", return_value=[]):
+            self.ready_check.start_checks.reset_mock()
+            queued = self.service.run_periodic_login_check()
+        self.assertEqual(queued, 1)
+        targets = list(self.ready_check.start_checks.call_args.args[0])
+        self.assertEqual(targets[0][0], "2")
+        self.assertEqual(set(targets[0][1]), {"tiktok", "youtube"})
+        self.assertFalse(self.ready_check.start_checks.call_args.kwargs["force"])
+
+        busy = [{"profile_id": "2", "active": True}]
+        with patch.object(self.ingest.jobs, "list_jobs", return_value=busy):
+            self.ready_check.start_checks.reset_mock()
+            self.assertEqual(self.service.run_periodic_login_check(), 0)
+        self.ready_check.start_checks.assert_not_called()
+
+    def test_periodic_login_check_survives_a_failing_check(self):
+        self.ready_check.start_checks.side_effect = RuntimeError("browser gone")
+        with patch.object(self.ingest.jobs, "list_jobs", return_value=[]):
+            self.assertEqual(self.service.run_periodic_login_check(), 0)
+
     def test_submit_rejects_platform_not_enabled_on_profile(self):
         request = ManualPublishRequest(
             file_paths=(str(self.video_a),),
@@ -237,7 +279,31 @@ class ManualPublishServiceTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(len(result["jobs"]), 1)
         self.ready_check.ensure_ready.assert_not_called()
+        # A video that goes out right now is not pre-checked: a check opening the same browser breaks the upload.
+        self.ready_check.start_checks.assert_not_called()
+
+    def test_scheduled_job_is_checked_in_the_background_after_creation(self):
+        future = datetime.now(timezone.utc) + timedelta(hours=1)
+        destination = self.root / "managed-scheduled-check.mp4"
+        request = ManualPublishRequest(
+            items=(ManualPublishItem(str(self.video_a), "Caption", future.isoformat()),),
+            targets=(ManualPublishTarget("2", ("tiktok",)),),
+        )
+        with patch(
+            "application.publishing.extension_upload_service.get_tracking_download_path",
+            return_value=str(destination),
+        ):
+            self.service.submit(request)
         self.ready_check.start_checks.assert_called_once()
+
+    def test_retry_only_checks_the_platforms_that_have_not_posted_yet(self):
+        job = {"enabled_platforms": ["tiktok", "youtube"], "source_key": LOCAL_SOURCE_KEY,
+               "platforms": {"tiktok": {"status": "failed"}, "youtube": {"status": "success"}}}
+        with patch.object(self.ingest.jobs, "get_job", return_value=job), patch.object(
+            self.ingest, "retry_imported_job", return_value={"ok": True}
+        ):
+            self.service.retry("2", "v1")
+        self.assertEqual(self.ready_check.ensure_ready.call_args.args[1], ("tiktok",))
 
     def test_due_job_waits_when_account_is_not_ready(self):
         future = datetime.now(timezone.utc) + timedelta(hours=1)

@@ -452,6 +452,33 @@ class UploadPipelineResumeTests(unittest.TestCase):
             self.assertEqual(job["platforms"]["facebook"]["status"], "success")
             self.assertEqual(job["media_info"]["duration_seconds"], 12.0)
 
+    def test_a_video_the_person_cancelled_stays_cancelled_when_the_worker_unwinds(self):
+        from services.runtime.workload_coordinator import WorkloadCancelled
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video_path = os.path.join(temp_dir, "video.mp4")
+            with open(video_path, "wb") as file_handle:
+                file_handle.write(b"video")
+            profile = {"id": "1", "name": "Test", "douyin": {"gemlogin_profile_id": "1"}, "tiktok": {"enabled": True}}
+            source = {"source_key": "source-a", "target_sec_uid": "u", "target_display_name": "A"}
+            video = make_video("789")
+            worker = ProfileWorker(profile)
+            worker.job_store = VideoJobStore(os.path.join(temp_dir, "jobs.json"))
+            worker.register_video(video, source)
+            worker.job_store.set_caption("1", video.aweme_id, "Caption")
+            worker.job_store.set_download_path("1", video.aweme_id, video_path)
+
+            def cancelled_by_person(*args, **kwargs):
+                worker.job_store.set_status("1", video.aweme_id, "uploading")
+                worker.job_store.cancel_job("1", video.aweme_id, "stop")
+                raise WorkloadCancelled()
+
+            with patch.object(worker, "validate_video", side_effect=cancelled_by_person):
+                worker.process_video(video, source, FakeMonitor())
+
+            # Back to "downloaded" would make Relay publish it again at the next start.
+            self.assertEqual(worker.job_store.get_job("1", video.aweme_id)["status"], "cancelled")
+
 
 if __name__ == "__main__":
     unittest.main()

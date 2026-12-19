@@ -22,6 +22,8 @@ interface Window {
     /** Where a video dropped on the page is sent; it gives back the file's path in the app's own folder. */
     localUploadUrl?(): Promise<string>;
     selectMedia(): Promise<string[]>;
+    selectImage?(): Promise<string | null>;
+    selectBrowser?(): Promise<string | null>;
     selectFolder?(defaultPath?: string): Promise<string | null>;
     revealFile(filePath: string): Promise<{ ok: boolean }>;
     openExternal(url: string): Promise<{ ok: boolean }>;

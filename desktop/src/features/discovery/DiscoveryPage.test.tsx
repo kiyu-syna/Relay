@@ -64,6 +64,14 @@ const snapshot: DiscoverySnapshot = {
   videos: [video("many", { shares: 1500 }), video("few", { likes: 400, is_new: false })],
 };
 
+/** The profile list sits in a dialog: open it, make sure P3 is ticked, close it. */
+function choosePublishProfile(scope: ReturnType<typeof within>) {
+  fireEvent.click(scope.getByRole("button", { name: /(Choose|Change) profiles/ }));
+  const profile = screen.getByRole<HTMLInputElement>("checkbox", { name: "P3 SW" });
+  if (!profile.checked) fireEvent.click(profile);
+  fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+}
+
 describe("filters and sorting", () => {
   it("combines the filters", () => {
     const videos = [
@@ -103,7 +111,7 @@ describe("DiscoveryPage", () => {
     pollingMock.mockImplementation(
       (path) =>
         ({
-          data: path === "/api/discovery" ? snapshot : { profiles: [{ id: "3", name: "SW", available: true, platforms: { tiktok: true } }] },
+          data: path === "/api/discovery" ? snapshot : String(path).startsWith("/api/publisher/jobs") ? { jobs: [], total: 0 } : { profiles: [{ id: "3", name: "SW", available: true, platforms: { tiktok: true } }] },
           error: "",
           loading: false,
           refresh: vi.fn(),
@@ -265,7 +273,7 @@ describe("DiscoveryPage", () => {
       fireEvent.change(caption, { target: { value: "new words" } });
       // A space in the description is a space, not "select this video".
       expect(fireEvent.keyDown(caption, { key: " " })).toBe(true);
-      fireEvent.click(window_.getByRole("checkbox", { name: "P3 SW" }));
+      choosePublishProfile(window_);
       requestMock.mockResolvedValue({ job_count: 1, file_count: 1 } as never);
       fireEvent.click(send);
 
@@ -354,8 +362,7 @@ describe("DiscoveryPage", () => {
       fireEvent.click(box.getByRole("button", { name: "Publish now" }));
       fireEvent.change(box.getByRole("textbox", { name: "Caption" }), { target: { value: "as it is" } });
       // The targets of the last video stay chosen.
-      const profile = box.getByRole<HTMLInputElement>("checkbox", { name: "P3 SW" });
-      if (!profile.checked) fireEvent.click(profile);
+      choosePublishProfile(box);
       // The first is the button that opened the column, the last one sends.
       fireEvent.click(box.getAllByRole("button", { name: "Publish now" }).at(-1)!);
       await waitFor(() => expect(box.getByText("Downloading, then it is queued.")).toBeInTheDocument());
@@ -382,8 +389,7 @@ describe("DiscoveryPage", () => {
       fireEvent.click(box.getByRole("button", { name: "Publish now" }));
       const caption = box.getByRole("textbox", { name: "Caption" });
       fireEvent.change(caption, { target: { value: "follow me" } });
-      const profile = box.getByRole<HTMLInputElement>("checkbox", { name: "P3 SW" });
-      if (!profile.checked) fireEvent.click(profile);
+      choosePublishProfile(box);
       fireEvent.click(box.getAllByRole("button", { name: "Publish now" }).at(-1)!);
       await waitFor(() => expect(box.getByText("Downloading...")).toBeInTheDocument());
 

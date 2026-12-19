@@ -6,7 +6,7 @@ import { ProfileAvatar } from "./ProfileAvatar";
 
 /** A Profile in a queue: pressing it opens that Profile's browser, as the sign-in button does. */
 export function ProfileOpenButton({ id, name, avatar }: { id: string; name?: string; avatar?: string }) {
-  const { l } = useI18n();
+  const { l, language } = useI18n();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
 
@@ -14,7 +14,11 @@ export function ProfileOpenButton({ id, name, avatar }: { id: string; name?: str
     setOpening(true);
     setError("");
     try {
-      await request(`/api/browser-profiles/${id}/open`, { method: "POST", timeoutMs: 120_000 });
+      await request(`/api/browser-profiles/${id}/open`, {
+        method: "POST",
+        body: { language: language === "zh-TW" ? "zh" : language },
+        timeoutMs: 120_000,
+      });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {

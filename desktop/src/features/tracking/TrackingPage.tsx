@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Play, Square, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Play, Square } from "lucide-react";
 import { Fragment, useState } from "react";
 import { request } from "../../shared/api/client";
 import { EmptyState, Section, SkeletonRows, StatusPill } from "../../shared/components/Common";
@@ -103,7 +103,11 @@ function ProfileDetail({ state, l }: { state: RuntimeProfileState | undefined; l
   if (!state) {
     return (
       <div className="detail-empty">
-        {l("Hồ sơ chưa chạy: chưa có dữ liệu thời gian chạy.", "Profile has not run yet: no runtime data.", "配置文件尚未运行：暂无运行数据。")}
+        {l(
+          "Hồ sơ chưa chạy: chưa có dữ liệu thời gian chạy.",
+          "Profile has not run yet: no runtime data.",
+          "配置文件尚未运行：暂无运行数据。",
+        )}
       </div>
     );
   }
@@ -111,7 +115,10 @@ function ProfileDetail({ state, l }: { state: RuntimeProfileState | undefined; l
   const resources = state.resources;
   const rows: Array<[string, string]> = [
     [l("Trạng thái", "Status", "状态"), `${state.status}${state.message ? ` · ${state.message}` : ""}`],
-    [l("Chạy từ", "Running since", "启动于"), state.started_at ? `${clock(state.started_at)} (${age(state.started_at)})` : "-"],
+    [
+      l("Chạy từ", "Running since", "启动于"),
+      state.started_at ? `${clock(state.started_at)} (${age(state.started_at)})` : "-",
+    ],
     [
       l("Quét OK gần nhất", "Last good scan", "最近成功扫描"),
       state.last_successful_scan_at
@@ -129,7 +136,10 @@ function ProfileDetail({ state, l }: { state: RuntimeProfileState | undefined; l
         ? `${resources.browser_provider || "-"} · PID ${resources.browser_pids?.join(", ") || "-"} · ${resources.process_count} ${l("tiến trình", "processes", "进程")}`
         : "-",
     ],
-    [l("Tài nguyên", "Resources", "资源"), resources ? `${formatMemory(resources.ram_mb)} · CPU ${Math.round(resources.cpu_percent)}%` : "-"],
+    [
+      l("Tài nguyên", "Resources", "资源"),
+      resources ? `${formatMemory(resources.ram_mb)} · CPU ${Math.round(resources.cpu_percent)}%` : "-",
+    ],
   ];
   return (
     <div className="detail-grid">
@@ -171,7 +181,9 @@ function ProfileDetail({ state, l }: { state: RuntimeProfileState | undefined; l
                 <td className="mono">{source.label}</td>
                 <td className="mono">{clock(source.last_attempt_at)}</td>
                 <td className="mono">{clock(source.last_success_at)}</td>
-                <td className={`mono ${source.consecutive_failures ? "danger-text" : ""}`}>{source.consecutive_failures}</td>
+                <td className={`mono ${source.consecutive_failures ? "danger-text" : ""}`}>
+                  {source.consecutive_failures}
+                </td>
                 <td className="detail-error" title={source.last_error}>
                   {source.last_error || "-"}
                 </td>
@@ -182,16 +194,6 @@ function ProfileDetail({ state, l }: { state: RuntimeProfileState | undefined; l
       </div>
     </div>
   );
-}
-
-/** Profiles filed under "Tracking Douyin" in the Profiles tab (a label kept in this app). */
-function douyinProfileIds(): Set<string> {
-  try {
-    const groups = JSON.parse(localStorage.getItem("dyna-profile-groups") || "{}") as Record<string, string>;
-    return new Set(Object.keys(groups).filter((id) => groups[id] === "douyin"));
-  } catch {
-    return new Set();
-  }
 }
 
 export default function TrackingPage() {
@@ -213,7 +215,9 @@ export default function TrackingPage() {
       const enabled = latest.profile[platform]?.enabled === true;
       await request(`/api/profiles/${encodeURIComponent(profile.id)}`, {
         method: "PUT",
-        body: { profile: { ...latest.profile, [platform]: { ...(latest.profile[platform] || {}), enabled: !enabled } } },
+        body: {
+          profile: { ...latest.profile, [platform]: { ...(latest.profile[platform] || {}), enabled: !enabled } },
+        },
       });
       await profiles.refresh();
     } catch (caught) {
@@ -245,9 +249,9 @@ export default function TrackingPage() {
       return next;
     });
   }
-  // Only the Profiles filed under "Tracking Douyin" in the Profiles tab.
-  const douyinIds = douyinProfileIds();
-  const listedProfiles = (profiles.data?.profiles || []).filter((profile) => douyinIds.has(profile.id));
+  // Every Profile that follows at least one channel.
+  const listedProfiles = (profiles.data?.profiles || []).filter((profile) => profile.source_count > 0);
+  const listedIds = new Set(listedProfiles.map((profile) => profile.id));
   const activeCount = runtime.data?.active_profile_ids.length || 0;
   const startableCount =
     profiles.data?.profiles.filter((profile) => profile.enabled && profile.enabled_source_count > 0).length || 0;
@@ -269,7 +273,11 @@ export default function TrackingPage() {
   return (
     <div className="page-stack">
       <div className="ops-strip">
-        <Stat label={l("Hồ sơ chạy", "Profiles running", "运行中")} value={`${activeCount}/${startableCount}`} tone={activeCount ? "good" : ""} />
+        <Stat
+          label={l("Hồ sơ chạy", "Profiles running", "运行中")}
+          value={`${activeCount}/${startableCount}`}
+          tone={activeCount ? "good" : ""}
+        />
         <Stat
           label={l("Nguồn ổn", "Sources healthy", "来源正常")}
           value={`${sourceHealthy}/${sourceTotal}`}
@@ -277,7 +285,11 @@ export default function TrackingPage() {
         />
         <Stat label={l("Hàng đợi", "Queue", "队列")} value={String(queueTotal)} />
         <Stat label={l("Lỗi", "Errors", "错误")} value={String(errorTotal)} tone={errorTotal ? "bad" : ""} />
-        <Stat label="CPU" value={`${Math.round(systemResources?.cpu_percent ?? 0)}%`} tone={resourceTone(systemResources?.cpu_percent) === "normal" ? "" : "warn"} />
+        <Stat
+          label="CPU"
+          value={`${Math.round(systemResources?.cpu_percent ?? 0)}%`}
+          tone={resourceTone(systemResources?.cpu_percent) === "normal" ? "" : "warn"}
+        />
         <Stat
           label="RAM"
           value={`${Math.round(systemResources?.ram_percent ?? 0)}%`}
@@ -287,14 +299,18 @@ export default function TrackingPage() {
         <Stat
           label={l("Tác vụ nền", "Workload", "后台任务")}
           value={
-            [workloadLabel("download", l("Tải", "DL", "下载")), workloadLabel("ffmpeg", "FF"), workloadLabel("upload", l("Đăng", "Pub", "发布"))]
+            [
+              workloadLabel("download", l("Tải", "DL", "下载")),
+              workloadLabel("ffmpeg", "FF"),
+              workloadLabel("upload", l("Đăng", "Pub", "发布")),
+            ]
               .filter(Boolean)
               .join(" · ") || "-"
           }
         />
       </div>
       <Section
-        title={l("Danh sách hồ sơ Tracking Douyin", "Douyin tracking profiles", "抖音跟踪配置文件列表")}
+        title={l("Danh sách hồ sơ Theo dõi kênh", "Channel tracking profiles", "频道跟踪配置文件列表")}
         action={
           <div className="inline-actions">
             <button
@@ -357,157 +373,178 @@ export default function TrackingPage() {
                   const open = expanded.has(profile.id);
                   return (
                     <Fragment key={profile.id}>
-                    <tr className={open ? "expanded" : ""}>
-                      <td className="expand-col">
-                        <button
-                          className="row-toggle"
-                          onClick={() => toggleExpanded(profile.id)}
-                          aria-expanded={open}
-                          title={l("Xem chi tiết hồ sơ", "Show profile details", "查看详情")}
-                        >
-                          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                        </button>
-                      </td>
-                      <td>
-                        <div className="profile-cell">
-                          <ProfileAvatar id={profile.id} name={profile.name} avatar={profile.avatar} size={24} />
-                          <b>{profile.id}</b>
-                          <span>{profile.name}</span>
-                        </div>
-                      </td>
-                      <td>
-                        {(() => {
-                          const tiktok = profile.source_platforms?.tiktok || 0;
-                          const douyin = profile.source_platforms?.douyin || 0;
-                          // Both platforms: total with the split. One platform: the split would repeat the total.
-                          if (tiktok && douyin)
+                      <tr className={open ? "expanded" : ""}>
+                        <td className="expand-col">
+                          <button
+                            className="row-toggle"
+                            onClick={() => toggleExpanded(profile.id)}
+                            aria-expanded={open}
+                            title={l("Xem chi tiết hồ sơ", "Show profile details", "查看详情")}
+                          >
+                            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                          </button>
+                        </td>
+                        <td>
+                          <div className="profile-cell">
+                            <ProfileAvatar id={profile.id} name={profile.name} avatar={profile.avatar} size={24} />
+                            <b>{profile.id}</b>
+                            <span>{profile.name}</span>
+                          </div>
+                        </td>
+                        <td>
+                          {(() => {
+                            const tiktok = profile.source_platforms?.tiktok || 0;
+                            const douyin = profile.source_platforms?.douyin || 0;
+                            // Both platforms: total with the split. One platform: the split would repeat the total.
+                            if (tiktok && douyin)
+                              return (
+                                <>
+                                  <b>{profile.source_count}</b>{" "}
+                                  <small>
+                                    ({tiktok} TikTok, {douyin} Douyin)
+                                  </small>
+                                </>
+                              );
                             return (
                               <>
-                                <b>{profile.source_count}</b> <small>({tiktok} TikTok, {douyin} Douyin)</small>
+                                <b>{profile.source_count}</b> {douyin ? "Douyin" : tiktok ? "TikTok" : ""}
                               </>
                             );
-                          return (
-                            <>
-                              <b>{profile.source_count}</b> {douyin ? "Douyin" : tiktok ? "TikTok" : ""}
-                            </>
-                          );
-                        })()}
-                      </td>
-                      <td>
-                        <div className="platform-toggles" role="group" aria-label={l("Nền tảng đăng", "Publishing platforms", "发布平台")}>
-                          {(["tiktok", "youtube", "facebook"] as PlatformKey[]).map((platform) => {
-                            const on = profile.platforms[platform];
-                            return (
-                              <button
-                                key={platform}
-                                type="button"
-                                role="switch"
-                                aria-checked={on}
-                                className={`platform-toggle ${platform} ${on ? "on" : "off"}`}
-                                disabled={togglingPlatform === `${profile.id}:${platform}`}
-                                onClick={() => void togglePlatform(profile, platform)}
-                                title={
-                                  on
-                                    ? l(`Đang đăng lên ${PLATFORM_NAME[platform]} - bấm để tắt`, `Publishing to ${PLATFORM_NAME[platform]} - click to turn off`, `正在发布到 ${PLATFORM_NAME[platform]} - 点击关闭`)
-                                    : l(`Không đăng lên ${PLATFORM_NAME[platform]} - bấm để bật`, `Not publishing to ${PLATFORM_NAME[platform]} - click to turn on`, `不发布到 ${PLATFORM_NAME[platform]} - 点击开启`)
-                                }
-                              >
-                                <PlatformLogo platform={platform} />
-                                {PLATFORM_NAME[platform]}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </td>
-                      <td className="mono">{profile.check_interval_minutes} {l("phút", "min", "分钟")}</td>
-                      <td
-                        className={`mono ${state?.failing_source_count ? "danger-text" : ""}`}
-                        title={state?.last_error || ""}
-                      >
-                        {state ? `${state.failing_source_count || 0}/${state.source_count || 0}` : "-"}
-                      </td>
-                      <td className="mono" title={state?.last_successful_scan_at || ""}>
-                        {state?.last_successful_scan_at
-                          ? `${clock(state.last_successful_scan_at)} (${age(state.last_successful_scan_at)})`
-                          : "-"}
-                      </td>
-                      <td className="mono" title={state?.current_source || ""}>
-                        {nextScanIn(state, profile.check_interval_minutes, l)}
-                      </td>
-                      <td className="mono" title={state?.started_at || ""}>
-                        {active && state?.started_at ? age(state.started_at) : "-"}
-                      </td>
-                      <td
-                        className="mono"
-                        title={state?.resources?.browser_pids?.length ? `PID ${state.resources.browser_pids.join(", ")}` : ""}
-                      >
-                        {state?.resources?.process_count || "-"}
-                      </td>
-                      <td
-                        className="resource-cell"
-                        title={`${state?.resources?.process_count || 0} ${l("tiến trình trình duyệt", "browser processes", "个浏览器进程")}`}
-                      >
-                        {state?.resources?.process_count ? formatMemory(state.resources.ram_mb) : "-"}
-                      </td>
-                      <td className="resource-cell">
-                        {state?.resources?.process_count ? `${Math.round(state.resources.cpu_percent)}%` : "-"}
-                      </td>
-                      <td>
-                        <div className="row-actions">
-                          <button
-                            className={`small-button ${active ? "danger" : "success"}`}
-                            disabled={
-                              Boolean(busyAction) ||
-                              stopping ||
-                              (!active && (!profile.enabled || profile.enabled_source_count === 0))
-                            }
-                            onClick={() =>
-                              void runtimeAction(
-                                `/api/runtime/profiles/${encodeURIComponent(profile.id)}/${active ? "stop" : "start"}`,
-                                actionKey,
-                              )
-                            }
-                            title={
-                              active
-                                ? l(
-                                    "Dừng và đóng cửa sổ hồ sơ",
-                                    "Stop and close the Profile window",
-                                    "停止并关闭配置文件窗口",
-                                  )
-                                : !profile.enabled
-                                  ? l(
-                                      "Hồ sơ đang bị tắt trong cấu hình",
-                                      "Profile is disabled in settings",
-                                      "配置文件已在设置中禁用",
-                                    )
-                                  : profile.enabled_source_count === 0
-                                    ? l(
-                                        "Hồ sơ chưa có nguồn theo dõi đang bật",
-                                        "Profile has no enabled tracking source",
-                                        "配置文件没有已启用的跟踪来源",
-                                      )
-                                    : l("Bắt đầu theo dõi hồ sơ", "Start Profile tracking", "开始跟踪配置文件")
-                            }
+                          })()}
+                        </td>
+                        <td>
+                          <div
+                            className="platform-toggles"
+                            role="group"
+                            aria-label={l("Nền tảng đăng", "Publishing platforms", "发布平台")}
                           >
-                            {active ? <Square size={13} /> : <Play size={14} />}
-                            {active
-                              ? l("Dừng", "Stop", "停止")
-                              : hasNoSources
-                                ? l("Chưa có nguồn", "No source", "无来源")
-                                : state?.status === "error"
-                                  ? l("Thử lại", "Retry", "重试")
-                                  : l("Bắt đầu", "Start", "启动")}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                    {open && (
-                      <tr className="detail-row">
-                        <td colSpan={13}>
-                          <ProfileDetail state={state} l={l} />
+                            {(["tiktok", "youtube", "facebook", "x", "instagram"] as PlatformKey[]).map((platform) => {
+                              const on = profile.platforms[platform];
+                              return (
+                                <button
+                                  key={platform}
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={on}
+                                  className={`platform-toggle ${platform} ${on ? "on" : "off"}`}
+                                  disabled={togglingPlatform === `${profile.id}:${platform}`}
+                                  onClick={() => void togglePlatform(profile, platform)}
+                                  title={
+                                    on
+                                      ? l(
+                                          `Đang đăng lên ${PLATFORM_NAME[platform]} - bấm để tắt`,
+                                          `Publishing to ${PLATFORM_NAME[platform]} - click to turn off`,
+                                          `正在发布到 ${PLATFORM_NAME[platform]} - 点击关闭`,
+                                        )
+                                      : l(
+                                          `Không đăng lên ${PLATFORM_NAME[platform]} - bấm để bật`,
+                                          `Not publishing to ${PLATFORM_NAME[platform]} - click to turn on`,
+                                          `不发布到 ${PLATFORM_NAME[platform]} - 点击开启`,
+                                        )
+                                  }
+                                >
+                                  <PlatformLogo platform={platform} />
+                                  {PLATFORM_NAME[platform]}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+                        <td className="mono">
+                          {profile.check_interval_minutes} {l("phút", "min", "分钟")}
+                        </td>
+                        <td
+                          className={`mono ${state?.failing_source_count ? "danger-text" : ""}`}
+                          title={state?.last_error || ""}
+                        >
+                          {state ? `${state.failing_source_count || 0}/${state.source_count || 0}` : "-"}
+                        </td>
+                        <td className="mono" title={state?.last_successful_scan_at || ""}>
+                          {state?.last_successful_scan_at
+                            ? `${clock(state.last_successful_scan_at)} (${age(state.last_successful_scan_at)})`
+                            : "-"}
+                        </td>
+                        <td className="mono" title={state?.current_source || ""}>
+                          {nextScanIn(state, profile.check_interval_minutes, l)}
+                        </td>
+                        <td className="mono" title={state?.started_at || ""}>
+                          {active && state?.started_at ? age(state.started_at) : "-"}
+                        </td>
+                        <td
+                          className="mono"
+                          title={
+                            state?.resources?.browser_pids?.length
+                              ? `PID ${state.resources.browser_pids.join(", ")}`
+                              : ""
+                          }
+                        >
+                          {state?.resources?.process_count || "-"}
+                        </td>
+                        <td
+                          className="resource-cell"
+                          title={`${state?.resources?.process_count || 0} ${l("tiến trình trình duyệt", "browser processes", "个浏览器进程")}`}
+                        >
+                          {state?.resources?.process_count ? formatMemory(state.resources.ram_mb) : "-"}
+                        </td>
+                        <td className="resource-cell">
+                          {state?.resources?.process_count ? `${Math.round(state.resources.cpu_percent)}%` : "-"}
+                        </td>
+                        <td>
+                          <div className="row-actions">
+                            <button
+                              className={`small-button ${active ? "danger" : "success"}`}
+                              disabled={
+                                Boolean(busyAction) ||
+                                stopping ||
+                                (!active && (!profile.enabled || profile.enabled_source_count === 0))
+                              }
+                              onClick={() =>
+                                void runtimeAction(
+                                  `/api/runtime/profiles/${encodeURIComponent(profile.id)}/${active ? "stop" : "start"}`,
+                                  actionKey,
+                                )
+                              }
+                              title={
+                                active
+                                  ? l(
+                                      "Dừng và đóng cửa sổ hồ sơ",
+                                      "Stop and close the Profile window",
+                                      "停止并关闭配置文件窗口",
+                                    )
+                                  : !profile.enabled
+                                    ? l(
+                                        "Hồ sơ đang bị tắt trong cấu hình",
+                                        "Profile is disabled in settings",
+                                        "配置文件已在设置中禁用",
+                                      )
+                                    : profile.enabled_source_count === 0
+                                      ? l(
+                                          "Hồ sơ chưa có nguồn theo dõi đang bật",
+                                          "Profile has no enabled tracking source",
+                                          "配置文件没有已启用的跟踪来源",
+                                        )
+                                      : l("Bắt đầu theo dõi hồ sơ", "Start Profile tracking", "开始跟踪配置文件")
+                              }
+                            >
+                              {active ? <Square size={13} /> : <Play size={14} />}
+                              {active
+                                ? l("Dừng", "Stop", "停止")
+                                : hasNoSources
+                                  ? l("Chưa có nguồn", "No source", "无来源")
+                                  : state?.status === "error"
+                                    ? l("Thử lại", "Retry", "重试")
+                                    : l("Bắt đầu", "Start", "启动")}
+                            </button>
+                          </div>
                         </td>
                       </tr>
-                    )}
+                      {open && (
+                        <tr className="detail-row">
+                          <td colSpan={13}>
+                            <ProfileDetail state={state} l={l} />
+                          </td>
+                        </tr>
+                      )}
                     </Fragment>
                   );
                 })}
@@ -518,8 +555,8 @@ export default function TrackingPage() {
       </Section>
 
       <VideoQueueSection
-        title={l("Hàng đợi đăng video Tracking Douyin", "Douyin tracking publish queue", "抖音跟踪发布队列")}
-        profileFilter={(profileId) => douyinProfileIds().has(profileId)}
+        title={l("Hàng đợi đăng video", "Publish queue", "发布队列")}
+        profileFilter={(profileId) => listedIds.has(profileId)}
         onChanged={profiles.refresh}
         showFilters
         hidePublishCenter

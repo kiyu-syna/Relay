@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -31,8 +31,13 @@ class BrowserRuntimeInstallPayload(BaseModel):
     runtime_id: str = ""
 
 
-class LocalProfileSetupPayload(BaseModel):
+class LocalProfileOpenPayload(BaseModel):
+    language: Literal["vi", "en", "zh"] = "vi"
+
+
+class LocalProfileSetupPayload(LocalProfileOpenPayload):
     executable_path: str = ""
+    fingerprint_mode: Literal["system", "fingerprint_chromium"] = "system"
 
 
 class LocalProfileCheckPayload(BaseModel):
@@ -126,19 +131,20 @@ class ExtensionJobPayload(BaseModel):
     author_nickname: str = Field(default="", max_length=512)
     download_url: str = Field(default="", max_length=8192)
     download_id: int = 0
-    platforms: list[str] = Field(default_factory=list, max_length=3)
+    platforms: list[str] = Field(default_factory=list, max_length=5)
     caption: str = Field(default="", max_length=10000)
 
 
 class ManualPublishTargetPayload(BaseModel):
     profile_id: str = Field(min_length=1, pattern=r"^\d+$")
-    platforms: list[str] = Field(min_length=1, max_length=3)
+    platforms: list[str] = Field(min_length=1, max_length=5)
 
 
 class ManualPublishItemPayload(BaseModel):
     file_path: str = Field(min_length=1, max_length=4096)
     caption: str = Field(min_length=1, max_length=10000)
     scheduled_at: str = Field(default="", max_length=64)
+    cover_path: str = Field(default="", max_length=4096)
 
 
 class ManualPublishPayload(BaseModel):

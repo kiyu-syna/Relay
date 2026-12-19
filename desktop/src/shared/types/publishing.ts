@@ -18,7 +18,7 @@ export type Job = {
   enabled_platforms?: PlatformKey[];
   /** The downloaded file still exists, so a cover and in-app playback are available. */
   media_available?: boolean;
-  platforms?: Record<string, { status?: string; last_error?: string }>;
+  platforms?: Record<string, { status?: string; last_error?: string; updated_at?: string }>;
   active?: boolean;
   last_error?: string;
   /** The request to the video processor (DynaCut), present once the profile sends videos through it. */

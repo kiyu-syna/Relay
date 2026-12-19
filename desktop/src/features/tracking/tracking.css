@@ -50,7 +50,9 @@ tr.detail-row > td { height: auto; padding: 0; white-space: normal; background: 
 .platform-toggle.on.tiktok .platform-logo { filter: drop-shadow(1px 0 0 #25f4ee) drop-shadow(-1px 0 0 #fe2c55); }
 .platform-toggle.on.youtube { color: #ff5a68; border-color: color-mix(in srgb, #ff0033 45%, var(--border)); background: color-mix(in srgb, #ff0033 12%, var(--surface)); }
 .platform-toggle.on.facebook { color: #5aa0ff; border-color: color-mix(in srgb, #1877f2 50%, var(--border)); background: color-mix(in srgb, #1877f2 14%, var(--surface)); }
-.platform-toggle.off .platform-logo.youtube, .platform-toggle.off .platform-logo.facebook, .platform-toggle.off .platform-logo.tiktok { color: var(--muted); }
+.platform-toggle.on.x { border-color: var(--border-strong); background: var(--surface-3); }
+.platform-toggle.on.instagram { color: #f06292; border-color: color-mix(in srgb, #e1306c 45%, var(--border)); background: color-mix(in srgb, #e1306c 12%, var(--surface)); }
+.platform-toggle.off .platform-logo.x, .platform-toggle.off .platform-logo.instagram, .platform-toggle.off .platform-logo.youtube, .platform-toggle.off .platform-logo.facebook, .platform-toggle.off .platform-logo.tiktok { color: var(--muted); }
 .diagnostic-act { width: 40px; text-align: center; }
 .row-delete { width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--muted); cursor: pointer; opacity: .6; }
 .diagnostic-table tr:hover .row-delete { opacity: 1; }

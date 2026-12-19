@@ -177,7 +177,7 @@ a.disc-tile:hover { border-color: var(--success); }
 /* Douyin's player is drawn 324 by 720; it is centred here and scaled down to fit. */
 .disc-embed { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .disc-embed iframe { position: absolute; top: 50%; left: 50%; width: 324px; height: 720px; border: 0; background: #000; }
-.disc-stage-note { margin: 0; padding: 8px 12px; color: #c9d1df; background: #12161d; font-size: 12px; line-height: 1.5; }
+.disc-stage-note { margin: 0; padding: 8px 12px; color: #dcd6cf; background: #161413; font-size: 12px; line-height: 1.5; }
 .disc-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 10px 14px 12px; overflow-y: auto; border-left: 1px solid var(--border); }
 .disc-side > header { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .disc-side-about b { color: var(--text); font-size: 13.5px; }
@@ -200,7 +200,7 @@ a.disc-tile:hover { border-color: var(--success); }
 .disc-side-actions { display: grid; gap: 8px; margin-top: auto; }
 .disc-side-actions small { color: var(--muted); font-size: 11.5px; text-align: center; }
 .disc-pick-button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); background: var(--accent-soft); font-size: 13px; font-weight: 600; cursor: pointer; }
-.disc-pick-button.on { color: #fff; border-color: #1769e0; background: #1769e0; }
+.disc-pick-button.on { color: #fff; border-color: var(--accent-strong); background: var(--accent-strong); }
 .disc-pick-button:disabled { cursor: default; opacity: .5; }
 .disc-edit-button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; font-size: 13px; }
 .disc-side-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -213,3 +213,15 @@ button.disc-tag { cursor: pointer; }
 button.disc-edit-title { display: -webkit-box; overflow: hidden; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.4; text-align: left; cursor: pointer; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 button.disc-edit-title:hover:enabled { color: var(--accent); }
 button.disc-edit-title:disabled { cursor: default; }
+.disc-text p { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.disc-publish .pc-sec { margin-top: auto; }
+
+/* The same "Đăng lên" card as the Publish tab, sized for the narrow column. */
+.disc-publish .sp-fields { max-width: none; gap: 8px; }
+.disc-publish .sp-field { padding: 0 10px; gap: 8px; }
+.disc-publish .sp-field svg { flex: none; }
+
+/* In the narrow column the card has no frame of its own: the content lines up with the rest. */
+.disc-publish .pc-sec { gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+.disc-publish .pc-sec > h4 { color: var(--text-2); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.disc-publish .pc-card2 { gap: 12px; padding: 0; border: 0; border-radius: 0; background: transparent; }

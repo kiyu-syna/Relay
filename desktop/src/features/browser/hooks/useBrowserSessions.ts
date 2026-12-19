@@ -1,10 +1,12 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { request } from "../../../shared/api/client";
+import type { Language } from "../../../shared/i18n";
 import type { BrowserProfileSetupState, ProfileConfig } from "../../../shared/types";
 
 type Localize = (vi: string, en: string, zh: string) => string;
 
 type BrowserSessionsOptions = {
+  language: Language;
   sessions: Record<string, BrowserProfileSetupState>;
   refreshSessions(): Promise<void>;
   reloadProfile(profileId: string): Promise<void>;
@@ -21,6 +23,7 @@ function errorText(error: unknown): string {
 }
 
 export function useBrowserSessions({
+  language,
   sessions,
   refreshSessions,
   reloadProfile,
@@ -32,6 +35,7 @@ export function useBrowserSessions({
   l,
 }: BrowserSessionsOptions) {
   const observedSetups = useRef<Record<string, string>>({});
+  const browserScanLanguage = language === "zh-TW" ? "zh" : language;
 
   useEffect(() => {
     for (const [profileId, setup] of Object.entries(sessions)) {
@@ -71,12 +75,19 @@ export function useBrowserSessions({
     }
   }
 
-  async function startLocalProfile(profile: ProfileConfig) {
+  async function startLocalProfile(profile: ProfileConfig, executable?: string, fingerprint = true) {
     await runSessionAction(profile.id, async () => {
       const result = await request<{ state: BrowserProfileSetupState }>(
         `/api/browser-profiles/${profile.id}/initialize`,
-        { method: "POST", body: { executable_path: "" }, timeoutMs: 120_000 },
+        {
+          method: "POST",
+          body: executable && fingerprint
+            ? { executable_path: executable, fingerprint_mode: "fingerprint_chromium", language: browserScanLanguage }
+            : { executable_path: executable || "", language: browserScanLanguage },
+          timeoutMs: 1_200_000, // The first profile downloads the browser.
+        },
       );
+      if (fingerprint) return; // Completion reloads the saved profile.
       updateProfile(profile.id, (current) => ({
         ...current,
         browser: {
@@ -93,19 +104,11 @@ export function useBrowserSessions({
     await runSessionAction(profile.id, async () => {
       await request(`/api/browser-profiles/${profile.id}/open`, {
         method: "POST",
+        body: { language: browserScanLanguage },
         timeoutMs: 120_000,
       });
     });
   }
 
-  async function finishLocalProfile(profileId: string) {
-    await runSessionAction(profileId, async () => {
-      await request(`/api/browser-profiles/${profileId}/finish`, {
-        method: "POST",
-        timeoutMs: 120_000,
-      });
-    });
-  }
-
-  return { startLocalProfile, openLocalProfile, finishLocalProfile };
+  return { startLocalProfile, openLocalProfile };
 }

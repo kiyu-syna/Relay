@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from profile_automation.uploaders import platform_pause
 from profile_automation.uploaders.youtube_uploader import youtube_upload_limit_visible
@@ -44,21 +44,23 @@ class PlatformPauseTests(unittest.TestCase):
         self.assertEqual(platform_pause.pause_status("3", "youtube", now=1100)[0], 0.0)
 
 
-class YoutubeUploadLimitDetectionTests(unittest.TestCase):
-    def test_detects_the_banner_by_text(self):
+class YoutubeUploadLimitDetectionTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def page_with(count):
         page = MagicMock()
-        page.get_by_text.return_value.count.return_value = 1
-        self.assertTrue(youtube_upload_limit_visible(page))
+        page.get_by_text.return_value.count = AsyncMock(return_value=count)
+        return page
 
-    def test_no_banner(self):
-        page = MagicMock()
-        page.get_by_text.return_value.count.return_value = 0
-        self.assertFalse(youtube_upload_limit_visible(page))
+    async def test_detects_the_banner_by_text(self):
+        self.assertTrue(await youtube_upload_limit_visible(self.page_with(1)))
 
-    def test_a_broken_page_is_not_a_limit(self):
+    async def test_no_banner(self):
+        self.assertFalse(await youtube_upload_limit_visible(self.page_with(0)))
+
+    async def test_a_broken_page_is_not_a_limit(self):
         page = MagicMock()
         page.get_by_text.side_effect = RuntimeError("closed")
-        self.assertFalse(youtube_upload_limit_visible(page))
+        self.assertFalse(await youtube_upload_limit_visible(page))
 
     def test_pattern_matches_vietnamese_and_english_banners(self):
         from profile_automation.uploaders.youtube_uploader import YOUTUBE_UPLOAD_LIMIT_PATTERN as pattern

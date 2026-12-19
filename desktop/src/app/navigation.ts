@@ -1,4 +1,13 @@
-import { Activity, AlertTriangle, Bookmark, Compass, Send, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  Bookmark,
+  Compass,
+  Send,
+  Settings,
+  SlidersHorizontal,
+  type LucideIcon,
+} from "lucide-react";
 import type { PageKey } from "./types";
 
 type Localize = (vi: string, en: string, zh: string) => string;
@@ -15,7 +24,7 @@ export interface Workspace {
 export function createWorkspaces(l: Localize): Workspace[] {
   return [
     { key: "profiles", label: l("Hồ sơ", "Profiles", "配置文件"), icon: SlidersHorizontal, shortcut: "3" },
-    { key: "tracking", label: l("Tracking Douyin", "Douyin tracking", "抖音跟踪"), icon: Activity, shortcut: "1" },
+    { key: "tracking", label: l("Theo dõi kênh", "Channel tracking", "频道跟踪"), icon: Activity, shortcut: "1" },
     { key: "discovery", label: l("Khám phá", "Discover", "发现"), icon: Compass, shortcut: "6" },
     { key: "saved", label: l("Đã lưu", "Saved", "已收藏"), icon: Bookmark, shortcut: "7" },
     { key: "publish", label: l("Đăng bài", "Publish", "发布"), icon: Send, shortcut: "2" },

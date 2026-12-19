@@ -61,18 +61,20 @@ export function PublishDropZone({ dragging, upload, onPick, onPhone, onLink }: P
             </strong>
             <span>{l("hoặc bấm để chọn file trên máy", "or click to choose files on this computer", "或点击选择本机文件")}</span>
             <small>mp4 · m4v · mov · webm</small>
+            <kbd className="pc-drop-kbd">Ctrl + I</kbd>
           </>
         )}
       </div>
-      <p className="pc-drop-alt">
-        {l("Hoặc thêm video", "Or add videos", "或添加视频")}
+      <div className="pc-drop-sources">
         <button type="button" onClick={onPhone}>
-          <Smartphone size={13} /> {l("từ điện thoại", "from your phone", "从手机")}
+          <Smartphone size={16} />
+          <span><strong>{l("Từ điện thoại", "From your phone", "从手机")}</strong><small>{l("Quét mã QR để gửi video", "Scan a QR code to send videos", "扫码发送视频")}</small></span>
         </button>
         <button type="button" onClick={onLink}>
-          <Link2 size={13} /> {l("từ link", "from a link", "从链接")}
+          <Link2 size={16} />
+          <span><strong>{l("Từ link", "From a link", "从链接")}</strong><small>{l("Dán link video để tải về", "Paste video links to fetch", "粘贴视频链接下载")}</small></span>
         </button>
-      </p>
+      </div>
     </div>
   );
 }

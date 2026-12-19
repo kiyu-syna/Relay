@@ -77,7 +77,7 @@ from application.discovery.translate import translate_many
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
 
 
-APP_VERSION = "0.3.2"
+APP_VERSION = "0.3.3"
 DYNA_EXTENSION_ID = "ibdfeimkglcmdejppabkaidpippniiob"
 DYNA_EXTENSION_ORIGIN = f"chrome-extension://{DYNA_EXTENSION_ID}"
 # Where the desktop window's page comes from: packaged app, and the dev server.
@@ -191,7 +191,7 @@ def _profile_summary(
         "check_interval_minutes": DEFAULT_SOURCE_INTERVAL_MINUTES,
         "platforms": {
             platform: bool((profile.get(platform, {}) or {}).get("enabled", False))
-            for platform in ("tiktok", "youtube", "facebook")
+            for platform in ("tiktok", "youtube", "facebook", "x", "instagram")
         },
         "running": active_job is not None or profile_id in (active_profile_ids or set()),
         "current_video": str((active_job or {}).get("video_id") or ""),

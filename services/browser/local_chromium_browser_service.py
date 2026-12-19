@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 import threading
 import time
 from contextlib import contextmanager
@@ -14,11 +15,13 @@ from playwright.sync_api import sync_playwright
 from services.browser.dialogs import answer_browser_dialogs, answer_dialogs
 from services.browser import driver_watchdog, shared_browser_pump
 from services.browser.local_chromium_config import (
+    FINGERPRINT_CHROMIUM_MODE,
     LocalChromiumConfig,
     LocalChromiumError,
     LocalProxyConfig,
     _executable_major_version,
     classify_local_chromium_error,
+    fingerprint_launch_args,
     local_chromium_recovery_action,
     normalized_path,
     resolve_local_chromium_config,
@@ -242,6 +245,7 @@ def _launch_args(
 ) -> list[str]:
     args = [
         f"--profile-directory={config.profile_directory}",
+        *fingerprint_launch_args(config.fingerprint_seed),
         "--remote-debugging-address=127.0.0.1",
         "--remote-debugging-port=0",
         "--no-first-run",
@@ -294,6 +298,10 @@ def _launch_args(
         args.extend(("--window-position=80,60", "--window-size=1280,720"))
     elif visible:
         args.append("--window-size=1280,900")
+    elif config.headless:
+        # Without a size, headless Chromium opens an 800px-wide page: Instagram then drops its "Create" button and
+        # X/Facebook switch to a cramped layout, so uploads fail on pages that work in a normal window.
+        args.append("--window-size=1366,900")
     return args
 
 
@@ -307,7 +315,7 @@ def local_chromium_launch_options(
     options: dict[str, Any] = {
         "user_data_dir": str(config.user_data_dir),
         "executable_path": str(config.executable_path),
-        "headless": False if safe_mode or visible else config.headless,
+        "headless": config.headless and not (safe_mode or visible or config.fingerprint_seed is not None),
         "no_viewport": True,
         "accept_downloads": True,
         "timeout": config.launch_timeout_ms,
@@ -355,6 +363,10 @@ def _launch_persistent_browser(
                             "headless": config.headless,
                             "background": config.background,
                             "launch_timeout_ms": config.launch_timeout_ms,
+                            "fingerprint_mode": (
+                                FINGERPRINT_CHROMIUM_MODE if config.fingerprint_seed is not None else "system"
+                            ),
+                            "fingerprint_seed": config.fingerprint_seed,
                             "proxy": (
                                 {
                                     "enabled": True,
@@ -432,6 +444,19 @@ def _running_browser_cdp_endpoint(config: LocalChromiumConfig) -> str:
         return ""
     if not 1 <= port <= 65535:
         return ""
+    if config.fingerprint_seed is not None:
+        seed_arg = fingerprint_launch_args(config.fingerprint_seed)[0]
+        for process in _browser_processes_using(config.user_data_dir):
+            try:
+                if (
+                    normalized_path(process.exe()) == normalized_path(config.executable_path)
+                    and seed_arg in process.cmdline()
+                ):
+                    break
+            except (psutil.AccessDenied, psutil.NoSuchProcess):
+                continue
+        else:
+            return ""
     return f"http://127.0.0.1:{port}"
 
 
@@ -595,6 +620,10 @@ def connected_local_chromium_profile(
             profile_config,
             repair_stale_locks=True,
         )
+        if inspection.get("code") == "profile_in_use" and not _running_browser_cdp_endpoint(config):
+            # Nobody Relay drives holds the profile: a sign-in window left open. Close it politely and go on.
+            if close_manual_profile_browser(profile_config):
+                inspection = inspect_local_chromium_profile(profile_config, repair_stale_locks=True)
         if inspection.get("ready"):
             keeper = _BrowserKeeper(
                 config,
@@ -650,6 +679,67 @@ def connected_local_chromium_profile(
         finally:
             driver_watchdog.unregister(watch)
         _close_wait(config)
+
+
+def _is_automation_browser(process: "psutil.Process") -> bool:
+    try:
+        command = " ".join(process.cmdline())
+    except (psutil.AccessDenied, psutil.NoSuchProcess, psutil.ZombieProcess):
+        return True  # cannot tell: treat it as ours and leave it alone
+    return "--remote-debugging-port" in command or "--remote-debugging-pipe" in command
+
+
+def close_manual_profile_browser(profile_config: dict[str, Any], *, timeout_seconds: float = 15.0) -> bool:
+    """Close a Chrome window a person left open on this profile (a sign-in window), asking it to quit so cookies get saved.
+
+    Browsers driven by Relay itself are never touched. Returns True once nothing is using the profile; a window that
+    ignores the request is not killed (that would lose the sign-in it holds) and gives False.
+    """
+    config = resolve_local_chromium_config(profile_config)
+    return close_manual_chromium_window(config.user_data_dir, timeout_seconds=timeout_seconds)
+
+
+def close_manual_chromium_window(user_data_dir: Path, *, timeout_seconds: float = 15.0) -> bool:
+    """Ask a manual window to close even when it has yet to write its profile files."""
+    processes = _browser_processes_using(user_data_dir)
+    if not processes:
+        return True
+    if any(_is_automation_browser(process) for process in processes):
+        return False
+    pids = {process.pid for process in processes}
+    roots = []
+    for process in processes:
+        try:
+            if process.ppid() not in pids:
+                roots.append(process)
+        except (psutil.AccessDenied, psutil.NoSuchProcess, psutil.ZombieProcess):
+            continue
+    alive = list(processes)
+    for round_number in range(2):  # a second polite request, in case Chrome was busy starting when the first came
+        for process in roots or processes:
+            if process not in alive:
+                continue
+            try:
+                # No /F: taskkill then sends the window a normal "close", which lets Chrome write its cookies out.
+                result = subprocess.run(
+                    ["taskkill", "/PID", str(process.pid)],
+                    capture_output=True,
+                    timeout=10,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                LOGGER.info(
+                    "taskkill %s -> %s %s",
+                    process.pid,
+                    getattr(result, "returncode", "?"),
+                    (getattr(result, "stdout", b"") or getattr(result, "stderr", b"") or b"")[:160],
+                )
+            except Exception as exc:
+                LOGGER.warning("Không gửi được yêu cầu đóng tới Chrome %s: %s", process.pid, exc)
+        _, alive = psutil.wait_procs(alive, timeout=timeout_seconds / 2)
+        if not alive:
+            break
+    LOGGER.info("Đã đóng cửa sổ Chrome thủ công của %s (còn %s tiến trình).", user_data_dir, len(alive))
+    return not alive
 
 
 def close_local_chromium_profile(profile_config: dict[str, Any]) -> None:

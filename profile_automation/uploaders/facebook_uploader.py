@@ -1,27 +1,19 @@
-import os
+"""Facebook Reels uploader (async).
+
+Drives the page composer: Photo/video -> wait for 100% -> Next until the caption box -> Post. The Reel's link comes
+from the profile's Reels tab, read in a second tab before and after posting.
+"""
+from __future__ import annotations
+
 import re
 import time
-from contextlib import ExitStack
-from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from playwright.sync_api import Locator, Page
-
-import core.config as config
 from core.utils import logger
-from profile_automation.browser_utils import set_video_file_background
-from profile_automation.uploaders.base_uploader import POST_URL_KEY, UPLOAD_ERROR_KEY, BaseUploader, UploadUnconfirmed
-from profile_automation.uploaders.first_navigation import goto_with_diagnostics
-from profile_automation.uploaders.upload_log import log_upload_section
-from profile_automation.watchers.douyin_video import DouyinVideo
-from services.browser import live_view
-from services.browser.shared_browser_pump import sleep as pump_sleep, wait_until
-from services.browser.browser_profile_service import (
-    browser_profile_label,
-    connected_browser_profile as connected_gemlogin_profile,
-    create_background_page,
-)
-from services.integrations.diagnostic_artifact_service import attach_response_trace, record_browser_diagnostic
+from profile_automation.async_browser_utils import goto_with_diagnostics, set_video_file_background
+from profile_automation.uploaders.cover_image import apply_cover_image, cover_path_of
+from profile_automation.uploaders.async_base import AsyncUploader, UploadContext
+from services.browser import async_wait
 
 
 DEFAULT_PROFILE_URL = "https://www.facebook.com/me"
@@ -57,106 +49,20 @@ FACEBOOK_PUBLISH_SUCCESS_TEXTS = (
 )
 
 
-def _close_page_quietly(page) -> None:
-    if page is None:
-        return
-    try:
-        if not page.is_closed():
-            page.close()
-    except Exception:
-        pass
+FACEBOOK_CHECKPOINT_MESSAGE = (
+    "Facebook đang khoá hoặc đòi xác minh tài khoản này. Mở khoá bằng thiết bị bạn vẫn dùng rồi mới đăng lại."
+)
 
 
-def _build_facebook_caption(video: DouyinVideo, profile: dict) -> str:
-    facebook_cfg = profile.get("facebook", {})
-    if profile.get("_runtime_use_original_desc", False) or facebook_cfg.get("use_original_desc", False):
-        caption = str(video.desc or "").strip()
-    else:
-        caption = str(profile.get("_runtime_caption") or video.desc or "").strip()
-
-    return caption
-
-
-def _find_visible_aria_button(page: Page, labels: tuple[str, ...], timeout_ms: int) -> Locator:
-    deadline = time.monotonic() + timeout_ms / 1000
-    while time.monotonic() < deadline:
-        for label in labels:
-            buttons = page.locator(f'[role="button"][aria-label="{label}"]')
-            for index in range(buttons.count()):
-                button = buttons.nth(index)
-                try:
-                    if button.is_visible() and button.get_attribute("aria-disabled") != "true":
-                        return button
-                except Exception:
-                    continue
-        pump_sleep(0.5)
-    raise TimeoutError(f"Không tìm thấy nút đang hoạt động: {', '.join(labels)}")
-
-
-def _click_aria_button(page: Page, labels: tuple[str, ...], timeout_ms: int = 60000) -> None:
-    button = _find_visible_aria_button(page, labels, timeout_ms)
-    button.scroll_into_view_if_needed()
-    button.click(force=True)
-
-
-def _click_visible_text_button(
-    page: Page,
-    labels: tuple[str, ...],
-    timeout_ms: int = 60000,
-    required: bool = True,
-) -> bool:
-    deadline = time.monotonic() + timeout_ms / 1000
-    while time.monotonic() < deadline:
-        for label in labels:
-            matches = page.get_by_text(label, exact=True)
-            for index in range(matches.count()):
-                text_element = matches.nth(index)
-                try:
-                    if not text_element.is_visible():
-                        continue
-                    clickable = text_element.locator(
-                        "xpath=ancestor::*[@role='button' or @tabindex='0'][1]"
-                    )
-                    target = clickable.first if clickable.count() else text_element
-                    if target.get_attribute("aria-disabled") == "true":
-                        continue
-                    target.scroll_into_view_if_needed()
-                    target.click(force=True)
-                    return True
-                except Exception:
-                    continue
-        pump_sleep(0.5)
-    if required:
-        raise TimeoutError(f"Không tìm thấy nút đang hoạt động: {', '.join(labels)}")
-    return False
-
-
-def _has_visible_match(locator: Locator) -> bool:
-    for index in range(locator.count()):
-        try:
-            if locator.nth(index).is_visible():
-                return True
-        except Exception:
-            continue
-    return False
-
-
-def _has_enabled_visible_aria_button(page: Page, labels: tuple[str, ...]) -> bool:
-    for label in labels:
-        buttons = page.locator(f'[role="button"][aria-label="{label}"]')
-        for index in range(buttons.count()):
-            try:
-                button = buttons.nth(index)
-                if button.is_visible() and button.get_attribute("aria-disabled") != "true":
-                    return True
-            except Exception:
-                continue
-    return False
+def _raise_if_checkpoint(page) -> None:
+    """Facebook moves a locked account to /checkpoint/; nothing the upload waits for will appear there."""
+    if "/checkpoint/" in str(page.url):
+        raise RuntimeError(FACEBOOK_CHECKPOINT_MESSAGE)
 
 
 REEL_LINK_PATTERN = re.compile(r"/reel/(\d+)")
 REEL_LOOKUP_SECONDS = 90
-REEL_LOOKUP_RELOAD_SECONDS = 15
+REEL_LOOKUP_RELOAD_SECONDS = 8
 
 
 def reels_tab_url(profile_page_url: str) -> str:
@@ -189,78 +95,173 @@ def new_reel_url(before: list[str], after: list[str]) -> str:
     return ""
 
 
-def _read_reel_ids(page) -> list[str]:
-    page.mouse.wheel(0, 1200)
-    pump_sleep(1.5)
-    return reel_ids_from_hrefs(page.evaluate("() => [...document.querySelectorAll('a[href*=\"/reel/\"]')].map(a => a.href)"))
+async def _close_page_quietly(page) -> None:
+    if page is None:
+        return
+    try:
+        if not page.is_closed():
+            await page.close()
+    except Exception:
+        pass
 
 
-def _open_reels_tab(browser, context, url: str):
+async def _has_visible_match(locator) -> bool:
+    for index in range(await locator.count()):
+        try:
+            if await locator.nth(index).is_visible():
+                return True
+        except Exception:
+            continue
+    return False
+
+
+async def _has_enabled_visible_aria_button(page, labels: tuple[str, ...]) -> bool:
+    for label in labels:
+        buttons = page.locator(f'[role="button"][aria-label="{label}"]')
+        for index in range(await buttons.count()):
+            try:
+                button = buttons.nth(index)
+                if await button.is_visible() and await button.get_attribute("aria-disabled") != "true":
+                    return True
+            except Exception:
+                continue
+    return False
+
+
+async def _find_visible_aria_button(page, labels: tuple[str, ...], timeout_ms: int):
+    deadline = time.monotonic() + timeout_ms / 1000
+    while time.monotonic() < deadline:
+        for label in labels:
+            buttons = page.locator(f'[role="button"][aria-label="{label}"]')
+            for index in range(await buttons.count()):
+                button = buttons.nth(index)
+                try:
+                    if await button.is_visible() and await button.get_attribute("aria-disabled") != "true":
+                        return button
+                except Exception:
+                    continue
+        await async_wait.sleep(0.5)
+    raise TimeoutError(f"Không tìm thấy nút đang hoạt động: {', '.join(labels)}")
+
+
+async def _click_aria_button(page, labels: tuple[str, ...], timeout_ms: int = 60000) -> None:
+    button = await _find_visible_aria_button(page, labels, timeout_ms)
+    await button.scroll_into_view_if_needed()
+    await button.click(force=True)
+
+
+async def _click_visible_text_button(
+    page,
+    labels: tuple[str, ...],
+    timeout_ms: int = 60000,
+    required: bool = True,
+) -> bool:
+    deadline = time.monotonic() + timeout_ms / 1000
+    while time.monotonic() < deadline:
+        for label in labels:
+            matches = page.get_by_text(label, exact=True)
+            for index in range(await matches.count()):
+                text_element = matches.nth(index)
+                try:
+                    if not await text_element.is_visible():
+                        continue
+                    clickable = text_element.locator("xpath=ancestor::*[@role='button' or @tabindex='0'][1]")
+                    target = clickable.first if await clickable.count() else text_element
+                    if await target.get_attribute("aria-disabled") == "true":
+                        continue
+                    await target.scroll_into_view_if_needed()
+                    await target.click(force=True)
+                    return True
+                except Exception:
+                    continue
+        await async_wait.sleep(0.5)
+    if required:
+        raise TimeoutError(f"Không tìm thấy nút đang hoạt động: {', '.join(labels)}")
+    return False
+
+
+
+
+async def _read_reel_ids(page) -> list[str]:
+    await page.mouse.wheel(0, 1200)
+    await async_wait.sleep(1.5)
+    return reel_ids_from_hrefs(
+        await page.evaluate("() => [...document.querySelectorAll('a[href*=\"/reel/\"]')].map(a => a.href)")
+    )
+
+
+async def _open_reels_tab(session, url: str):
     """Start loading the Reels tab so it is ready by the time the video has uploaded. None when it fails."""
     if not url:
         return None
     tab = None
     try:
-        tab = create_background_page(browser, context)
-        tab.goto(url, wait_until="commit", timeout=45000)
+        tab = await session.new_page()
+        await tab.goto(url, wait_until="commit", timeout=45000)
         return tab
     except Exception as exc:  # noqa: BLE001 - the link is a bonus; it must never fail the upload
         logger.debug("Không mở được danh sách Reels: %s", exc)
-        _close_page_quietly(tab)
+        await _close_page_quietly(tab)
         return None
 
 
-def _read_opened_reels_tab(tab) -> list[str] | None:
+async def _read_opened_reels_tab(tab) -> list[str] | None:
     if tab is None:
         return None
     try:
-        tab.wait_for_load_state("domcontentloaded", timeout=45000)
-        wait_until(lambda: tab.locator('a[href*="/reel/"]').count() > 0, 5, step=0.5, sleep_with=pump_sleep)
-        return _read_reel_ids(tab)
+        await tab.wait_for_load_state("domcontentloaded", timeout=45000)
+        await async_wait.wait_until(
+            lambda: _has_reel_links(tab), 5, step=0.5
+        )
+        return await _read_reel_ids(tab)
     except Exception as exc:  # noqa: BLE001
         logger.debug("Không đọc được danh sách Reels: %s", exc)
         return None
     finally:
-        _close_page_quietly(tab)
+        await _close_page_quietly(tab)
 
 
-def _snapshot_reels(browser, context, url: str) -> list[str] | None:
+async def _has_reel_links(tab) -> bool:
+    return await tab.locator('a[href*="/reel/"]').count() > 0
+
+
+async def _snapshot_reels(session, url: str) -> list[str] | None:
     """Reel ids currently on the Reels tab, read in a separate tab. None when it could not be read."""
     if not url:
         return None
     tab = None
     try:
-        tab = create_background_page(browser, context)
-        tab.goto(url, wait_until="domcontentloaded", timeout=45000)
-        pump_sleep(5)
-        return _read_reel_ids(tab)
+        tab = await session.new_page()
+        await tab.goto(url, wait_until="domcontentloaded", timeout=45000)
+        await async_wait.sleep(5)
+        return await _read_reel_ids(tab)
     except Exception as exc:  # noqa: BLE001 - the link is a bonus; it must never fail the upload
         logger.debug("Không đọc được danh sách Reels: %s", exc)
         return None
     finally:
-        _close_page_quietly(tab)
+        await _close_page_quietly(tab)
 
 
-def _find_new_reel_url(browser, context, url: str, before: list[str] | None, progress) -> str:
+async def _find_new_reel_url(session, url: str, before: list[str] | None, progress) -> str:
     """After posting, wait for the new reel to show up on the Reels tab and return its URL."""
     if before is None or not url:
         return ""
     deadline = time.monotonic() + REEL_LOOKUP_SECONDS
     while time.monotonic() < deadline:
-        after = _snapshot_reels(browser, context, url)
+        after = await _snapshot_reels(session, url)
         found = new_reel_url(before, after or [])
         if found:
             progress(7, "Link Reel Facebook: %s", found)
             return found
-        pump_sleep(REEL_LOOKUP_RELOAD_SECONDS)
+        await async_wait.sleep(REEL_LOOKUP_RELOAD_SECONDS)
     progress(7, "Chưa thấy Reel mới trong danh sách sau %s giây; bỏ qua link.", REEL_LOOKUP_SECONDS, level="warning")
     return ""
 
 
-def _facebook_publish_confirmation_signal(page: Page) -> str:
+async def _facebook_publish_confirmation_signal(page) -> str:
     for text in FACEBOOK_PUBLISH_SUCCESS_TEXTS:
         try:
-            if _has_visible_match(page.get_by_text(text, exact=False)):
+            if await _has_visible_match(page.get_by_text(text, exact=False)):
                 return f'text="{text}"'
         except Exception:
             continue
@@ -273,8 +274,8 @@ def _facebook_publish_confirmation_signal(page: Page) -> str:
 
     try:
         alerts = page.locator('div[role="alert"], div[data-visualcompletion="ignore-dynamic"]')
-        for index in range(min(alerts.count(), 8)):
-            alert_text = alerts.nth(index).inner_text(timeout=200).strip()
+        for index in range(min(await alerts.count(), 8)):
+            alert_text = (await alerts.nth(index).inner_text(timeout=200)).strip()
             if any(
                 kw in alert_text.casefold()
                 for kw in (
@@ -299,12 +300,12 @@ def _facebook_publish_confirmation_signal(page: Page) -> str:
             'div[role="dialog"]:has([aria-label="Post"]), '
             'div[role="dialog"]:has([aria-label="Publish"])'
         )
-        if composer_dialog.count() == 0 or not composer_dialog.first.is_visible():
+        if await composer_dialog.count() == 0 or not await composer_dialog.first.is_visible():
             main_indicators = page.locator(
                 '[aria-label="Ảnh/video"], [aria-label="Photo/video"], '
                 '[aria-label="Tạo bài viết"], [aria-label="Create post"]'
             )
-            if main_indicators.count() > 0 and main_indicators.first.is_visible():
+            if await main_indicators.count() > 0 and await main_indicators.first.is_visible():
                 return 'dialog_closed="composer dismissed"'
     except Exception:
         pass
@@ -312,36 +313,39 @@ def _facebook_publish_confirmation_signal(page: Page) -> str:
     return ""
 
 
-def _wait_for_facebook_publish_confirmation(
-    page: Page,
+async def _wait_for_facebook_publish_confirmation(
+    page,
     timeout_seconds: float = 45,
 ) -> str:
     deadline = time.monotonic() + max(0, float(timeout_seconds))
     while True:
-        signal = _facebook_publish_confirmation_signal(page)
+        signal = await _facebook_publish_confirmation_signal(page)
         if signal:
             return signal
         if time.monotonic() >= deadline:
             return ""
-        pump_sleep(2)
+        await async_wait.sleep(2)
 
 
-FACEBOOK_CHECKPOINT_MESSAGE = (
-    "Facebook đang khoá hoặc đòi xác minh tài khoản này. Mở khoá bằng thiết bị bạn vẫn dùng rồi mới đăng lại."
+SAFE_VERDICT_TEXTS = (
+    "Thước phim của bạn an toàn để đăng!",
+    "Your reel is safe to publish",
+    # The one-page composer (2026) words its verdict as a copyright result instead.
+    "không phát hiện vấn đề nào về bản quyền",
+    "didn't find any copyright issues",
+    "No copyright issues",
 )
 
 
-def _raise_if_checkpoint(page) -> None:
-    """Facebook moves a locked account to /checkpoint/; nothing the upload waits for will appear there."""
-    if "/checkpoint/" in str(page.url):
-        raise RuntimeError(FACEBOOK_CHECKPOINT_MESSAGE)
+def _safe_verdict(page):
+    """Facebook's "this reel is fine to publish" notice, in whichever wording the composer currently shows."""
+    locator = page.get_by_text(SAFE_VERDICT_TEXTS[0], exact=False)
+    for text in SAFE_VERDICT_TEXTS[1:]:
+        locator = locator.or_(page.get_by_text(text, exact=False))
+    return locator
 
 
-def _wait_for_upload_complete(
-    page: Page,
-    timeout_seconds: int = 900,
-    on_progress=None,
-) -> None:
+async def _wait_for_upload_complete(page, timeout_seconds: int = 900, on_progress=None) -> None:
     complete = page.locator(
         'div:has(> span > i[aria-label="Đã tải lên xong"]):has-text("100%"), '
         'div:has(> span > i[aria-label="Upload complete"]):has-text("100%")'
@@ -351,7 +355,13 @@ def _wait_for_upload_complete(
     while time.monotonic() < deadline:
         _raise_if_checkpoint(page)
         try:
-            if _has_visible_match(complete):
+            if await _has_visible_match(complete):
+                return
+            # The one-page reel composer shows no "100%" row. Its safety verdict
+            # together with a usable button means the file is there.
+            if await _has_visible_match(_safe_verdict(page)) and await _has_enabled_visible_aria_button(
+                page, ("Đăng", "Post", "Publish", "Tiếp", "Next")
+            ):
                 return
         except Exception:
             pass
@@ -360,30 +370,24 @@ def _wait_for_upload_complete(
             elapsed = int(timeout_seconds - max(0, deadline - now))
             on_progress(elapsed, timeout_seconds)
             last_log_at = now
-        pump_sleep(1)
+        await async_wait.sleep(1)
     raise TimeoutError("Facebook không báo tải video xong 100% trong thời gian chờ.")
 
 
-def _wait_for_reel_safe(
-    page: Page,
-    timeout_seconds: int = 900,
-    on_progress=None,
-) -> None:
-    safe_messages = page.get_by_text(
-        "Thước phim của bạn an toàn để đăng!", exact=False
-    ).or_(page.get_by_text("Your reel is safe to publish", exact=False))
+async def _wait_for_reel_safe(page, timeout_seconds: int = 900, on_progress=None) -> None:
+    safe_messages = _safe_verdict(page)
     deadline = time.monotonic() + timeout_seconds
     last_log_at = 0.0
     while time.monotonic() < deadline:
         _raise_if_checkpoint(page)
         try:
-            if _has_visible_match(safe_messages):
+            if await _has_visible_match(safe_messages):
                 return
             # Facebook does not consistently render the old "safe to publish"
             # sentence anymore. An enabled Next button is the stable UI signal
             # that the upload/processing gate has finished and the reel can move
             # to the next composer screen.
-            if _has_enabled_visible_aria_button(page, ("Tiếp", "Next")):
+            if await _has_enabled_visible_aria_button(page, ("Tiếp", "Next")):
                 return
         except Exception:
             pass
@@ -392,279 +396,100 @@ def _wait_for_reel_safe(
             elapsed = int(timeout_seconds - max(0, deadline - now))
             on_progress(elapsed, timeout_seconds)
             last_log_at = now
-        pump_sleep(1)
+        await async_wait.sleep(1)
     raise TimeoutError("Facebook không xác nhận thước phim an toàn trong thời gian chờ.")
 
 
-class FacebookUploader(BaseUploader):
-    def upload(self, video_path: str, video: DouyinVideo, profile: dict) -> bool:
-        profile_id = str(profile.get("id", "1"))
-        video_id = str(video.aweme_id)
-        facebook_cfg = profile.get("facebook", {})
-        gemlogin_profile_id = str(
-            facebook_cfg.get("gemlogin_profile_id") or profile_id
-        ).strip()
-        profile_url = DEFAULT_PROFILE_URL
-        browser_label = browser_profile_label(gemlogin_profile_id, profile)
-        started_at = time.monotonic()
-        file_name = Path(video_path).name
+class FacebookUploader(AsyncUploader):
+    platform = "facebook"
+    label = "Facebook"
+    entry_url = DEFAULT_PROFILE_URL
+    total_steps = 7
+
+    async def publish(self, ctx: UploadContext, upload_path: str) -> str:
+        page = ctx.page
+        session = ctx.session
+        progress = ctx.progress
+        reels_tab = None
         try:
-            file_size_mb = os.path.getsize(video_path) / (1024 * 1024)
-        except OSError:
-            file_size_mb = 0
-
-        def progress(step: int, message: str, *args, level: str = "info") -> None:
-            getattr(logger, level)(
-                f"[Đăng Facebook][Profile %s][Video %s][Bước {step}/7 · +%ds] {message}",
-                profile_id,
-                video_id,
-                int(time.monotonic() - started_at),
-                *args,
+            progress(3, "Đang mở trang Facebook: %s", DEFAULT_PROFILE_URL)
+            page = ctx.page = await goto_with_diagnostics(
+                page, DEFAULT_PROFILE_URL, wait_until="domcontentloaded", label="Facebook", profile=ctx.profile
             )
+            _raise_if_checkpoint(page)
+            progress(3, "Trang Facebook đã tải xong.")
+            reels_url = reels_tab_url(page.url)
+            reels_tab = await _open_reels_tab(session, reels_url)
 
-        log_upload_section("Facebook", profile_id, video_id, "Bắt đầu")
-        logger.info(
-            "[Đăng Facebook][Profile %s][Video %s] THÔNG TIN | tệp=%s | dung lượng=%.1f MB | trình duyệt=%s",
-            profile_id,
-            video_id,
-            file_name,
-            file_size_mb,
-            browser_label,
-        )
-
-        progress(1, "Kiểm tra tệp và cấu hình trang Facebook.")
-        if not os.path.isfile(video_path):
-            logger.error(
-                "[Đăng Facebook][Profile %s][Video %s] THẤT BẠI | không tìm thấy tệp=%s",
-                profile_id,
-                video_id,
-                video_path,
+            progress(4, "Đang đưa tệp video vào trình soạn Facebook Reels.")
+            await set_video_file_background(
+                page, upload_path, lambda: _click_aria_button(page, ("Ảnh/video", "Photo/video"), timeout_ms=60000)
             )
-            log_upload_section(
-                "Facebook", profile_id, video_id, "Kết thúc", status="Thất bại", level="error"
+            progress(4, "Facebook đã nhận tệp; đang chờ tải lên 100%%.")
+            await _wait_for_upload_complete(
+                page,
+                on_progress=lambda elapsed, timeout: progress(4, "Vẫn đang tải video (%s/%s giây).", elapsed, timeout),
             )
-            return False
+            progress(4, "Facebook xác nhận tải video xong 100%%.")
 
-        page = None
-        response_trace: dict = {}
-        upload_succeeded = False
-        publish_confirmation = ""
-        diagnostic_recorded = False
-        try:
-            progress(2, "Đang kết nối Chromium %s.", browser_label)
-            with connected_gemlogin_profile(
-                gemlogin_profile_id,
-                config.API_URL,
-                profile_config=profile,
-            ) as browser, ExitStack() as page_cleanup:
-                progress(2, "Đã kết nối Chromium thành công.")
-                if not browser.contexts:
-                    raise RuntimeError("Không tìm thấy phiên trình duyệt sau khi kết nối CDP.")
+            progress(5, "Đang chờ Facebook xử lý và kiểm tra thước phim.")
+            await _wait_for_reel_safe(
+                page,
+                on_progress=lambda elapsed, timeout: progress(
+                    5, "Vẫn đang chờ kiểm tra thước phim (%s/%s giây).", elapsed, timeout
+                ),
+            )
+            progress(5, "Facebook cho phép chuyển sang bước tiếp theo.")
 
-                context = browser.contexts[0]
-                progress(3, "Đang tạo tab nền và mở trang Facebook: %s", profile_url)
-                page = create_background_page(browser, context)
-                page_cleanup.callback(_close_page_quietly, page)
-                live_view.watch(page, f"facebook_{profile_id}")
-                page_cleanup.callback(live_view.stop)  # runs before the page closes
-                response_trace = attach_response_trace(page)
-
-                def record_failure_while_browser_is_open(exc_type, exc, _traceback):
-                    # The screenshot needs the live browser, which closes when this block exits.
-                    nonlocal diagnostic_recorded
-                    if isinstance(exc, Exception):
-                        diagnostic_recorded = True
-                        record_browser_diagnostic(
-                            page=page,
-                            profile_id=profile_id,
-                            video_id=video_id,
-                            platform="facebook",
-                            error=exc,
-                            url=profile_url,
-                            last_response=response_trace,
-                        )
-                    return False
-
-                page_cleanup.push(record_failure_while_browser_is_open)
-
-                page = goto_with_diagnostics(
-                    page,
-                    profile_url,
-                    wait_until="domcontentloaded",
-                    label="Facebook",
-                    profile=profile,
-                )
-                _raise_if_checkpoint(page)
-                progress(3, "Trang Facebook đã tải xong.")
-                reels_url = reels_tab_url(page.url)
-                reels_tab = _open_reels_tab(browser, context, reels_url)
-                if reels_tab is not None:
-                    page_cleanup.callback(_close_page_quietly, reels_tab)
-
-                progress(4, "Đang đưa tệp video vào trình soạn Facebook Reels.")
-                set_video_file_background(
-                    page,
-                    video_path,
-                    lambda: _click_aria_button(page, ("Ảnh/video", "Photo/video"), timeout_ms=60000),
-                )
-                progress(4, "Facebook đã nhận tệp; đang chờ tải lên 100%%.")
-
-                _wait_for_upload_complete(
-                    page,
-                    on_progress=lambda elapsed, timeout: progress(
-                        4,
-                        "Vẫn đang tải video (%s/%s giây).",
-                        elapsed,
-                        timeout,
-                    ),
-                )
-                progress(4, "Facebook xác nhận tải video xong 100%%.")
-
-                progress(5, "Đang chờ Facebook xử lý và kiểm tra thước phim.")
-                _wait_for_reel_safe(
-                    page,
-                    on_progress=lambda elapsed, timeout: progress(
-                        5,
-                        "Vẫn đang chờ kiểm tra thước phim (%s/%s giây).",
-                        elapsed,
-                        timeout,
-                    ),
-                )
-                progress(5, "Facebook cho phép chuyển sang bước tiếp theo.")
-
-                caption_box = page.locator(
-                    'div[contenteditable="true"][role="textbox"]'
-                    '[aria-placeholder="Mô tả thước phim của bạn..."]:visible, '
-                    'div[contenteditable="true"][role="textbox"]'
-                    '[aria-placeholder="Describe your reel..."]:visible'
-                ).first
-                # A "Tiếp" click can be swallowed while Facebook re-renders the dialog,
-                # leaving it on "Chỉnh sửa thước phim". Keep clicking until the caption box shows.
-                for step in range(6):
-                    if _has_visible_match(caption_box):
+            caption_box = page.locator(
+                'div[contenteditable="true"][role="textbox"][aria-placeholder="Mô tả thước phim của bạn..."]:visible, '
+                'div[contenteditable="true"][role="textbox"][aria-placeholder="Describe your reel..."]:visible'
+            ).first
+            # A "Tiếp" click can be swallowed while Facebook re-renders the dialog,
+            # leaving it on "Chỉnh sửa thước phim". Keep clicking until the caption box shows.
+            for step in range(6):
+                if await _has_visible_match(caption_box):
+                    break
+                await _click_aria_button(page, ("Tiếp", "Next"), timeout_ms=60000)
+                progress(6, "Đã nhấn Tiếp lần %s.", step + 1)
+                for _ in range(8):
+                    await async_wait.sleep(0.5)
+                    if await _has_visible_match(caption_box):
                         break
-                    _click_aria_button(page, ("Tiếp", "Next"), timeout_ms=60000)
-                    progress(6, "Đã nhấn Tiếp lần %s.", step + 1)
-                    for _ in range(8):
-                        pump_sleep(0.5)
-                        if _has_visible_match(caption_box):
-                            break
-                caption_box.wait_for(state="visible", timeout=30000)
-                caption_box.click()
-                page.keyboard.press("Control+A")
-                page.keyboard.press("Backspace")
-                caption = _build_facebook_caption(video, profile)
-                if caption:
-                    page.keyboard.insert_text(caption)
-                use_original = bool(
-                    profile.get("_runtime_use_original_desc", False)
-                    or facebook_cfg.get("use_original_desc", False)
-                )
-                progress(
-                    6,
-                    "Đã nhập mô tả (%s ký tự, nguồn=%s).",
-                    len(caption),
-                    "mô tả gốc" if use_original else "mô tả cấu hình",
-                )
+            await caption_box.wait_for(state="visible", timeout=30000)
+            await caption_box.click()
+            await page.keyboard.press("Control+A")
+            await page.keyboard.press("Backspace")
+            caption = ctx.caption()
+            if caption:
+                await page.keyboard.insert_text(caption)
+            use_original = bool(ctx.profile.get("_runtime_use_original_desc", False) or ctx.config.get("use_original_desc", False))
+            progress(6, "Đã nhập mô tả (%s ký tự, nguồn=%s).", len(caption), "mô tả gốc" if use_original else "mô tả cấu hình")
 
-                reels_before = _read_opened_reels_tab(reels_tab)  # must be read before posting
-                progress(7, "Đang tìm và nhấn nút Đăng Facebook Reels.")
-                _click_aria_button(page, ("Đăng", "Post", "Publish"), timeout_ms=60000)
-                progress(7, "Đã nhấn Đăng; đang xử lý hộp thoại sau đăng.")
-                dismissed_later_prompt = _click_visible_text_button(
-                    page,
-                    ("Lúc khác", "Not now", "Maybe later"),
-                    timeout_ms=1500,
-                    required=False,
-                )
-                if dismissed_later_prompt:
-                    progress(7, "Đã đóng lời nhắc bằng nút Lúc khác.")
-                else:
-                    progress(7, "Facebook không hiện lời nhắc Lúc khác; tiếp tục xác nhận.")
-                publish_confirmation = _wait_for_facebook_publish_confirmation(page)
-                if publish_confirmation:
-                    progress(7, "Facebook đã xác nhận đăng (%s).", publish_confirmation)
-                    post_url = _find_new_reel_url(browser, context, reels_url, reels_before, progress)
-                    if post_url:
-                        profile[POST_URL_KEY] = post_url
-                else:
-                    progress(
-                        7,
-                        "Không đọc được thông báo xác nhận sau 45 giây; lệnh Đăng đã được gửi.",
-                        level="warning",
-                    )
-                    record_browser_diagnostic(
-                        page=page,
-                        profile_id=profile_id,
-                        video_id=video_id,
-                        platform="facebook",
-                        error=RuntimeError("Facebook không xác nhận đăng trong 45 giây."),
-                        url=profile_url,
-                        last_response=response_trace,
-                    )
-                upload_succeeded = True
+            await apply_cover_image(page, cover_path_of(ctx.profile), platform="Facebook", progress=progress, step=6)
 
-        except Exception as exc:
-            profile[UPLOAD_ERROR_KEY] = str(exc)
-            logger.exception(
-                "[Đăng Facebook][Profile %s][Video %s] THẤT BẠI sau %.1f giây | lỗi=%s",
-                profile_id,
-                video_id,
-                time.monotonic() - started_at,
-                exc,
-            )
-            if not diagnostic_recorded:
-                record_browser_diagnostic(
-                    page=page,
-                    profile_id=profile_id,
-                    video_id=str(video.aweme_id),
-                    platform="facebook",
-                    error=exc,
-                    url=profile_url,
-                    last_response=response_trace,
-                )
+            reels_before = await _read_opened_reels_tab(reels_tab)  # must be read before posting
+            reels_tab = None
+            progress(7, "Đang tìm và nhấn nút Đăng Facebook Reels.")
+            ctx.mark_submitted()
+            await _click_aria_button(page, ("Đăng", "Post", "Publish"), timeout_ms=60000)
+            progress(7, "Đã nhấn Đăng; đang xử lý hộp thoại sau đăng.")
+            if await _click_visible_text_button(page, ("Lúc khác", "Not now", "Maybe later"), timeout_ms=1500, required=False):
+                progress(7, "Đã đóng lời nhắc bằng nút Lúc khác.")
+            else:
+                progress(7, "Facebook không hiện lời nhắc Lúc khác; tiếp tục xác nhận.")
+            confirmation = await _wait_for_facebook_publish_confirmation(page)
+            if not confirmation:
+                progress(7, "Không đọc được thông báo xác nhận sau 45 giây; kiểm tra danh sách Reels.", level="warning")
+                # Facebook does not always show a banner. A reel that appears in the Reels list is proof enough.
+                found = await _find_new_reel_url(session, reels_url, reels_before, progress)
+                if found:
+                    ctx.set_post_url(found)
+                    return f'reels_list="{found}"'
+                progress(7, "Không thấy Reel mới; lệnh Đăng đã được gửi nhưng chưa xác nhận được.", level="warning")
+                return ""
+            progress(7, "Facebook đã xác nhận đăng (%s).", confirmation)
+            ctx.set_post_url(await _find_new_reel_url(session, reels_url, reels_before, progress))
+            return confirmation
         finally:
-            if page is not None:
-                _close_page_quietly(page)
-
-        if upload_succeeded and publish_confirmation:
-            logger.info(
-                "[Đăng Facebook][Profile %s][Video %s] HOÀN TẤT THÀNH CÔNG sau %.1f giây | xác nhận=%s",
-                profile_id,
-                video_id,
-                time.monotonic() - started_at,
-                publish_confirmation,
-            )
-        elif upload_succeeded:
-            logger.warning(
-                "[Đăng Facebook][Profile %s][Video %s] HOÀN TẤT GỬI ĐĂNG sau %.1f giây | chưa đọc được xác nhận hiển thị từ Facebook.",
-                profile_id,
-                video_id,
-                time.monotonic() - started_at,
-            )
-        log_upload_section(
-            "Facebook",
-            profile_id,
-            video_id,
-            "Kết thúc",
-            status=(
-                "Thành công"
-                if upload_succeeded and publish_confirmation
-                else "Chưa xác nhận"
-                if upload_succeeded
-                else "Thất bại"
-            ),
-            level=(
-                "info"
-                if upload_succeeded and publish_confirmation
-                else "warning"
-                if upload_succeeded
-                else "error"
-            ),
-        )
-        if upload_succeeded and not publish_confirmation:
-            raise UploadUnconfirmed(
-                "Facebook đã nhận thao tác Đăng nhưng không xác nhận trong 45 giây; "
-                "chưa thể kết luận video đã được đăng."
-            )
-        return upload_succeeded
+            await _close_page_quietly(reels_tab)

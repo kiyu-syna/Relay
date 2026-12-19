@@ -24,7 +24,7 @@ EXTENSION_SOURCE_LABEL = "Trình duyệt Douyin"
 LOCAL_SOURCE_KEY = "dyna_local_publish"
 LOCAL_SOURCE_LABEL = "Publish Center"
 INGEST_SOURCE_KEYS = {EXTENSION_SOURCE_KEY, LOCAL_SOURCE_KEY}
-SUPPORTED_PLATFORMS = ("tiktok", "youtube", "facebook")
+SUPPORTED_PLATFORMS = ("tiktok", "youtube", "facebook", "x", "instagram")
 
 
 @dataclass(frozen=True)
@@ -47,6 +47,7 @@ class ExtensionUploadRequest:
     platforms: tuple[str, ...] = ()
     use_supplied_caption: bool = False
     scheduled_at: str = ""
+    cover_path: str = ""
     batch_id: str = ""
     batch_name: str = ""
     hold: bool = False  # keep the video in the queue without a time; nothing is published
@@ -144,7 +145,7 @@ class ExtensionUploadService:
                 continue
             platforms = {
                 key: bool((profile.get(key) or {}).get("enabled", False))
-                for key in ("tiktok", "youtube", "facebook")
+                for key in ("tiktok", "youtube", "facebook", "x", "instagram")
             }
             enabled = bool(profile.get("enabled", True))
             available = enabled and any(platforms.values())
@@ -228,6 +229,8 @@ class ExtensionUploadService:
                 batch_id=request.batch_id,
                 batch_name=request.batch_name,
             )
+        if request.cover_path:
+            self.jobs.set_cover(profile_id, video_id, request.cover_path)
         if request.use_supplied_caption:
             self.jobs.set_caption(profile_id, video_id, request.description)
             job = self.jobs.get_job(profile_id, video_id) or job

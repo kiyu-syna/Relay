@@ -1,6 +1,11 @@
 from fastapi import HTTPException
 
-from desktop_backend.schemas import BrowserRuntimeInstallPayload, LocalProfileCheckPayload, LocalProfileSetupPayload
+from desktop_backend.schemas import (
+    BrowserRuntimeInstallPayload,
+    LocalProfileCheckPayload,
+    LocalProfileOpenPayload,
+    LocalProfileSetupPayload,
+)
 from services.browser.browser_runtime_service import BrowserRuntimeError, list_browser_runtimes
 from application.workflows.local_profile_setup_service import LocalProfileSetupError
 
@@ -54,6 +59,8 @@ def register_routes(app, context, protected, *, hooks) -> None:
             state = context.local_profiles.start(
                 profile_id,
                 executable_path=payload.executable_path,
+                fingerprint_mode=payload.fingerprint_mode,
+                language=payload.language,
             )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
@@ -70,11 +77,11 @@ def register_routes(app, context, protected, *, hooks) -> None:
         return {"ok": True, "state": state}
 
     @app.post("/api/browser-profiles/{profile_id}/open", dependencies=protected)
-    def open_existing_local_profile(profile_id: str) -> dict:
+    def open_existing_local_profile(profile_id: str, payload: LocalProfileOpenPayload | None = None) -> dict:
         if str(profile_id) in context.runtime.active_profile_ids():
             raise HTTPException(status_code=409, detail="Hãy dừng Profile trước khi mở đăng nhập.")
         try:
-            state = context.local_profiles.open_existing(profile_id)
+            state = context.local_profiles.open_existing(profile_id, language=payload.language if payload else "vi")
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
         except (ValueError, LocalProfileSetupError) as exc:

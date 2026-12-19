@@ -56,6 +56,86 @@ class PublisherReadyCheckServiceTests(unittest.TestCase):
         self.assertIn("hết phiên", checked["message"])
         self.assertEqual(checked["checks"][0]["status"], "login_required")
 
+    def test_x_and_instagram_are_checked_on_their_own_pages(self):
+        profile = self.profiles.load("2")
+        profile["x"] = {"enabled": True}
+        profile["instagram"] = {"enabled": True}
+        self.profiles.save("2", profile)
+
+        class Page:
+            def __init__(self, url):
+                self.url = url
+                self.visited = ""
+
+            def goto(self, url, **_kwargs):
+                self.visited = url
+
+        with patch("application.publishing.publisher_ready_check_service.is_captcha_present", return_value=False):
+            x_page = Page("https://x.com/i/flow/login")
+            result = self.service._inspect_platform_page(x_page, "x", profile)
+            self.assertEqual(x_page.visited, "https://x.com/home")
+            self.assertEqual(result["status"], "login_required")
+            self.assertIn("X", result["message"])
+
+            ig_page = Page("https://www.instagram.com/accounts/login/")
+            result = self.service._inspect_platform_page(ig_page, "instagram", profile)
+            self.assertEqual(ig_page.visited, "https://www.instagram.com/")
+            self.assertEqual(result["status"], "login_required")
+
+    def test_sign_in_check_always_runs_the_browser_headless(self):
+        profile = self.profiles.load("2")
+        profile["browser"] = {**(profile.get("browser") or {}), "headless": False}
+        seen = {}
+
+        class Boom(Exception):
+            pass
+
+        def fake_connect(_browser_id, _api, profile_config=None, **_kwargs):
+            seen["browser"] = dict(profile_config["browser"])
+            raise Boom("stop here")
+
+        with patch("application.publishing.publisher_ready_check_service.connected_browser_profile", fake_connect):
+            self.service._check_profile_platforms("2", profile, ("tiktok",))
+        self.assertIs(seen["browser"]["force_headless"], True)
+        self.assertFalse(profile["browser"]["headless"])  # the saved profile itself is untouched
+
+    def test_each_platform_is_stored_as_soon_as_it_is_checked(self):
+        import contextlib
+        from types import SimpleNamespace
+
+        profile = self.profiles.load("2")
+        seen_before_second = {}
+
+        @contextlib.contextmanager
+        def fake_connect(*_args, **_kwargs):
+            yield SimpleNamespace(contexts=[object()])
+
+        def inspect(page, platform, _profile):
+            if platform == "youtube":
+                seen_before_second.update(self.service._state("2", "tiktok"))
+            return {"status": "ready", "ready": True, "message": platform}
+
+        base = "application.publishing.publisher_ready_check_service."
+        with patch(base + "connected_browser_profile", fake_connect), patch(
+            base + "create_background_page", return_value=object()
+        ), patch(base + "_close_page_quietly"), patch.object(
+            self.service, "_inspect_platform_page", side_effect=inspect
+        ):
+            checked = self.service.ensure_ready("2", ("tiktok", "youtube"), force=True)
+
+        self.assertTrue(checked["ready"])
+        self.assertEqual(seen_before_second.get("status"), "ready")  # tiktok was already stored
+
+    def test_x_and_instagram_are_accepted_platforms(self):
+        profile = self.profiles.load("2")
+        profile["x"] = {"enabled": True}
+        profile["instagram"] = {"enabled": True}
+        self.profiles.save("2", profile)
+        result = {p: {"status": "ready", "ready": True, "message": "ok"} for p in ("x", "instagram")}
+        with patch.object(self.service, "_check_profile_platforms", return_value=result):
+            checked = self.service.ensure_ready("2", ("x", "instagram"))
+        self.assertTrue(checked["ready"])
+
     def test_disabled_platform_is_rejected_before_browser_check(self):
         with self.assertRaisesRegex(ValueError, "chưa bật nền tảng"):
             self.service.ensure_ready("2", ("facebook",))

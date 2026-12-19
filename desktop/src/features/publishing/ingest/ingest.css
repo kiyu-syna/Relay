@@ -335,3 +335,97 @@
   color: var(--muted);
   opacity: 0.6;
 }
+
+/* ---- Video-link dialog, redone: rounded card, one clean input box, labelled paste button. ---- */
+.video-ai-video-link-dialog { width: min(600px, calc(100vw - 32px)); border: 0; border-radius: 20px; box-shadow: 0 24px 70px rgba(0, 0, 0, .35); }
+.video-ai-video-link-dialog > header { padding: 20px 24px 6px; border-bottom: 0; align-items: flex-start; }
+.video-ai-video-link-dialog > header strong { font-size: 17px; letter-spacing: -.02em; }
+.video-ai-video-link-dialog > header span { font-size: 12.5px; }
+.video-ai-video-link-dialog > header button { border-radius: 50%; }
+.video-ai-video-link-dialog > footer { padding: 14px 24px 18px; border-top: 0; }
+.video-ai-video-link-dialog > footer span { font-size: 12px; }
+.video-ai-mobile-upload-dialog.video-ai-video-link-dialog > footer button { min-height: 36px; padding: 0 18px; border-radius: 10px; }
+.video-ai-video-link-body { gap: 14px; padding: 12px 24px 8px; }
+
+.video-ai-video-link-field {
+  position: relative;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px 14px 52px 16px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.video-ai-video-link-field:focus-within { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+.video-ai-video-link-field > svg { margin-top: 2px; }
+.video-ai-video-link-field textarea,
+.video-ai-video-link-field textarea:focus,
+.video-ai-video-link-field textarea:focus-visible {
+  min-height: 56px;
+  max-height: 160px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  font-size: 13.5px;
+}
+.video-ai-mobile-upload-dialog .video-ai-video-link-field > button {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: auto;
+  height: 30px;
+  min-height: 30px;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text-2);
+  background: var(--surface);
+  font-size: 12px;
+}
+.video-ai-mobile-upload-dialog .video-ai-video-link-field > button:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); background: var(--surface-3); }
+.video-ai-video-link-hint { padding: 0 4px; font-size: 12px; }
+.video-ai-video-link-row { border-radius: 12px; }
+.video-ai-video-link-thumb { border-radius: 8px; }
+.video-ai-video-link-folder { padding: 10px 12px; border: 0; border-radius: 12px; background: var(--surface-2); }
+.video-ai-mobile-upload-dialog .video-ai-video-link-folder-actions button { min-height: 30px; border-radius: 9px; }
+
+/* ---- Phone-upload dialog, redone to match the link dialog: soft card, QR on a tinted panel, numbered steps, one-piece link pill. ---- */
+.video-ai-phone-dialog { width: min(640px, calc(100vw - 32px)); border: 0; border-radius: 20px; box-shadow: 0 24px 70px rgba(0, 0, 0, .35); }
+.video-ai-phone-dialog > header { padding: 20px 24px 6px; border-bottom: 0; align-items: flex-start; }
+.video-ai-phone-dialog > header strong { font-size: 17px; letter-spacing: -.02em; }
+.video-ai-phone-dialog > header span { font-size: 12.5px; }
+.video-ai-phone-dialog > header button { border-radius: 50%; }
+.video-ai-phone-dialog > footer { padding: 14px 24px 18px; border-top: 0; }
+.video-ai-phone-dialog > footer span { font-size: 12px; }
+.video-ai-mobile-upload-dialog.video-ai-phone-dialog > footer button { min-height: 36px; padding: 0 20px; border-radius: 10px; }
+
+.video-ai-phone-dialog .video-ai-mobile-upload-content { grid-template-columns: 200px minmax(0, 1fr); gap: 24px; padding: 14px 24px 8px; }
+.video-ai-phone-dialog .video-ai-mobile-upload-qr-column { gap: 12px; padding: 14px; border-radius: 16px; background: var(--surface-2); }
+.video-ai-phone-dialog .video-ai-mobile-upload-qr { width: 172px; height: 172px; border: 0; border-radius: 12px; box-shadow: none; }
+.video-ai-phone-dialog .video-ai-mobile-upload-qr img { width: 172px; height: 172px; }
+.video-ai-phone-dialog .video-ai-mobile-upload-status { margin-top: 0; padding: 0 2px; }
+
+.video-ai-phone-dialog .video-ai-mobile-upload-guide { gap: 14px; justify-content: center; }
+.video-ai-phone-dialog .video-ai-mobile-upload-guide ol { gap: 12px; counter-reset: step; }
+.video-ai-phone-dialog .video-ai-mobile-upload-guide li { grid-template-columns: 28px minmax(0, 1fr); gap: 12px; color: var(--text); font-size: 13px; }
+.video-ai-phone-dialog .video-ai-mobile-upload-guide li svg {
+  box-sizing: content-box;
+  width: 14px;
+  height: 14px;
+  padding: 7px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.video-ai-phone-dialog .video-ai-mobile-upload-guide label { grid-template-columns: auto minmax(0, 1fr); gap: 10px; font-size: 12px; }
+.video-ai-phone-dialog .video-ai-mobile-upload-guide select { height: 34px; padding: 0 28px 0 12px; border: 0; border-radius: 10px; background: var(--surface-2); font-size: 12px; }
+.video-ai-phone-dialog .video-ai-mobile-upload-link { grid-template-columns: minmax(0, 1fr) 36px; align-items: center; border-radius: 10px; background: var(--surface-2); }
+.video-ai-phone-dialog .video-ai-mobile-upload-link code { padding: 8px 12px; border: 0; border-radius: 10px 0 0 10px; background: transparent; font-size: 11.5px; }
+.video-ai-mobile-upload-dialog.video-ai-phone-dialog .video-ai-mobile-upload-link button { width: 36px; height: 36px; min-height: 36px; border: 0; border-radius: 0 10px 10px 0; color: var(--text-2); background: transparent; }
+.video-ai-mobile-upload-dialog.video-ai-phone-dialog .video-ai-mobile-upload-link button:hover { color: var(--text); background: var(--surface-3); }
+.video-ai-phone-dialog .video-ai-mobile-upload-received-row { border: 0; border-radius: 10px; }
+@media (max-width: 560px) { .video-ai-phone-dialog .video-ai-mobile-upload-content { grid-template-columns: 1fr; } }

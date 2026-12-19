@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 START_TIMEOUT_SECONDS = 90
 _started: subprocess.Popen | None = None  # the backend this process started, if any
 PROTOCOL_VERSION = "2025-06-18"
-PLATFORMS = ["tiktok", "youtube", "facebook"]
+PLATFORMS = ["tiktok", "youtube", "facebook", "x", "instagram"]
 
 
 class ToolError(Exception):

@@ -12,7 +12,7 @@ function errorText(error: unknown): string {
 }
 
 export function usePublishCenter() {
-  const { l } = useI18n();
+  const { l, locale } = useI18n();
   const [submitting, setSubmitting] = useState(false);
   // Put the videos in the calendar's unscheduled list instead of publishing or scheduling them.
   const [parkUnscheduled, setParkUnscheduled] = useState(false);
@@ -176,6 +176,7 @@ export function usePublishCenter() {
             file_path: item.file_path,
             caption: item.caption.trim(),
             scheduled_at: !parkUnscheduled && item.scheduled_at ? new Date(item.scheduled_at).toISOString() : "",
+            cover_path: item.cover_path || "",
           })),
           targets: targetSelection.selectedTargets,
         },
@@ -203,7 +204,7 @@ export function usePublishCenter() {
         : "";
       setMessage(
         l(
-          `Đã tạo ${result.job_count} tác vụ từ ${result.file_count} video.${scheduleText}`,
+          `Đã đưa ${result.file_count} video vào hàng đợi đăng.${scheduleText}`,
           `Created ${result.job_count} jobs from ${result.file_count} videos.${scheduleText}`,
           `已从 ${result.file_count} 个视频创建 ${result.job_count} 个任务。${scheduleText}`,
         ),
@@ -218,6 +219,7 @@ export function usePublishCenter() {
 
   return {
     l,
+    locale,
     ...draft,
     ...targetSelection,
     ...queue,

@@ -10,6 +10,8 @@ from application.workflows.local_profile_setup_service import (
     LocalProfileSetupService,
 )
 from application.tracking.profile_management_service import ProfileManagementService
+from services.browser.local_chromium_browser_service import local_chromium_launch_options
+from services.browser.local_chromium_config import resolve_local_chromium_config
 
 
 class _FakePage:
@@ -52,6 +54,7 @@ class _FakeChromium:
         self.context = context
 
     def launch_persistent_context(self, **kwargs):
+        self.options = kwargs
         root = Path(kwargs["user_data_dir"])
         (root / "Default").mkdir(parents=True, exist_ok=True)
         (root / "Local State").write_text("{}", encoding="utf-8")
@@ -80,9 +83,9 @@ class _FakeManager:
 
 
 class _FakeNativeProcess:
-    def __init__(self, command):
+    def __init__(self, command, *, delay_preferences=False):
         self.command = list(command)
-        self.running = True
+        self.exit_code = None
         user_data_arg = next(
             argument
             for argument in self.command
@@ -97,21 +100,17 @@ class _FakeNativeProcess:
         profile_directory = str(profile_arg).split("=", 1)[1]
         (root / profile_directory).mkdir(parents=True, exist_ok=True)
         (root / "Local State").write_text("{}", encoding="utf-8")
-        (root / profile_directory / "Preferences").write_text("{}", encoding="utf-8")
+        self.preferences = root / profile_directory / "Preferences"
+        if not delay_preferences:
+            self.preferences.write_text("{}", encoding="utf-8")
 
     def poll(self):
-        return None if self.running else 0
+        return self.exit_code
 
-    def terminate(self):
-        self.running = False
-
-    def wait(self, timeout=None):
-        del timeout
-        self.running = False
-        return 0
-
-    def kill(self):
-        self.running = False
+    def close(self, exit_code=0):
+        if exit_code == 0 and not self.preferences.exists():
+            self.preferences.write_text("{}", encoding="utf-8")
+        self.exit_code = exit_code
 
 
 class LocalProfileSetupServiceTests(unittest.TestCase):
@@ -130,18 +129,21 @@ class LocalProfileSetupServiceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def _wait_status(self, service, expected: str) -> dict:
+    def _wait_status(self, service, expected: str, profile_id="9") -> dict:
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
-            state = service.get("9") or {}
+            state = service.get(profile_id) or {}
             if state.get("status") == expected:
                 return state
             time.sleep(0.01)
-        self.fail(f"Setup không đạt trạng thái {expected}: {service.get('9')}")
+        self.fail(f"Setup không đạt trạng thái {expected}: {service.get(profile_id)}")
 
     def test_visible_login_setup_persists_local_browser_config(self):
         context = _FakeContext()
         manager = _FakeManager(context)
+        profile = self.profiles.load("9")
+        profile["browser"]["proxy"] = {"enabled": True, "server": "http://127.0.0.1:8000"}
+        self.profiles.save("9", profile)
         service = LocalProfileSetupService(
             self.profiles,
             profile_root=self.root / "browser-profiles",
@@ -149,7 +151,7 @@ class LocalProfileSetupServiceTests(unittest.TestCase):
             playwright_factory=lambda: manager,
         )
 
-        started = service.start("9", executable_path=str(self.executable))
+        started = service.start("9", executable_path=str(self.executable), language="zh")
         self.assertEqual(started["status"], "starting")
         self._wait_status(service, "running")
         service.finish("9")
@@ -163,6 +165,24 @@ class LocalProfileSetupServiceTests(unittest.TestCase):
         self.assertTrue(completed["sessions"]["tiktok"])
         self.assertTrue(context.closed)
         self.assertTrue(manager.playwright.stopped)
+        self.assertEqual(context.pages[-1].urls, ["https://www.browserscan.net/zh"])
+        self.assertEqual(manager.playwright.chromium.options["proxy"]["server"], "http://127.0.0.1:8000")
+
+    def test_login_tabs_still_open_when_browser_scan_is_unavailable(self):
+        context = _FakeContext()
+        original_goto = _FakePage.goto
+        browser_scan = "https://www.browserscan.net/vi"
+
+        def goto(page, url, **kwargs):
+            if url == browser_scan:
+                raise TimeoutError()
+            original_goto(page, url, **kwargs)
+
+        with patch.object(_FakePage, "goto", goto):
+            LocalProfileSetupService._open_login_pages(context, browser_scan)
+
+        self.assertEqual(context.pages[0].urls, ["https://www.facebook.com/"])
+        self.assertEqual(context.pages[-2].urls, ["https://www.instagram.com/"])
 
     def test_existing_local_profile_is_not_overwritten(self):
         profile = self.profiles.load("9")
@@ -211,7 +231,7 @@ class LocalProfileSetupServiceTests(unittest.TestCase):
         started = service.open_existing("9")
         self.assertEqual(started["mode"], "existing")
         self._wait_status(service, "running")
-        service.finish("9")
+        manager.playwright.chromium.context.close()
         self._wait_status(service, "completed")
 
         saved = self.profiles.load("9")
@@ -250,7 +270,7 @@ class LocalProfileSetupServiceTests(unittest.TestCase):
         )
         self.assertEqual(started["browser_name"], "Microsoft Edge")
         self._wait_status(service, "running")
-        service.finish("9")
+        launched[0].close()
         self._wait_status(service, "completed")
         self.assertTrue(launched)
 
@@ -289,18 +309,141 @@ class LocalProfileSetupServiceTests(unittest.TestCase):
         self.assertEqual(running["fingerprint_mode"], "system")
         command = launched[0].command
         self.assertIn("https://studio.youtube.com/", command)
+        self.assertIn("https://www.browserscan.net/vi", command)
         self.assertFalse(
             any("--remote-debugging" in str(argument) for argument in command)
         )
-        service.finish("9")
+        launched[0].close()
         completed = self._wait_status(service, "completed")
 
         saved = self.profiles.load("9")
         self.assertEqual(saved["browser"]["login_mode"], "native")
         self.assertEqual(saved["browser"]["fingerprint_mode"], "system")
         self.assertEqual(completed["browser_name"], "Google Chrome")
-        self.assertFalse(launched[0].running)
+        self.assertEqual(launched[0].poll(), 0)
+
+    def test_finish_requests_a_normal_close_before_preferences_exist(self):
+        launched = []
+
+        def launch(command, **_kwargs):
+            process = _FakeNativeProcess(command, delay_preferences=True)
+            launched.append(process)
+            return process
+
+        def close_window(user_data_dir, **_kwargs):
+            self.assertEqual(launched[0].preferences.parents[1], user_data_dir)
+            if launched[0].preferences.exists():
+                raise AssertionError("Expected Chromium to write preferences on close")
+            launched[0].close()
+            return True
+
+        service = LocalProfileSetupService(
+            self.profiles,
+            profile_root=self.root / "browser-profiles",
+            native_login=True,
+            native_launcher=launch,
+        )
+        service.start("9", executable_path=str(self.executable), fingerprint_mode="fingerprint_chromium")
+        self._wait_status(service, "running")
+        with patch("application.workflows.local_profile_setup_service.close_manual_chromium_window", side_effect=close_window) as request:
+            service.finish("9")
+            self._wait_status(service, "completed")
+        request.assert_called_once()
+        self.assertEqual(self.profiles.load("9")["browser"]["fingerprint_mode"], "fingerprint_chromium")
+
+    def test_fingerprint_profiles_keep_distinct_seeds_across_login_and_automation(self):
+        launched = []
+
+        def launch(command, **_kwargs):
+            process = _FakeNativeProcess(command, delay_preferences=True)
+            launched.append(process)
+            return process
+
+        service = LocalProfileSetupService(
+            self.profiles,
+            profile_root=self.root / "browser-profiles",
+            native_login=True,
+            native_launcher=launch,
+        )
+        self.profiles.create("10", "Another profile")
+        with patch("application.workflows.local_profile_setup_service.secrets.randbelow", side_effect=[20, 21]):
+            for profile_id in ("9", "10"):
+                service.start(
+                    profile_id,
+                    executable_path=str(self.executable),
+                    fingerprint_mode="fingerprint_chromium",
+                    language="en",
+                )
+                self._wait_status(service, "running", profile_id)
+                self.assertEqual(self.profiles.load(profile_id)["browser"]["fingerprint_mode"], "system")
+                launched[-1].close()
+                self._wait_status(service, "completed", profile_id)
+
+        configs = [resolve_local_chromium_config(self.profiles.load(profile_id)) for profile_id in ("9", "10")]
+        self.assertNotEqual(configs[0].user_data_dir, configs[1].user_data_dir)
+        self.assertEqual([config.fingerprint_seed for config in configs], [21, 22])
+        for config, process in zip(configs, launched):
+            flag = f"--fingerprint={config.fingerprint_seed}"
+            self.assertIn(flag, process.command)
+            self.assertIn("https://www.browserscan.net/en", process.command)
+            for safe_mode in (False, True):
+                options = local_chromium_launch_options(config, safe_mode=safe_mode)
+                self.assertIn(flag, options["args"])
+                self.assertFalse(options["headless"])
+
+        profile = self.profiles.load("9")
+        profile["browser"]["proxy"] = {"enabled": True, "server": "http://127.0.0.1:8000"}
+        self.profiles.save("9", profile)
+        service.open_existing("9", language="vi")
+        self._wait_status(service, "running")
+        self.assertIn("--fingerprint=21", launched[-1].command)
+        self.assertIn("--proxy-server=http://127.0.0.1:8000", launched[-1].command)
+        self.assertIn("https://www.browserscan.net/vi", launched[-1].command)
+        self.assertEqual(launched[-1].command[0], str(self.executable.resolve()))
+        launched[-1].close()
+        self._wait_status(service, "completed")
+
+    def test_shutdown_during_fingerprint_setup_leaves_existing_profile_intact(self):
+        service = LocalProfileSetupService(
+            self.profiles,
+            profile_root=self.root / "browser-profiles",
+            native_login=True,
+            native_launcher=lambda command, **_: _FakeNativeProcess(command),
+        )
+        service.start("9", executable_path=str(self.executable), fingerprint_mode="fingerprint_chromium")
+        self._wait_status(service, "running")
+        service.shutdown()
+        self.assertEqual(service.get("9")["status"], "cancelled")
+        self.assertEqual(self.profiles.load("9")["browser"]["fingerprint_mode"], "system")
+
+    def test_native_browser_crash_does_not_commit_a_fresh_fingerprint_profile(self):
+        launched = []
+
+        def launch(command, **_kwargs):
+            process = _FakeNativeProcess(command)
+            launched.append(process)
+            return process
+
+        service = LocalProfileSetupService(
+            self.profiles,
+            profile_root=self.root / "browser-profiles",
+            native_login=True,
+            native_launcher=launch,
+        )
+        service.start("9", executable_path=str(self.executable), fingerprint_mode="fingerprint_chromium")
+        self._wait_status(service, "running")
+        launched[0].close(exit_code=1)
+        self._wait_status(service, "error")
+        self.assertEqual(self.profiles.load("9")["browser"]["fingerprint_mode"], "system")
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_login_pages_cover_every_publishing_platform():
+    from application.workflows.local_profile_setup_service import LOGIN_URLS
+
+    hosts = " ".join(LOGIN_URLS)
+    for site in ("facebook.com", "tiktok.com", "youtube.com", "x.com", "instagram.com"):
+        assert site in hosts
