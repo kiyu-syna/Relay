@@ -12,6 +12,7 @@ from typing import Any
 from playwright.sync_api import sync_playwright
 from core.runtime_paths import state_dir
 
+from services.browser.fingerprint_traits import profile_fingerprint_args
 from services.browser.fingerprint_chromium_installer import FingerprintChromiumError, ensure_fingerprint_chromium
 from services.browser.browser_runtime_service import (
     install_playwright_chromium_runtime,
@@ -505,6 +506,7 @@ class LocalProfileSetupService:
         proxy: dict[str, Any] | None = None,
         fingerprint_seed: int | None = None,
         browser_scan_url: str = BROWSER_SCAN_URLS["vi"],
+        fingerprint_args: list[str] | None = None,
     ) -> list[str]:
         proxy = proxy or {}
         proxy_args: list[str] = []
@@ -519,7 +521,7 @@ class LocalProfileSetupService:
             str(executable),
             f"--user-data-dir={user_data_dir}",
             f"--profile-directory={profile_directory}",
-            *fingerprint_launch_args(fingerprint_seed),
+            *(fingerprint_args if fingerprint_args is not None else fingerprint_launch_args(fingerprint_seed)),
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-background-mode",
@@ -549,6 +551,7 @@ class LocalProfileSetupService:
                 browser.get("proxy"),
                 fingerprint_seed,
                 session["_browser_scan_url"],
+                fingerprint_args=profile_fingerprint_args(fingerprint_seed, browser.get("proxy")),
             )
             process = self._native_launcher(
                 command,

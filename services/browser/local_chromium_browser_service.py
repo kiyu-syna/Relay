@@ -14,6 +14,7 @@ from playwright.sync_api import sync_playwright
 
 from services.browser.dialogs import answer_browser_dialogs, answer_dialogs
 from services.browser import driver_watchdog, shared_browser_pump
+from services.browser.fingerprint_traits import profile_fingerprint_args
 from services.browser.local_chromium_config import (
     FINGERPRINT_CHROMIUM_MODE,
     LocalChromiumConfig,
@@ -245,7 +246,7 @@ def _launch_args(
 ) -> list[str]:
     args = [
         f"--profile-directory={config.profile_directory}",
-        *fingerprint_launch_args(config.fingerprint_seed),
+        *profile_fingerprint_args(config.fingerprint_seed, config.proxy),
         "--remote-debugging-address=127.0.0.1",
         "--remote-debugging-port=0",
         "--no-first-run",
