@@ -29,6 +29,7 @@ interface Window {
     openExternal(url: string): Promise<{ ok: boolean }>;
     openLogWindow(): Promise<{ ok: boolean }>;
     windowControl(action: "minimize" | "maximize" | "close" | "focus"): Promise<void>;
+    isWindowMaximized?(): Promise<boolean>;
     checkUpdate?(): Promise<{ version: string; notes?: string } | null>;
     /** Downloads and installs; the app closes itself, so it only comes back on failure. */
     installUpdate?(): Promise<void>;

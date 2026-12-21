@@ -30,7 +30,7 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
 }) {
   const { l } = useI18n();
   const key = path || `douyin:${videoId}`;
-  const { profiles, targets, selectedTargets, toggleProfile, togglePlatform } = usePublishTargets(lastTargets);
+  const { profiles, targets, selectedTargets, toggleProfile, togglePlatform, youtubeTypes, setYoutubeType } = usePublishTargets(lastTargets);
   const [draft, setDraft] = useState<Draft>(() => {
     const kept = drafts.get(key) || { caption: startingCaption(), scheduledAt: "", done: "" };
     return { ...kept, caption: fillOriginal(kept.caption, description) };
@@ -152,7 +152,7 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
         <h4>{l("Đăng lên", "Publish to", "发布到")}</h4>
         <div className="pc-card2">
           <div className="pc-field">
-            <TargetPicker profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} />
+            <TargetPicker profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} youtubeTypes={youtubeTypes} setYoutubeType={setYoutubeType} />
           </div>
           <div className="pc-field">
             <span>{l("Khi nào đăng", "When to post", "发布时间")}</span>

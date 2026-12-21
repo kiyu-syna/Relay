@@ -1,0 +1,420 @@
+import asyncio
+import json
+import random
+from datetime import datetime
+
+import pytest
+
+from application.engagement import comment_ai
+from application.engagement.comment_service import CommentService, ProfileBusy, in_quiet_hours, quiet_end_after
+from application.engagement.comment_store import CommentStore
+from profile_automation.commenters.base import Comment, CommentBlocked, CommentUnavailable, OwnAccount, Post, SendOutcome
+
+NOON = datetime(2026, 12, 21, 12, 0, 0).timestamp()
+POST = "https://www.tiktok.com/@me/video/7000000000000000001"
+
+
+class Clock:
+    def __init__(self, start=NOON):
+        self.now = start
+
+    def __call__(self):
+        return self.now
+
+
+class Profiles:
+    def load(self, profile_id):
+        if profile_id not in {"5", "6"}:
+            raise FileNotFoundError(profile_id)
+        return {"id": profile_id, "name": f"P{profile_id}"}
+
+
+class FakeAdapter:
+    def __init__(self):
+        self.comments = [
+            Comment(id="c1", post_url=POST, text="Giá bao nhiêu vậy?", author="An", author_id="an"),
+            Comment(id="c2", post_url=POST, text="ok", author="Bình", author_id="binh"),
+            Comment(id="c3", post_url=POST, text="Cảm ơn mọi người", author="Me", author_id="me"),
+            Comment(id="c4", post_url=POST, text="Trả lời: hay", author="Chi", author_id="chi", is_reply=True, parent_id="c1"),
+        ]
+        self.sent = []
+        self.outcome = SendOutcome("ok", comment_id="new1", url=POST)
+        self.raise_on_send = None
+        self.submit_before_raise = False
+        self.own_calls = 0
+
+    async def own_account(self, page):
+        self.own_calls += 1
+        return OwnAccount(profile_url="https://www.tiktok.com/@me", handle="me", name="Me")
+
+    async def list_posts(self, page, profile_url, limit=10):
+        return [Post(url=POST, id="7000000000000000001", text="Video của tôi", author="me")]
+
+    async def search_posts(self, page, keyword, limit=10):
+        return [
+            Post(url="https://www.tiktok.com/@a/video/7100000000000000001", id="71", text=f"{keyword} review", author="a"),
+            Post(url="https://www.tiktok.com/@me/video/7100000000000000002", id="72", text=f"{keyword} của tôi", author="me"),
+        ]
+
+    async def read_comments(self, page, post_url, limit=30, own_handle=""):
+        return [Comment(**{**c.to_dict(), "mine": c.author_id == own_handle}) for c in self.comments]
+
+    async def describe_post(self, page, post_url):
+        return "mô tả"
+
+    async def send(self, page, post_url, text, *, reply_to=None, on_submit=None):
+        if self.raise_on_send and not self.submit_before_raise:
+            raise self.raise_on_send
+        on_submit()
+        if self.raise_on_send:
+            raise self.raise_on_send
+        self.sent.append((post_url, text, reply_to.id if reply_to else None))
+        return self.outcome
+
+
+class FakeBrowser:
+    def __init__(self, adapter):
+        self.adapter = adapter
+        self.busy = False
+        self.calls = 0
+
+    def __call__(self, profile_id, platform, operation, **_):
+        self.calls += 1
+        if self.busy:
+            raise ProfileBusy("bận")
+        return asyncio.run(operation(self.adapter, None))
+
+
+@pytest.fixture
+def env(tmp_path):
+    clock = Clock()
+    adapter = FakeAdapter()
+    browser = FakeBrowser(adapter)
+    ai_calls = []
+
+    def ai(**kwargs):
+        ai_calls.append(kwargs)
+        return f"Cảm ơn {kwargs['comment_author'] or 'bạn'} đã ghé xem nhé"
+
+    service = CommentService(
+        CommentStore(tmp_path / "comments.json"),
+        profiles=Profiles(),
+        browser=browser,
+        ai=ai,
+        clock=clock,
+        rng=random.Random(7),
+    )
+    return service, clock, adapter, browser, ai_calls
+
+
+def reply_rule(service, **extra):
+    payload = {
+        "profile_id": "5",
+        "platform": "tiktok",
+        "mode": "auto_reply",
+        "target": "own_posts",
+        "compose": "ai_fallback",
+        "templates": ["{Cảm ơn|Thanks} {nick} nha"],
+        **extra,
+    }
+    return service.save_rule(payload)
+
+
+def tasks(service):
+    return service.overview()["tasks"]
+
+
+# -- rules ------------------------------------------------------------------------------------------------------------
+def test_rule_validation(env):
+    service, *_ = env
+    with pytest.raises(ValueError):
+        service.save_rule({"profile_id": "9", "platform": "tiktok"})  # unknown profile
+    with pytest.raises(ValueError):
+        service.save_rule({"profile_id": "5", "platform": "tiktok", "mode": "auto_reply", "target": "keyword"})
+    with pytest.raises(ValueError):
+        service.save_rule({"profile_id": "5", "platform": "tiktok", "mode": "auto_comment", "target": "keyword"})
+    with pytest.raises(ValueError):
+        service.save_rule({"profile_id": "5", "platform": "tiktok", "target": "urls", "post_urls": ["https://evil.com/video/1"]})
+    with pytest.raises(ValueError):
+        service.save_rule({"profile_id": "5", "platform": "tiktok", "compose": "template", "templates": []})
+    with pytest.raises(ValueError):
+        service.save_rule({"profile_id": "5", "platform": "tiktok", "match_mode": "regex", "include": ["(bad"]})
+    rule = reply_rule(service, daily_cap=10_000, interval_minutes=1)
+    assert rule["daily_cap"] == 200 and rule["interval_minutes"] == 10
+    assert rule["enabled"] is False and rule["require_review"] is True
+
+
+def test_reply_rule_skips_own_short_and_reply_comments_and_writes_drafts(env):
+    service, clock, adapter, browser, ai_calls = env
+    rule = reply_rule(service, min_length=3, scope="top_only")
+    result = service.run_rule(rule["id"])
+    assert result["created"] == 1
+    [task] = tasks(service)
+    assert task["status"] == "draft" and task["target_comment"]["id"] == "c1"
+    assert task["content"] == "Cảm ơn An đã ghé xem nhé" and task["source"] == "ai"
+    summary = service.overview()["rules"][0]["last_result"]
+    assert "của chính mình 1" in summary and "quá ngắn 1" in summary and "phạm vi 1" in summary
+    # The second run finds the same comments and makes nothing new; own account is cached.
+    assert service.run_rule(rule["id"])["created"] == 0
+    assert adapter.own_calls == 1
+
+
+def test_ai_failure_falls_back_to_templates_and_stops_asking(env, tmp_path):
+    service, clock, adapter, browser, _ = env
+    calls = []
+
+    def broken(**kwargs):
+        calls.append(1)
+        raise comment_ai.AiCommentError("Chưa cấu hình API AI", fatal=True)
+
+    service._ai = broken
+    adapter.comments = [Comment(id=f"k{i}", post_url=POST, text=f"Hay {i}", author=f"U{i}", author_id=f"u{i}") for i in range(4)]
+    rule = reply_rule(service)
+    service.run_rule(rule["id"])
+    made = tasks(service)
+    assert len(made) == 4 and len(calls) == 1
+    assert all(task["source"] == "ai_fallback" and task["content"] for task in made)
+    assert service.overview()["rules"][0]["last_error"].startswith("AI lỗi")
+
+
+def test_ai_only_without_ai_leaves_empty_drafts_that_cannot_send(env):
+    service, *_ = env
+
+    def broken(**kwargs):
+        raise comment_ai.AiCommentError("timeout")
+
+    service._ai = broken
+    rule = reply_rule(service, compose="ai", templates=[], require_review=False)
+    service.run_rule(rule["id"])
+    [task] = [t for t in tasks(service) if t["target_comment"]["id"] == "c1"]
+    assert task["status"] == "draft" and task["content"] == ""
+    assert service.approve([task["id"]]) == 0
+
+
+def test_daily_cap_and_max_per_run(env):
+    service, clock, adapter, *_ = env
+    adapter.comments = [Comment(id=f"k{i}", post_url=POST, text=f"Hay {i}", author="U", author_id=f"u{i}") for i in range(10)]
+    rule = reply_rule(service, max_per_run=3, daily_cap=5)
+    assert service.run_rule(rule["id"])["created"] == 3
+    assert service.run_rule(rule["id"])["created"] == 2
+    result = service.run_rule(rule["id"])
+    assert result["created"] == 0 and "đủ giới hạn" in result["summary"]
+
+
+def test_auto_comment_by_keyword_skips_own_posts_and_dedups_per_post(env):
+    service, clock, adapter, *_ = env
+    rule = service.save_rule(
+        {"profile_id": "5", "platform": "tiktok", "mode": "auto_comment", "target": "keyword", "keywords": ["mèo"], "compose": "ai"}
+    )
+    assert service.run_rule(rule["id"])["created"] == 1
+    [task] = tasks(service)
+    assert task["kind"] == "comment" and task["post_url"].endswith("7100000000000000001")
+    # A second rule on the same account cannot comment on the same post again.
+    other = service.save_rule({**rule, "id": "", "name": "copy"})
+    assert service.run_rule(other["id"])["created"] == 0
+
+
+def test_preview_saves_nothing(env):
+    service, *_ = env
+    preview = service.preview_rule({"profile_id": "5", "platform": "tiktok", "mode": "auto_reply", "target": "own_posts", "templates": ["Hi {nick}"]})
+    assert preview["items"] and preview["own"]["handle"] == "me"
+    assert tasks(service) == [] and service.overview()["rules"] == []
+
+
+# -- sending ---------------------------------------------------------------------------------------------------------
+def approved_task(service, clock):
+    rule = reply_rule(service)
+    service.run_rule(rule["id"])
+    task = [t for t in tasks(service) if t["target_comment"]["id"] == "c1"][0]
+    service.approve([task["id"]])
+    clock.now += 3600
+    return rule, task
+
+
+def test_approved_task_is_sent_and_done(env):
+    service, clock, adapter, *_ = env
+    rule, task = approved_task(service, clock)
+    assert service.tick() is True
+    done = service.store.read(lambda d: d["tasks"][task["id"]])
+    assert done["status"] == "done" and done["result"]["comment_id"] == "new1"
+    assert adapter.sent == [(POST, task["content"], "c1")]
+    assert service.tick() is False
+
+
+def test_gap_between_two_comments_of_one_account(env):
+    service, clock, adapter, *_ = env
+    adapter.comments = adapter.comments[:2]
+    rule = reply_rule(service)
+    service.run_rule(rule["id"])
+    ids = [t["id"] for t in tasks(service)]
+    service.approve(ids)
+    clock.now += 3600
+    service.tick()
+    assert len(adapter.sent) == 1
+    service.send_now(ids[1]) if service.store.read(lambda d: d["tasks"][ids[1]]["status"]) == "pending" else None
+    service.tick()  # due but too close to the first: pushed back, not sent
+    assert len(adapter.sent) == 1
+    clock.now += 300
+    service.tick()
+    assert len(adapter.sent) == 2
+
+
+def test_hourly_and_daily_account_caps(env):
+    service, clock, adapter, *_ = env
+    service.update_settings({"account_hourly_cap": 1, "min_gap_seconds": 30})
+    adapter.comments = adapter.comments[:2]
+    rule = reply_rule(service)
+    service.run_rule(rule["id"])
+    ids = [t["id"] for t in tasks(service)]
+    service.approve(ids)
+    clock.now += 3600
+    service.tick()
+    clock.now += 120
+    for task_id in ids:
+        if service.store.read(lambda d: d["tasks"][task_id]["status"]) == "pending":
+            service.send_now(task_id)
+            service.tick()
+            waiting = service.store.read(lambda d: d["tasks"][task_id])
+            assert waiting["status"] == "pending" and "1 giờ" in waiting["error"]
+    assert len(adapter.sent) == 1
+
+
+def test_quiet_hours_hold_sending(env):
+    service, clock, adapter, *_ = env
+    rule, task = approved_task(service, clock)
+    clock.now = datetime(2026, 12, 22, 2, 0, 0).timestamp()
+    assert service.tick() is False
+    assert adapter.sent == []
+    assert in_quiet_hours(clock.now, 23, 7) and not in_quiet_hours(NOON, 23, 7)
+    assert datetime.fromtimestamp(quiet_end_after(clock.now, 23, 7)).hour == 7
+    assert not in_quiet_hours(clock.now, 5, 5)
+
+
+def test_uncertain_is_never_retried_automatically(env):
+    service, clock, adapter, *_ = env
+    adapter.outcome = SendOutcome("uncertain", error="no answer")
+    rule, task = approved_task(service, clock)
+    service.tick()
+    state = service.store.read(lambda d: d["tasks"][task["id"]])
+    assert state["status"] == "uncertain"
+    clock.now += 7200
+    assert service.tick() is False and len(adapter.sent) == 1
+    with pytest.raises(RuntimeError):
+        service.retry(task["id"])
+    assert service.retry(task["id"], checked=True)["status"] == "pending"
+    assert service.mark_done is not None
+
+
+def test_error_after_submit_is_uncertain_before_submit_is_retried(env):
+    service, clock, adapter, *_ = env
+    adapter.raise_on_send = TimeoutError("page timeout")
+    adapter.submit_before_raise = True
+    rule, task = approved_task(service, clock)
+    service.tick()
+    assert service.store.read(lambda d: d["tasks"][task["id"]]["status"]) == "uncertain"
+
+    adapter.submit_before_raise = False
+    adapter.comments = [Comment(id="z1", post_url=POST, text="Hay lắm", author="Z", author_id="z")]
+    service.run_rule(rule["id"])
+    other = [t for t in tasks(service) if t["target_comment"]["id"] == "z1"][0]
+    service.approve([other["id"]])
+    clock.now += 3600
+    service.tick()
+    retry = service.store.read(lambda d: d["tasks"][other["id"]])
+    assert retry["status"] == "pending" and "thử lại" in retry["error"]
+    clock.now += 600
+    service.tick()
+    assert service.store.read(lambda d: d["tasks"][other["id"]]["status"]) == "failed"
+
+
+def test_block_stops_the_account_until_resumed(env):
+    service, clock, adapter, *_ = env
+    adapter.raise_on_send = CommentBlocked("captcha", "CAPTCHA")
+    rule, task = approved_task(service, clock)
+    service.tick()
+    state = service.store.read(lambda d: d)
+    assert state["tasks"][task["id"]]["status"] == "pending"
+    assert "5:tiktok" in state["blocks"]
+    clock.now += 3600
+    assert service.tick() is False  # held while blocked
+    adapter.raise_on_send = None
+    service.resume_account("5", "tiktok")
+    service.tick()
+    assert service.store.read(lambda d: d["tasks"][task["id"]]["status"]) == "done"
+
+
+def test_unavailable_post_fails_without_retry_and_three_failures_pause_rule(env):
+    service, clock, adapter, *_ = env
+    adapter.raise_on_send = CommentUnavailable("comments off")
+    rule, task = approved_task(service, clock)
+    service.tick()
+    assert service.store.read(lambda d: d["tasks"][task["id"]]["status"]) == "failed"
+    adapter.raise_on_send = None
+    adapter.outcome = SendOutcome("failed", error="rejected")
+    adapter.comments = [Comment(id=f"f{i}", post_url=POST, text="Hay", author="F", author_id=f"f{i}") for i in range(3)]
+    service.run_rule(rule["id"])
+    ids = [t["id"] for t in tasks(service) if t["status"] == "draft"]
+    service.approve(ids)
+    for _ in range(3):
+        clock.now += 3600
+        service.tick()
+    assert service.overview()["rules"][0]["paused_reason"].startswith("Tạm dừng")
+
+
+def test_busy_profile_defers_without_counting_an_attempt(env):
+    service, clock, adapter, browser, _ = env
+    rule, task = approved_task(service, clock)
+    browser.busy = True
+    service.tick()
+    state = service.store.read(lambda d: d["tasks"][task["id"]])
+    assert state["status"] == "pending" and state["attempts"] == 0 and "bận" in state["error"]
+
+
+def test_recover_after_crash(env, tmp_path):
+    service, clock, *_ = env
+    rule, task = approved_task(service, clock)
+
+    def crash(data):
+        data["tasks"][task["id"]].update(status="sending", submitted=True)
+
+    service.store.update(crash)
+    fresh = CommentService(CommentStore(tmp_path / "comments.json"), profiles=Profiles(), browser=lambda *a, **k: None, clock=clock)
+    assert fresh.recover() == 1
+    assert fresh.store.read(lambda d: d["tasks"][task["id"]]["status"]) == "uncertain"
+
+
+def test_manual_task_dedups_and_validates(env):
+    service, clock, adapter, *_ = env
+    with pytest.raises(ValueError):
+        service.create_task({"profile_id": "5", "platform": "tiktok", "post_url": "https://evil.com/x", "content": "hi"})
+    with pytest.raises(ValueError):
+        service.create_task({"profile_id": "5", "platform": "tiktok", "post_url": POST, "content": "x" * 200})
+    service.create_task({"profile_id": "5", "platform": "tiktok", "post_url": POST, "content": "Video hay"})
+    with pytest.raises(RuntimeError):
+        service.create_task({"profile_id": "5", "platform": "tiktok", "post_url": POST, "content": "Lần hai"})
+    service.create_task({"profile_id": "5", "platform": "tiktok", "post_url": POST, "content": "Trả lời", "target_comment": {"id": "c1", "text": "Giá?"}})
+    service.tick()
+    assert adapter.sent and adapter.sent[0][1] == "Video hay"
+
+
+def test_damaged_file_is_set_aside(tmp_path):
+    path = tmp_path / "comments.json"
+    path.write_text("{broken", encoding="utf-8")
+    store = CommentStore(path)
+    assert store.read(lambda d: d["rules"]) == {}
+    store.update(lambda d: d["settings"].update(enabled=False))
+    assert json.loads(path.read_text(encoding="utf-8"))["settings"]["enabled"] is False
+    assert list(tmp_path.glob("comments.broken-*.json"))
+
+
+def test_store_rolls_back_a_failed_write(tmp_path):
+    store = CommentStore(tmp_path / "c.json")
+    store.update(lambda d: d["rules"].update(a={"id": "a"}))
+
+    def bad(data):
+        data["rules"].clear()
+        raise ValueError("no")
+
+    with pytest.raises(ValueError):
+        store.update(bad)
+    assert store.read(lambda d: list(d["rules"])) == ["a"]

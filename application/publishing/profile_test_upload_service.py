@@ -145,7 +145,7 @@ class ProfileTestUploadService:
             uploaders = {
                 "tiktok": ("TikTok", TikTokUploader),
                 "facebook": ("Facebook Reels", FacebookUploader),
-                "youtube": ("YouTube Shorts", YouTubeUploader),
+                "youtube": ("YouTube", YouTubeUploader),
                 "x": ("X", XUploader),
                 "instagram": ("Instagram Reels", InstagramUploader),
             }

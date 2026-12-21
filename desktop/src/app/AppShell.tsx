@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import ErrorHistoryPage from "../features/diagnostics/ErrorHistoryPage";
 import DiscoveryPage from "../features/discovery/DiscoveryPage";
+import DynaCutRunners from "../features/discovery/DynaCutRunners";
 import type { EditBatch } from "../features/discovery/EditBatches";
 import TranslatedVideos from "../features/discovery/TranslatedVideos";
 import ProfilesPage from "../features/profiles/ProfilesPage";
 import LivePublishWidget from "../features/publishing/LivePublishWidget";
+import QueuePage from "../features/publishing/QueuePage";
+import CommentsPage from "../features/comments/CommentsPage";
 import PublishWorkspace from "../features/publishing/PublishWorkspace";
 import SettingsPage from "../features/settings/SettingsPage";
 import TrackingPage from "../features/tracking/TrackingPage";
@@ -22,7 +25,7 @@ interface AppShellProps {
   onLanguage(language: Language): void;
 }
 
-const SHORTCUTS: Record<string, PageKey> = { "1": "tracking", "2": "publish", "3": "profiles", "4": "settings", "5": "errors", "6": "discovery", "7": "saved" };
+const SHORTCUTS: Record<string, PageKey> = { "1": "tracking", "2": "publish", "3": "profiles", "4": "settings", "5": "errors", "6": "discovery", "7": "saved", "8": "queue", "9": "comments" };
 
 function logsWereOpen(): boolean {
   try {
@@ -36,6 +39,7 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
   const [page, setPage] = useState<PageKey>("profiles");
   const [visitedPages, setVisitedPages] = useState<Set<PageKey>>(() => new Set(["profiles"]));
   const [logsOpen, setLogsOpen] = useState(logsWereOpen);
+  const [signInRequest, setSignInRequest] = useState(0);
   const dynaCut = useDynaCut();
 
   // The small list of translated videos in the corner, and the run picked in it to be started again.
@@ -77,7 +81,7 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
       else if (nextPage === "overview") navigate("tracking");
       else if (nextPage === "calendar") navigate("publish");
       else if (nextPage === "logs") setLogs(true);
-      else if (nextPage === "tracking" || nextPage === "discovery" || nextPage === "saved" || nextPage === "publish" || nextPage === "profiles" || nextPage === "settings" || nextPage === "errors")
+      else if (nextPage === "tracking" || nextPage === "discovery" || nextPage === "saved" || nextPage === "publish" || nextPage === "queue" || nextPage === "comments" || nextPage === "profiles" || nextPage === "settings" || nextPage === "errors")
         navigate(nextPage);
     });
   }, []);
@@ -115,8 +119,12 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
 
   return (
     <>
+      <DynaCutRunners />
       <WindowTitleBar>
-        <TopBar page={page} logsOpen={logsOpen} onPage={navigate} onToggleLogs={() => setLogs(!logsOpen)} />
+        <TopBar page={page} logsOpen={logsOpen} onPage={navigate} onToggleLogs={() => setLogs(!logsOpen)} onSignInNeeded={() => {
+          navigate("profiles");
+          setSignInRequest((current) => current + 1);
+        }} />
       </WindowTitleBar>
       <div className="app-shell">
         <main className="main-area">
@@ -152,9 +160,19 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
                 <PublishWorkspace />
               </div>
             )}
+            {visitedPages.has("queue") && (
+              <div hidden={page !== "queue"}>
+                <QueuePage />
+              </div>
+            )}
+            {visitedPages.has("comments") && (
+              <div hidden={page !== "comments"}>
+                <CommentsPage />
+              </div>
+            )}
             {visitedPages.has("profiles") && (
               <div className="page-fill" hidden={page !== "profiles"}>
-                <ProfilesPage />
+                <ProfilesPage signInRequest={signInRequest} />
               </div>
             )}
             {visitedPages.has("settings") && (

@@ -62,6 +62,7 @@ function PlatformTile({ platform, result }: { platform: PlatformKey; result?: Pl
         {text}
         {url && <ExternalLink size={11} />}
       </small>
+      {result?.last_error && ["failed", "skipped", "unconfirmed"].includes(state) && <span className="disc-tile-error">{result.last_error}</span>}
     </>
   );
   if (!url) {

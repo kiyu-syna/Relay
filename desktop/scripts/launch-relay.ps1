@@ -42,6 +42,15 @@ try {
     Show-ExistingRelay
     return
   }
+  # A crashed app can leave children holding the previous launch log open.
+  # cmd.exe would fail its redirection before npm starts, then we'd print stale errors.
+  try {
+    $logProbe = [System.IO.File]::Open($log, 'OpenOrCreate', 'Write', 'ReadWrite')
+    $logProbe.Dispose()
+  } catch [System.IO.IOException] {
+    if (($_.Exception.GetBaseException().HResult -band 0xffff) -ne 32) { throw }
+    $log = Join-Path $runtime ("dev_hidden_{0}_{1}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss_fff'), $PID)
+  }
   if (-not $Tray) {
     Write-Host 'Dang khoi dong Relay. Hay doi cua so ung dung hien len.'
     Write-Host "Nhat ky: $log"

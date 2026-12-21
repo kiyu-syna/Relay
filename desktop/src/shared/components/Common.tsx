@@ -149,7 +149,7 @@ ${postUrl}`}
   return (
     <div className="platform-marks" aria-label={l("Nền tảng đăng", "Publishing platforms", "发布平台")}>
       {mark("tiktok", "TikTok")}
-      {mark("youtube", "YouTube Shorts")}
+      {mark("youtube", "YouTube")}
       {mark("facebook", "Facebook Reels")}
       {mark("x", "X")}
       {mark("instagram", "Instagram Reels")}

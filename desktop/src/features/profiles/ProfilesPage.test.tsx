@@ -2,10 +2,11 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProfilesPage from "./ProfilesPage";
 import { useProfilesController } from "./hooks/useProfilesController";
+import { useBrowserAutomation } from "../browser/hooks/useBrowserAutomation";
 
 vi.mock("./hooks/useProfilesController", () => ({ useProfilesController: vi.fn() }));
 vi.mock("../browser/hooks/useBrowserAutomation", () => ({
-  useBrowserAutomation: () => ({ profiles: {}, busyIds: [] }),
+  useBrowserAutomation: vi.fn(() => ({ profiles: {}, busyIds: [] })),
 }));
 vi.mock("../browser/components/ProfileSignIn", () => ({
   BrowserMessage: () => null,
@@ -14,7 +15,9 @@ vi.mock("../browser/components/ProfileSignIn", () => ({
 }));
 
 const controllerMock = vi.mocked(useProfilesController);
+const browserMock = vi.mocked(useBrowserAutomation);
 const update = vi.fn();
+afterEach(() => { browserMock.mockReturnValue({ profiles: {}, busyIds: [] } as unknown as ReturnType<typeof useBrowserAutomation>); });
 
 function controller(saveDir: string) {
   return {
@@ -67,6 +70,31 @@ function controller(saveDir: string) {
   } as unknown as ReturnType<typeof useProfilesController>;
 }
 
+describe("ProfilesPage sign-in alert navigation", () => {
+  it("clears search, filters to affected profiles, selects one and names its platform", async () => {
+    const selectProfile = vi.fn();
+    const base = controller("C:/Videos");
+    const checks = [{ profile_id: "8", platform: "youtube", status: "login_required", ready: false, message: "Session expired" }];
+    browserMock.mockReturnValue({ profiles: {}, busyIds: [], readinessByKey: new Map(checks.map((check) => [`${check.profile_id}:${check.platform}`, check])) } as unknown as ReturnType<typeof useBrowserAutomation>);
+    const profiles = [{ id: "3", name: "Healthy account", source_count: 0, platforms: {} }, { id: "8", name: "Needs attention", source_count: 0, platforms: {} }];
+    controllerMock.mockReturnValue({ ...base, selectProfile, summaries: { data: { profiles } } } as unknown as ReturnType<typeof useProfilesController>);
+    const { rerender } = render(<ProfilesPage />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search profiles" }), { target: { value: "Healthy" } });
+    rerender(<ProfilesPage signInRequest={1} />);
+    await waitFor(() => expect(selectProfile).toHaveBeenCalledWith("8"));
+    expect(screen.getByRole("textbox", { name: "Search profiles" })).toHaveValue("");
+    expect(screen.queryByText("Healthy account")).toBeNull();
+    expect(screen.getByText("Needs attention")).toBeInTheDocument();
+    expect(screen.getByText("Sign-in needed: YouTube")).toBeInTheDocument();
+    controllerMock.mockReturnValue({ ...base, selectProfile, selectedId: "8", profile: { ...base.profile!, id: "8" }, summaries: { data: { profiles } } } as unknown as ReturnType<typeof useProfilesController>);
+    rerender(<ProfilesPage signInRequest={1} />);
+    expect(screen.getByText("Sign in again: YouTube")).toBeInTheDocument();
+    expect(screen.getByText("YouTube: Session expired")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.getByText("Healthy account")).toBeInTheDocument();
+  });
+});
+
 describe("ProfilesPage video folder picker", () => {
   beforeEach(() => {
     update.mockReset();
@@ -110,6 +138,76 @@ describe("ProfilesPage video folder picker", () => {
 });
 
 describe("ProfilesPage publishing platforms", () => {
+  it("shows the redesigned delete confirmation and keeps cancellation separate from deletion", () => {
+    const base = controller("C:/Videos");
+    const setDeleteOpen = vi.fn();
+    const deleteProfile = vi.fn();
+    controllerMock.mockReturnValue({ ...base, deleteOpen: true, setDeleteOpen, deleteProfile } as unknown as ReturnType<typeof useProfilesController>);
+    render(<ProfilesPage />);
+    const dialog = screen.getByRole("dialog", { name: "Delete profile" });
+    expect(dialog).toHaveClass("rp-delete-dialog");
+    expect(within(dialog).getByText("Profile ID: 3")).toBeInTheDocument();
+    expect(within(dialog).getByText("Queue history will be kept.")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(setDeleteOpen).toHaveBeenCalledWith(false);
+    expect(deleteProfile).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete Profile" }));
+    expect(deleteProfile).toHaveBeenCalledOnce();
+  });
+
+  it("shows the TikTok copyright-wait option even when there are no tracking sources", () => {
+    const updatePlatform = vi.fn();
+    const base = controller("C:/Videos/Old");
+    controllerMock.mockReturnValue({
+      ...base,
+      sources: [],
+      updatePlatform,
+      profile: { ...base.profile!, tiktok: { enabled: true, skip_checks: true } },
+    } as unknown as ReturnType<typeof useProfilesController>);
+    render(<ProfilesPage />);
+    const tiktokRow = document.querySelector('[data-platform="tiktok"]') as HTMLElement;
+    fireEvent.click(within(tiktokRow).getByRole("button", { name: "Options" }));
+    const option = within(tiktokRow).getByRole("checkbox", { name: /Skip copyright checks/ });
+    expect(option).toBeChecked();
+    expect(within(tiktokRow).queryByLabelText(/Max per day/)).toBeNull();
+    expect(within(tiktokRow).queryByLabelText(/Gap \(minutes\)/)).toBeNull();
+    fireEvent.click(option);
+    expect(updatePlatform).toHaveBeenCalledWith("tiktok", "skip_checks", false);
+  });
+
+  it("keeps posting limits available for profiles that track channels", () => {
+    const base = controller("C:/Videos");
+    controllerMock.mockReturnValue({
+      ...base,
+      sources: [{ platform: "tiktok", username: "creator" }],
+      profile: { ...base.profile!, tiktok: { enabled: true } },
+    } as unknown as ReturnType<typeof useProfilesController>);
+    render(<ProfilesPage />);
+    const row = document.querySelector('[data-platform="tiktok"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Options" }));
+    expect(within(row).getByLabelText(/Max per day/)).toBeInTheDocument();
+    expect(within(row).getByLabelText(/Gap \(minutes\)/)).toBeInTheDocument();
+  });
+
+  it("offers regular YouTube uploads without the Shorts conversion controls", () => {
+    const updatePlatform = vi.fn();
+    const base = controller("C:/Videos/Old") as unknown as { profile: Record<string, unknown> };
+    controllerMock.mockReturnValue({
+      ...base,
+      updatePlatform,
+      profile: { ...base.profile, youtube: { enabled: true, video_type: "regular" } },
+    } as unknown as ReturnType<typeof useProfilesController>);
+    render(<ProfilesPage />);
+
+    const youtubeRow = document.querySelector('[data-platform="youtube"]') as HTMLElement;
+    fireEvent.click(within(youtubeRow).getByRole("button", { name: /Options/ }));
+    const videoType = within(youtubeRow).getByLabelText(/YouTube video type/);
+    expect(videoType).toHaveValue("regular");
+    expect(within(youtubeRow).queryByLabelText("Encoding speed")).toBeNull();
+    fireEvent.change(videoType, { target: { value: "shorts" } });
+    expect(updatePlatform).toHaveBeenCalledWith("youtube", "video_type", "shorts");
+  });
+
   it("lists X and Instagram beside the first three, and lets the X video length be set once X is on", () => {
     const updatePlatform = vi.fn();
     const base = controller("C:/Videos/Old") as unknown as { profile: Record<string, unknown> };
@@ -121,7 +219,7 @@ describe("ProfilesPage publishing platforms", () => {
     } as unknown as ReturnType<typeof useProfilesController>);
     render(<ProfilesPage />);
 
-    for (const name of ["TikTok", "YouTube Shorts", "Facebook Reels", "X", "Instagram Reels"]) {
+    for (const name of ["TikTok", "YouTube", "Facebook Reels", "X", "Instagram Reels"]) {
       expect(screen.getAllByText(name, { exact: true }).length).toBeGreaterThan(0);
     }
     // The per-platform options are folded away until their "Options" button is pressed.
@@ -174,7 +272,9 @@ describe("ProfilesPage profile list", () => {
     render(<ProfilesPage />);
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.queryByText(/Douyin tracking|Regular posting/)).toBeNull();
-    expect(screen.getAllByText("No sources yet").length).toBe(2);
+    expect(screen.queryByText("No sources yet")).toBeNull();
+    expect(screen.getByText("ID: 1")).toBeInTheDocument();
+    expect(screen.getByText("ID: 2")).toBeInTheDocument();
   });
 
   it("opens the more-options menu with delete only", () => {

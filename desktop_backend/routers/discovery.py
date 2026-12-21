@@ -1,9 +1,12 @@
 """Topic discovery: search Douyin by topic and hand chosen videos to the Publish page."""
 from __future__ import annotations
 
+import unicodedata
+
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from application.discovery.translate import TranslationRefused, translate_one
 from application.publishing.manual_publish_service import ManualPublishTarget
 from desktop_backend.schemas import DouyinSelectionPublishPayload
 
@@ -24,6 +27,10 @@ class SettingsPayload(BaseModel):
 
 class RunPayload(BaseModel):
     action: str = Field(min_length=1, max_length=20)
+
+
+class TranslateKeywordPayload(BaseModel):
+    keyword: str = Field(min_length=1, max_length=60)
 
 
 class SendPayload(BaseModel):
@@ -64,6 +71,26 @@ def register_routes(app, context, protected) -> None:
         changes = payload.model_dump(exclude_none=True)
         return {"settings": _guard(lambda: context.discovery.update_settings(changes))}
 
+    @app.post("/api/discovery/translate-keyword", dependencies=protected)
+    def discovery_translate_keyword(payload: TranslateKeywordPayload) -> dict:
+        keyword = payload.keyword.strip()
+        if not keyword:
+            raise HTTPException(status_code=400, detail="Từ khóa không được để trống.")
+        if not any(unicodedata.name(char, "").startswith("LATIN") for char in keyword):
+            return {"keyword": keyword}
+        try:
+            translated = translate_one(f"Từ khóa tìm kiếm: {keyword}", "zh-CN")
+        except TranslationRefused as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        translated = (
+            translated.rsplit("：", 1)[-1].rsplit(":", 1)[-1].strip()
+            if ":" in translated or "：" in translated
+            else ""
+        )
+        if not translated:
+            raise HTTPException(status_code=503, detail="Dịch vụ dịch không trả về từ khóa.")
+        return {"keyword": translated}
+
     @app.post("/api/discovery/run", dependencies=protected, status_code=202)
     def discovery_run(payload: RunPayload) -> dict:
         _guard(lambda: context.discovery.run(payload.action))
@@ -76,7 +103,7 @@ def register_routes(app, context, protected) -> None:
 
     @app.post("/api/discovery/publish", dependencies=protected, status_code=202)
     def discovery_publish(payload: DouyinSelectionPublishPayload) -> dict:
-        targets = tuple(ManualPublishTarget(profile_id=target.profile_id, platforms=tuple(target.platforms)) for target in payload.targets)
+        targets = tuple(ManualPublishTarget(profile_id=target.profile_id, platforms=tuple(target.platforms), youtube_video_type=target.youtube_video_type or "") for target in payload.targets)
         items = [item.model_dump() for item in payload.items]
         session = _guard(lambda: context.discovery.publish(items, targets, payload.batch_name))
         # The window the video was published from follows this download.

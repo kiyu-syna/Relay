@@ -120,9 +120,31 @@ describe("DiscoveryPage", () => {
     );
   });
 
+  it("translates a Vietnamese keyword before saving it and starting a search", async () => {
+    requestMock.mockImplementation(async (path) =>
+      (path === "/api/discovery/translate-keyword" ? { keyword: "足球" } : { ok: true }) as never,
+    );
+    render(<DiscoveryPage />);
+    const input = screen.getByRole("textbox", { name: "Add keyword" });
+    fireEvent.change(input, { target: { value: "bóng đá" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => expect(requestMock).toHaveBeenCalledWith("/api/discovery/run", { method: "POST", body: { action: "search" } }));
+    const keywordCalls = requestMock.mock.calls.filter(([path]) => String(path).startsWith("/api/discovery/"));
+    expect(keywordCalls.map(([path]) => path)).toEqual([
+      "/api/discovery/translate-keyword",
+      "/api/discovery/settings",
+      "/api/discovery/run",
+    ]);
+    expect(keywordCalls[1]?.[1]?.body).toEqual({ keywords: ["无畏契约", "足球"] });
+    expect(keywordCalls[2]?.[1]?.body).toEqual({ action: "search" });
+  });
+
   it("has one scan button and one list: no re-checking, channels or momentum", () => {
     render(<DiscoveryPage />);
-    expect(screen.getByRole("button", { name: /Scan videos/ })).toBeEnabled();
+    const scanButton = screen.getByRole("button", { name: /Scan videos/ });
+    expect(scanButton).toBeEnabled();
+    expect(scanButton.closest(".disc-keywords")).toBeInTheDocument();
     expect(screen.queryByText(/Check again|watched channel|Momentum|Acceleration/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   });
@@ -470,6 +492,9 @@ describe("DiscoveryPage", () => {
   });
 
   it("adds a keyword on Enter", async () => {
+    requestMock.mockImplementation(async (path) =>
+      (path === "/api/discovery/translate-keyword" ? { keyword: "瓦" } : { ok: true }) as never,
+    );
     render(<DiscoveryPage />);
     fireEvent.change(screen.getByLabelText("Add keyword"), { target: { value: "瓦" } });
     fireEvent.keyDown(screen.getByLabelText("Add keyword"), { key: "Enter" });

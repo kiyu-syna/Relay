@@ -36,6 +36,11 @@ def register_routes(
         current = config.load_settings()
         for key, value in payload.settings.items():
             if key in SETTINGS_KEYS:
+                if key in {"LOGIN_CHECK_ENABLED", "BROWSER_HEADLESS"} and type(value) is not bool:
+                    raise HTTPException(status_code=400, detail="Cài đặt bật/tắt phải là true hoặc false.")
+                if key == "LOGIN_CHECK_INTERVAL_MINUTES":
+                    if type(value) is not int or not 5 <= value <= 1440:
+                        raise HTTPException(status_code=400, detail="Chu kỳ kiểm tra đăng nhập phải là số nguyên từ 5 đến 1440 phút.")
                 if key == "UI_LANGUAGE" and value not in {"vi", "en", "zh", "zh-TW"}:
                     raise HTTPException(
                         status_code=400,

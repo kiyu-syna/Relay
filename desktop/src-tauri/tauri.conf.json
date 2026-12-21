@@ -23,6 +23,7 @@
         "visible": false,
         "dragDropEnabled": false,
         "resizable": true,
+        "maximized": true,
         "fullscreen": false
       }
     ],

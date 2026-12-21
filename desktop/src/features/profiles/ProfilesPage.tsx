@@ -12,9 +12,9 @@ import {
 } from "lucide-react";
 import { EmptyState, Modal, PlatformMarks, SkeletonRows } from "../../shared/components/Common";
 import { profilePlatforms as platforms } from "./constants";
-import RunModeSwitch from "../browser/components/RunModeSwitch";
 import ProxyDialog from "../browser/components/ProxyDialog";
 import { PlatformLogo } from "../../shared/components/PlatformLogo";
+import { ProfileAvatar } from "../../shared/components/ProfileAvatar";
 import AvatarPicker from "./AvatarPicker";
 import CaptionPromptTest from "./CaptionPromptTest";
 import {
@@ -33,7 +33,7 @@ import "./profile-page.css";
 
 type CaptionMode = "default" | "original" | "translate" | "generate";
 
-export default function ProfilesPage() {
+export default function ProfilesPage({ signInRequest = 0 }: { signInRequest?: number }) {
   const {
     l,
     summaries,
@@ -70,15 +70,6 @@ export default function ProfilesPage() {
   const browser = useBrowserAutomation();
   const [proxyOpen, setProxyOpen] = useState(false);
   const [openRows, setOpenRows] = useState<string[]>([]);
-  // Sign-in actions and the browser-settings save share one message; show it next to whichever was used last.
-  // Changing the run mode saves right away, once the new value is in state (saveDetails reads it from there).
-  const runModeSavePending = useRef(false);
-  const savedHeadless = browser.profiles[selectedId]?.browser?.headless;
-  useEffect(() => {
-    if (!runModeSavePending.current) return;
-    runModeSavePending.current = false;
-    void browser.saveDetails(selectedId);
-  }, [savedHeadless]);
 
   const [sourcesCollapsed, setSourcesCollapsedState] = useState(() => {
     try {
@@ -101,6 +92,24 @@ export default function ProfilesPage() {
     if (profile && profile.enabled === false) update({ enabled: true });
   }, [profile?.id, profile?.enabled]);
   const [query, setQuery] = useState("");
+  const [onlySignInNeeded, setOnlySignInNeeded] = useState(false);
+  const signInChecks = Array.from(browser.readinessByKey?.values() ?? []).filter((check) => check.status === "login_required");
+  const signInProfileIds = [...new Set(signInChecks.map((check) => check.profile_id))];
+  const signInProfileKey = signInProfileIds.join(",");
+  useEffect(() => {
+    if (!signInRequest) return;
+    setQuery("");
+    setOnlySignInNeeded(true);
+  }, [signInRequest]);
+  useEffect(() => {
+    if (onlySignInNeeded && signInProfileIds.length && !signInProfileIds.includes(selectedId)) {
+      void selectProfile(signInProfileIds[0]);
+    }
+  }, [onlySignInNeeded, signInProfileKey, selectedId]);
+  const loginNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (onlySignInNeeded) loginNotice.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [onlySignInNeeded, profile?.id, signInRequest]);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -219,8 +228,11 @@ export default function ProfilesPage() {
   const allProfiles = summaries.data?.profiles || [];
   const needle = query.trim().toLowerCase();
   const visibleProfiles = allProfiles.filter(
-    (item) => !needle || item.name.toLowerCase().includes(needle) || item.id.toLowerCase().includes(needle),
+    (item) => (!onlySignInNeeded || signInProfileIds.includes(item.id))
+      && (!needle || item.name.toLowerCase().includes(needle) || item.id.toLowerCase().includes(needle)),
   );
+  const profileSignInChecks = signInChecks.filter((check) => check.profile_id === profile?.id);
+  const platformLabel = (key: string) => platforms.find(([platform]) => platform === key)?.[1] || key;
   const signedInProfile = profile ? browser.profiles[profile.id] : undefined;
 
   return (
@@ -246,6 +258,12 @@ export default function ProfilesPage() {
             aria-label={l("Tìm hồ sơ", "Search profiles", "搜索配置文件")}
           />
         </div>
+        {onlySignInNeeded && (
+          <div className="rp-login-filter" role="status">
+            <span>{l("Cần đăng nhập", "Sign-in needed", "需要登录")} · {signInProfileIds.length}</span>
+            <button type="button" onClick={() => setOnlySignInNeeded(false)}>{l("Hiện tất cả", "Show all", "显示全部")}</button>
+          </div>
+        )}
         <div className="rp-nav-list">
           {visibleProfiles.map((item) => (
             <button
@@ -258,18 +276,21 @@ export default function ProfilesPage() {
               </span>
               <span className="rp-nav-copy">
                 <strong>{item.name}</strong>
-                <small>
-                  {item.source_count > 0
-                    ? `${item.source_count} ${l("nguồn", "sources", "个来源")}`
-                    : l("Chưa có nguồn", "No sources yet", "暂无来源")}
-                </small>
+                <small>{l("Mã", "ID", "编号")}: {item.id}</small>
+                {signInChecks.some((check) => check.profile_id === item.id) && (
+                  <small className="rp-login-label">
+                    {l("Cần đăng nhập", "Sign-in needed", "需要登录")}: {signInChecks.filter((check) => check.profile_id === item.id).map((check) => platformLabel(check.platform)).join(", ")}
+                  </small>
+                )}
               </span>
               <PlatformMarks platforms={item.platforms} onlyEnabled />
             </button>
           ))}
           {visibleProfiles.length === 0 && (
             <p className="rp-nav-empty">
-              {l("Không tìm thấy hồ sơ.", "No matching profiles.", "没有匹配的配置文件。")}
+              {onlySignInNeeded && !signInProfileIds.length
+                ? l("Không còn hồ sơ nào cần đăng nhập lại.", "No profiles need to sign in again.", "没有需要重新登录的配置文件。")
+                : l("Không tìm thấy hồ sơ.", "No matching profiles.", "没有匹配的配置文件。")}
             </p>
           )}
         </div>
@@ -280,10 +301,21 @@ export default function ProfilesPage() {
           <SkeletonRows count={7} />
         ) : (
           <div className="rp-page">
+            {profileSignInChecks.length > 0 && (
+              <div className="rp-login-notice" role="status" ref={loginNotice}>
+                <AlertTriangle size={16} aria-hidden="true" />
+                <div>
+                  <strong>{l("Cần đăng nhập lại", "Sign in again", "需要重新登录")}: {profileSignInChecks.map((check) => platformLabel(check.platform)).join(", ")}</strong>
+                  {profileSignInChecks.map((check) => <p key={check.platform}>{platformLabel(check.platform)}: {check.message || l("Phiên đăng nhập đã hết hạn.", "Your sign-in session has expired.", "登录会话已过期。")}</p>)}
+                  <p>{l("Bấm “Đăng nhập” bên dưới để mở trình duyệt của hồ sơ này.", "Use “Sign in” below to open this profile’s browser.", "点击下方“登录”打开此配置文件的浏览器。")}</p>
+                </div>
+              </div>
+            )}
             <header className="rp-hero">
               <div className="rp-header">
                 <AvatarPicker id={profile.id} avatar={profile.avatar} onChange={(avatar) => update({ avatar })} />
                 <div className="rp-header-copy">
+                  <div className="rp-title-line">
                   <input
                     className="rp-name"
                     // Only as wide as the name itself (a little extra to type into), never the full row.
@@ -292,6 +324,10 @@ export default function ProfilesPage() {
                     aria-label={l("Tên hồ sơ", "Profile name", "配置文件名称")}
                     onChange={(event) => update({ name: event.target.value })}
                   />
+                    <span className="rp-profile-id" title={l("Mã hồ sơ", "Profile ID", "配置文件编号")}>
+                      {l("Mã", "ID", "编号")}: {profile.id}
+                    </span>
+                  </div>
                   <p>
                     {signedInProfile
                       ? `${l("Kiểm tra đăng nhập gần nhất", "Last sign-in check", "上次登录检查")}: ${
@@ -332,15 +368,6 @@ export default function ProfilesPage() {
               <div className="rp-toolbar">
                 {signedInProfile && (
                   <>
-                    {signedInProfile.browser?.fingerprint_mode !== "fingerprint_chromium" && <RunModeSwitch
-                      profileId={profile.id}
-                      headless={signedInProfile.browser?.headless === true}
-                      disabled={browser.busyIds.includes(profile.id)}
-                      onChange={(mode) => {
-                        runModeSavePending.current = true;
-                        browser.setBrowserRunMode(profile.id, mode);
-                      }}
-                    />}
                     <button
                       type="button"
                       className={`rp-button ${proxy?.enabled ? "on" : ""}`}
@@ -383,6 +410,7 @@ export default function ProfilesPage() {
                   const dailyLimit = profile[key]?.daily_limit ?? 0;
                   const gap = profile[key]?.min_interval_minutes ?? (key === "tiktok" ? 10 : 0);
                   const check = browser.readinessByKey?.get(`${profile.id}:${key}`);
+                  const hasOptions = sources.length > 0 || ["tiktok", "youtube", "x"].includes(key);
                   return (
                     <div key={key} className={`rp-row ${enabled ? "on" : ""}`} data-platform={key}>
                       <div className="rp-row-main">
@@ -393,7 +421,7 @@ export default function ProfilesPage() {
                           <strong>{label}</strong>
                           <p>{enabled ? l("Bật", "On", "已开启") : l("Tắt", "Off", "已关闭")}</p>
                         </div>
-                        {enabled && sources.length > 0 && (
+                        {enabled && hasOptions && (
                           <button
                             type="button"
                             className="rp-more"
@@ -422,8 +450,9 @@ export default function ProfilesPage() {
                           <i aria-hidden="true" />
                         </label>
                       </div>
-                      {enabled && sources.length > 0 && openRows.includes(key) && (
+                      {enabled && hasOptions && openRows.includes(key) && (
                         <div className="rp-fields">
+                          {sources.length > 0 && <>
                           <label>
                             <span>{l("Tối đa mỗi ngày", "Max per day", "每日上限")}</span>
                             <input
@@ -474,6 +503,7 @@ export default function ProfilesPage() {
                               )}
                             </small>
                           </label>
+                          </>}
                           {key === "x" && (
                             <label
                               title={l(
@@ -508,50 +538,79 @@ export default function ProfilesPage() {
                           {key === "youtube" && (
                             <>
                               <label>
-                                <span>{l("Tốc độ nén", "Encoding speed", "编码速度")}</span>
+                                <span>{l("Kiểu video YouTube", "YouTube video type", "YouTube 视频类型")}</span>
                                 <select
-                                  value={profile.youtube?.preset || "veryfast"}
-                                  onChange={(event) => updatePlatform("youtube", "preset", event.target.value)}
+                                  value={profile.youtube?.video_type || "shorts"}
+                                  onChange={(event) => updatePlatform("youtube", "video_type", event.target.value)}
                                 >
-                                  {["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"].map(
-                                    (preset) => (
-                                      <option key={preset}>{preset}</option>
-                                    ),
-                                  )}
+                                  <option value="shorts">YouTube Short</option>
+                                  <option value="regular">
+                                    {l("YouTube thường", "Regular YouTube video", "普通 YouTube 视频")}
+                                  </option>
                                 </select>
                                 <small className="rp-hint">
-                                  {l(
-                                    "Video được chuyển sang khổ dọc 9:16 (1080×1920, nền mờ) trước khi đăng Shorts. Chậm hơn thì đẹp hơn nhưng lâu hơn và tệp nặng hơn; YouTube vẫn nén lại nên chọn nhanh là đủ.",
-                                    "Videos are converted to vertical 9:16 (1080×1920, blurred background) for Shorts. Slower looks a bit nicer but takes longer and makes a bigger file; YouTube re-encodes anyway, so fast is enough.",
-                                    "视频会先转为竖屏 9:16（1080×1920，模糊背景）再发布 Shorts。越慢文件越小、画质越好，但耗时更长。",
-                                  )}
+                                  {profile.youtube?.video_type === "regular"
+                                    ? l(
+                                        "Giữ nguyên tệp và khung hình gốc khi đăng.",
+                                        "Upload the original file without changing its aspect ratio.",
+                                        "上传原始文件，不改变画面比例。",
+                                      )
+                                    : l(
+                                        "Chuyển video sang khổ dọc 9:16 trước khi đăng.",
+                                        "Convert the video to vertical 9:16 before uploading.",
+                                        "上传前转换为竖屏 9:16。",
+                                      )}
                                 </small>
                               </label>
-                              <label
-                                title={l(
-                                  "Càng thấp càng nét, tệp càng nặng",
-                                  "Lower is sharper and larger",
-                                  "越低越清晰，文件越大",
-                                )}
-                              >
-                                <span>CRF</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={51}
-                                  value={profile.youtube?.crf ?? 21}
-                                  onChange={(event) =>
-                                    updatePlatform("youtube", "crf", Number(event.target.value) || 0)
-                                  }
-                                />
-                                <small className="rp-hint">
-                                  {l(
-                                    "Độ nét khi chuyển 9:16: số càng thấp càng nét nhưng tệp càng nặng. 18–23 là hợp lý.",
-                                    "Quality of the 9:16 conversion: lower is sharper but bigger. 18–23 is sensible.",
-                                    "转 9:16 的画质：数值越低越清晰，文件越大。建议 18–23。",
-                                  )}
-                                </small>
-                              </label>
+                              {profile.youtube?.video_type !== "regular" && (
+                                <>
+                                  <label>
+                                    <span>{l("Tốc độ nén", "Encoding speed", "编码速度")}</span>
+                                    <select
+                                      value={profile.youtube?.preset || "veryfast"}
+                                      onChange={(event) => updatePlatform("youtube", "preset", event.target.value)}
+                                    >
+                                      {["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"].map(
+                                        (preset) => (
+                                          <option key={preset}>{preset}</option>
+                                        ),
+                                      )}
+                                    </select>
+                                    <small className="rp-hint">
+                                      {l(
+                                        "Video được chuyển sang khổ dọc 9:16 (1080×1920, nền mờ) trước khi đăng Shorts. Chậm hơn thì đẹp hơn nhưng lâu hơn và tệp nặng hơn; YouTube vẫn nén lại nên chọn nhanh là đủ.",
+                                        "Videos are converted to vertical 9:16 (1080×1920, blurred background) for Shorts. Slower looks a bit nicer but takes longer and makes a bigger file; YouTube re-encodes anyway, so fast is enough.",
+                                        "视频会先转为竖屏 9:16（1080×1920，模糊背景）再发布 Shorts。越慢文件越小、画质越好，但耗时更长。",
+                                      )}
+                                    </small>
+                                  </label>
+                                  <label
+                                    title={l(
+                                      "Càng thấp càng nét, tệp càng nặng",
+                                      "Lower is sharper and larger",
+                                      "越低越清晰，文件越大",
+                                    )}
+                                  >
+                                    <span>CRF</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={51}
+                                      value={profile.youtube?.crf ?? 21}
+                                      onChange={(event) =>
+                                        updatePlatform("youtube", "crf", Number(event.target.value) || 0)
+                                      }
+                                    />
+                                    <small className="rp-hint">
+                                      {l(
+                                        "Độ nét khi chuyển 9:16: số càng thấp càng nét nhưng tệp càng nặng. 18–23 là hợp lý.",
+                                        "Quality of the 9:16 conversion: lower is sharper but bigger. 18–23 is sensible.",
+                                        "转 9:16 的画质：数值越低越清晰，文件越大。建议 18–23。",
+                                      )}
+                                    </small>
+                                  </label>
+                                </>
+                              )}
                             </>
                           )}
                           {key === "tiktok" && (
@@ -895,28 +954,29 @@ export default function ProfilesPage() {
       )}
       {deleteOpen && profile && (
         <Modal
-          className="rp-modal"
-          title={l("Xóa hồ sơ này?", "Delete this profile?", "删除此配置文件？")}
+          className="rp-modal rp-delete-dialog"
+          title={l("Xóa hồ sơ", "Delete profile", "删除配置文件")}
           onClose={() => setDeleteOpen(false)}
           footer={
             <>
-              <button className="rp-button" onClick={() => setDeleteOpen(false)}>
-                {l("Giữ lại", "Keep", "保留")}
+              <button type="button" className="rp-button" onClick={() => setDeleteOpen(false)}>
+                {l("Hủy", "Cancel", "取消")}
               </button>
-              <button className="rp-button danger" disabled={saving} onClick={() => void deleteProfile()}>
+              <button type="button" className="rp-button danger" disabled={saving} onClick={() => void deleteProfile()}>
                 <Trash2 size={14} />
                 {l("Xóa hồ sơ", "Delete Profile", "删除配置文件")}
               </button>
             </>
           }
         >
-          <p className="rp-confirm">
-            {l(
-              `Cấu hình của “${profile.name}” (hồ sơ ${profile.id}) sẽ bị xóa. Lịch sử hàng đợi vẫn được giữ để khôi phục khi cần.`,
-              `“${profile.name}” (profile ${profile.id}) will lose its settings. Queue history is kept so it can be restored.`,
-              `“${profile.name}”（配置文件 ${profile.id}）的设置将被删除。队列历史会保留，以便恢复。`,
-            )}
-          </p>
+          <div className="rp-delete-symbol"><Trash2 size={24} strokeWidth={1.6} aria-hidden="true" /></div>
+          <h3 className="rp-delete-question">{l(`Xóa hồ sơ “${profile.name}”?`, `Delete “${profile.name}”?`, `删除“${profile.name}”？`)}</h3>
+          <div className="rp-delete-target">
+            <ProfileAvatar id={profile.id} name={profile.name} avatar={profile.avatar} size={40} />
+            <div><strong>{profile.name}</strong><span>{l("Mã hồ sơ", "Profile ID", "配置文件编号")}: {profile.id}</span></div>
+          </div>
+          <p className="rp-delete-description">{l("Cấu hình của hồ sơ này sẽ bị xóa khỏi Relay.", "This profile’s settings will be removed from Relay.", "此配置文件的设置将从 Relay 中删除。")}</p>
+          <p className="rp-delete-history">{l("Lịch sử hàng đợi được giữ lại.", "Queue history will be kept.", "队列历史将予以保留。")}</p>
         </Modal>
       )}
     </div>

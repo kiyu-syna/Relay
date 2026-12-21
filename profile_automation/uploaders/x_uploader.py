@@ -46,6 +46,7 @@ SIGNED_IN_MARKERS = (
 CREATE_HINTS = ("/CreateTweet", "/CreateNoteTweet")
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v"})
 MAX_VIDEO_BYTES = 512 * 1024 * 1024
+CHALLENGE_MESSAGE = "X yêu cầu xác minh bảo mật (CAPTCHA). Mở đăng nhập X của hồ sơ, hoàn tất xác minh rồi thử lại."
 DEFAULT_MAX_VIDEO_SECONDS = 140  # a standard account; X Premium accounts can set a longer limit
 CONFIRM_SECONDS = 60
 
@@ -66,7 +67,7 @@ def x_page_problem(url: str) -> str:
     if "/i/flow/login" in low or low.rstrip("/").endswith("/login") or "/login?" in low:
         return "X chưa đăng nhập hoặc phiên đã hết hạn. Mở trình duyệt của hồ sơ và đăng nhập X, rồi thử lại."
     if "/account/access" in low or "/i/flow/consent_flow" in low:
-        return "X yêu cầu xác minh tài khoản (/account/access). Hãy xử lý trong trình duyệt của hồ sơ rồi thử lại."
+        return CHALLENGE_MESSAGE
     if "/account/suspended" in low or "/suspended" in low:
         return "Tài khoản X đang bị đình chỉ."
     return ""
@@ -140,6 +141,31 @@ class XUploader(AsyncUploader):
             )
 
     async def publish(self, ctx: UploadContext, upload_path: str) -> str:
+        try:
+            return await self._publish(ctx, upload_path)
+        except Exception:
+            # Navigation to a challenge can remove the composer during any awaited action.
+            try:
+                await self._check_access(ctx.page)
+            except XPostRejected:
+                raise
+            except Exception:
+                pass  # A closed page must not replace the original failure.
+            raise
+
+    async def _check_access(self, page) -> None:
+        problem = x_page_problem(page.url)
+        if problem:
+            raise XPostRejected(problem)
+        challenge = await page.evaluate("""() => {
+            const visible = el => !!(el && el.getClientRects().length);
+            const nodes = document.querySelectorAll('iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs"], iframe[src*="funcaptcha"], #challenge-running, #challenge-stage, #arkoseFrame');
+            return [...nodes].some(visible) || /thực hiện xác minh bảo mật|xác minh bạn là con người|verify you are human|authenticate your account/i.test(document.body?.innerText || '');
+        }""")
+        if challenge:
+            raise XPostRejected(CHALLENGE_MESSAGE)
+
+    async def _publish(self, ctx: UploadContext, upload_path: str) -> str:
         page = ctx.page
         long_text = bool(ctx.config.get("long_text", False))
         text = build_x_text(ctx.caption(), limit=X_PREMIUM_LIMIT if long_text else X_TWEET_LIMIT)
@@ -178,21 +204,25 @@ class XUploader(AsyncUploader):
         )
         await self._wait_signed_in(ctx)
         await self._open_composer(ctx)
+        await self._check_access(page)
         textbox = page.locator(TEXTBOX).first
         await textbox.wait_for(state="visible", timeout=20000)
 
         ctx.progress(4, "Đang nhập nội dung bài (%s/%s).", x_weighted_length(text), X_PREMIUM_LIMIT if long_text else X_TWEET_LIMIT)
         if text:
+            await self._check_access(page)
             try:
                 await textbox.click(timeout=6000)
             except Exception:
+                await self._check_access(page)
                 # X sometimes leaves a transparent "mask" layer over the composer that swallows the click.
-                await textbox.evaluate("element => element.focus()")
+                await textbox.evaluate("element => element.focus()", timeout=3000)
             await page.keyboard.insert_text(text)  # one input event: no per-key suggestion popups mid-typing
             await async_wait.sleep(0.6)
             await self._close_suggestions(page)
 
         ctx.progress(5, "Đang đưa video lên X.")
+        await self._check_access(page)
         size = os.path.getsize(upload_path)
         await set_media_files_background(page, upload_path)
         await self._wait_media_ready(ctx, state, size)
@@ -216,6 +246,7 @@ class XUploader(AsyncUploader):
         page = ctx.page
         deadline = asyncio.get_running_loop().time() + 30
         while asyncio.get_running_loop().time() < deadline:
+            await self._check_access(page)
             problem = x_page_problem(page.url)
             if problem:
                 raise RuntimeError(problem)
@@ -259,6 +290,7 @@ class XUploader(AsyncUploader):
         ctx.progress(5, "Đang chờ X tải lên và xử lý video (%.0f MB).", size / 1024 / 1024)
         try:
             while True:
+                await self._check_access(page)
                 if state["upload_error"]:
                     raise RuntimeError(state["upload_error"])
                 status = await page.evaluate(
@@ -290,6 +322,7 @@ class XUploader(AsyncUploader):
     async def _enabled_submit(self, page):
         deadline = asyncio.get_running_loop().time() + 60
         while asyncio.get_running_loop().time() < deadline:
+            await self._check_access(page)
             for selector in SUBMIT_BUTTONS:
                 button = page.locator(selector).first
                 try:
@@ -319,6 +352,7 @@ class XUploader(AsyncUploader):
                 ctx.progress(6, "X đã xác nhận bài đăng: %s", url)
                 await async_wait.sleep(3.0)  # let X finish its follow-up requests before the tab closes
                 return f"CreateTweet {state['post']}"
+            await self._check_access(page)
             href = await page.evaluate(
                 """() => {
                     const link = document.querySelector('[data-testid="toast"] a[href*="/status/"]');

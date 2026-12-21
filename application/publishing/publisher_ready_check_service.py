@@ -338,12 +338,10 @@ class PublisherReadyCheckService:
         for browser_key, browser_platforms in grouped.items():
             browser_profile_id = profile_id if browser_key == "__local_chromium__" else browser_key
             try:
-                # A sign-in check never opens a window, whatever the Profile's run mode is.
-                quiet_profile = {**profile, "browser": {**(profile.get("browser") or {}), "force_headless": True}}
                 with connected_browser_profile(
                     browser_profile_id,
                     config.API_URL,
-                    profile_config=quiet_profile,
+                    profile_config=profile,
                     attempts=2,
                     retry_delay_seconds=0.5,
                 ) as browser:

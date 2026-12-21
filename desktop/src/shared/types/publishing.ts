@@ -40,6 +40,7 @@ export type PublisherProfile = {
   enabled: boolean;
   available: boolean;
   platforms: Record<PlatformKey, boolean>;
+  youtube_video_type?: "shorts" | "regular";
   reason: string;
   readiness?: Partial<Record<PlatformKey, PublisherReadyCheck>>;
 };
@@ -63,6 +64,7 @@ export type PublisherReadiness = {
 export type PublishTarget = {
   profile_id: string;
   platforms: PlatformKey[];
+  youtube_video_type?: "shorts" | "regular";
 };
 
 export type PublishBatchResult = {

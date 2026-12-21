@@ -79,6 +79,22 @@ class ExtensionUploadServiceTests(unittest.TestCase):
         self.assertEqual(self.jobs.get_job("2", "7662")["status"], "downloaded")
         start_processing.assert_called_once()
 
+    def test_regular_youtube_choice_is_saved_for_a_scheduled_job(self):
+        profile = self.profiles.load("2")
+        profile["youtube"]["enabled"] = True
+        self.profiles.save("2", profile)
+        destination = self.root / "managed" / "7662.mp4"
+        with patch(
+            "application.publishing.extension_upload_service.get_tracking_download_path",
+            return_value=str(destination),
+        ):
+            self.service.submit(self.request(platforms=("youtube",), youtube_video_type="regular", source_key=LOCAL_SOURCE_KEY, hold=True))
+        self.assertEqual(self.jobs.get_job("2", "7662")["youtube_video_type"], "regular")
+        self.jobs.set_schedule("2", "7662", "2030-01-01T00:00:00Z")
+        with patch.object(self.service, "_start_processing", return_value=True) as start:
+            self.service.start_scheduled_job("2", "7662")
+        self.assertEqual(start.call_args.args[1]["youtube"]["video_type"], "regular")
+
     def test_import_copies_browser_file_before_running_worker(self):
         request = self.request()
         video = self.service._video_from_request(request)

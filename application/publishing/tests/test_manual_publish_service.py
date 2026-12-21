@@ -74,6 +74,15 @@ class ManualPublishServiceTests(unittest.TestCase):
         self.assertEqual(second.batch_name, "Lô game tháng 7")
         self.assertEqual(result["batch_name"], "Lô game tháng 7")
 
+    def test_youtube_video_type_is_sent_with_the_job(self):
+        request = ManualPublishRequest(
+            items=(ManualPublishItem(file_path=str(self.video_a), caption="Caption"),),
+            targets=(ManualPublishTarget("2", ("youtube",), "regular"),),
+        )
+        with patch.object(self.ingest, "submit", return_value={"accepted": True, "job": {}}) as submit:
+            self.service.submit(request)
+        self.assertEqual(submit.call_args.args[0].youtube_video_type, "regular")
+
     def test_cover_is_validated_and_passed_to_every_job(self):
         cover = self.root / "cover.png"
         from PIL import Image
@@ -115,6 +124,21 @@ class ManualPublishServiceTests(unittest.TestCase):
         self.ready_check.start_checks.side_effect = RuntimeError("browser gone")
         with patch.object(self.ingest.jobs, "list_jobs", return_value=[]):
             self.assertEqual(self.service.run_periodic_login_check(), 0)
+
+    def test_periodic_login_interval_uses_saved_settings(self):
+        from application.publishing.manual_publish_service import login_check_interval_seconds
+        with patch("application.publishing.manual_publish_service.app_config.settings", {"LOGIN_CHECK_ENABLED": False, "LOGIN_CHECK_INTERVAL_MINUTES": 15}):
+            self.assertEqual(login_check_interval_seconds(), 0)
+        with patch("application.publishing.manual_publish_service.app_config.settings", {"LOGIN_CHECK_ENABLED": True, "LOGIN_CHECK_INTERVAL_MINUTES": 120}):
+            self.assertEqual(login_check_interval_seconds(), 7200)
+
+    def test_scheduler_applies_live_disable_and_reenable_without_stopping_jobs(self):
+        self.service._scheduler_stop = Mock()
+        self.service._scheduler_stop.wait.side_effect = [False, False, False, True]
+        with patch.object(self.service, "run_due_jobs") as due, patch.object(self.service, "run_periodic_login_check") as check, patch("application.publishing.manual_publish_service.login_check_interval_seconds", side_effect=[300, 0, 300, 300]), patch("application.publishing.manual_publish_service.time.monotonic", side_effect=[0, 400, 500, 801]):
+            self.service._scheduler_loop()
+        self.assertEqual(due.call_count, 4)
+        check.assert_called_once_with(force=True)
 
     def test_submit_rejects_platform_not_enabled_on_profile(self):
         request = ManualPublishRequest(

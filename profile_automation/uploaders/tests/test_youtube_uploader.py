@@ -247,6 +247,12 @@ class PostUrlTests(unittest.IsolatedAsyncioTestCase):
             "https://youtube.com/shorts/AbCdEfGhIjK",
         )
 
+    def test_regular_video_uses_a_watch_link(self):
+        self.assertEqual(
+            youtube_video_url_from_links(["https://youtu.be/AbCdEfGhIjK"], regular=True),
+            "https://youtube.com/watch?v=AbCdEfGhIjK",
+        )
+
     def test_returns_empty_when_there_is_no_video_link(self):
         self.assertEqual(youtube_video_url_from_links(["https://studio.youtube.com/"]), "")
         self.assertEqual(youtube_video_url_from_links([]), "")
@@ -430,6 +436,16 @@ class PrepareTests(unittest.IsolatedAsyncioTestCase):
         self.ctx = MagicMock(video_path=self.source, profile_id="1", video_id="9", temp_files=[])
         self.ctx.profile = {"_workload_priority": 5}
         self.ctx.config = {"preset": "FAST", "crf": 20}
+
+    async def test_regular_video_keeps_the_original_file_without_short_conversion(self):
+        self.ctx.config["video_type"] = "regular"
+        with patch.object(module, "already_shorts_ready") as ready, patch.object(
+            module, "convert_to_youtube_shorts"
+        ) as convert:
+            self.assertEqual(await module.YouTubeUploader().prepare(self.ctx), self.source)
+        ready.assert_not_called()
+        convert.assert_not_called()
+        self.assertEqual(self.ctx.temp_files, [])
 
     async def test_a_file_that_is_already_shorts_ready_is_uploaded_as_it_is(self):
         with patch.object(module, "already_shorts_ready", Mock(return_value=True)), patch.object(

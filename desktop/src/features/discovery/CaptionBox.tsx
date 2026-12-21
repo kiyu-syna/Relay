@@ -1,6 +1,8 @@
 import { Check, Plus, Quote, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { useI18n } from "../../shared/i18n";
+import CaptionTextarea from "./CaptionTextarea";
+import CaptionEmojiButton from "./CaptionEmojiButton";
 import { type CaptionTemplate, fillOriginal, keepOriginal, loadChosen, loadTemplates, pressTemplate, saveChosen, saveTemplates, TEMPLATE_LIMIT, withoutHashtags } from "./captionTemplates";
 
 /** The description box with its saved templates. */
@@ -13,7 +15,7 @@ export default function CaptionBox({ value, original, onChange, textareaClass, r
   textareaClass?: string;
   rows?: number;
   /** Puts the text box inside a frame of the page's own, so the templates stay outside it. */
-  wrapEditor?(editor: ReactNode): ReactNode;
+  wrapEditor?(editor: ReactNode, tools: ReactNode): ReactNode;
 }) {
   const { l } = useI18n();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -67,9 +69,24 @@ export default function CaptionBox({ value, original, onChange, textareaClass, r
     box.current?.focus();
   }
 
+  function insertEmoji(emoji: string) {
+    const input = box.current;
+    if (!input) return;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    if (value.length - (end - start) + emoji.length > 10000) return;
+    input.focus();
+    // Native insertion preserves the textarea's undo history.
+    if (!document.execCommand("insertText", false, emoji)) {
+      onChange(value.slice(0, start) + emoji + value.slice(end));
+      requestAnimationFrame(() => input.setSelectionRange(start + emoji.length, start + emoji.length));
+    }
+  }
+  const tools = <CaptionEmojiButton onSelect={insertEmoji} />;
+
   const editor = (
-    <textarea
-        ref={box}
+    <CaptionTextarea
+        textareaRef={box}
         value={value}
         maxLength={10000}
         rows={rows}
@@ -117,8 +134,9 @@ export default function CaptionBox({ value, original, onChange, textareaClass, r
         </form>
       )}
       {note && <small className="disc-publish-note">{note}</small>}
-      {wrapEditor ? wrapEditor(editor) : editor}
+      {wrapEditor ? wrapEditor(editor, tools) : editor}
       <div className="disc-publish-row">
+        {!wrapEditor && tools}
         {original !== "" && (
           <button
             type="button"

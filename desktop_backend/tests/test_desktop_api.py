@@ -193,7 +193,7 @@ class DesktopApiTests(unittest.TestCase):
             self.assertEqual(self.upload("movie.exe").status_code, 415)
             self.assertEqual(self.upload("empty.mp4", b"").status_code, 400)
 
-            response = self.upload("..\..\outside\clip.mp4")
+            response = self.upload(r"..\..\outside\clip.mp4")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(Path(response.json()["path"]).name, "clip.mp4")
             self.assertFalse((folder.parent / "outside").exists())
@@ -214,6 +214,27 @@ class DesktopApiTests(unittest.TestCase):
     def test_api_requires_private_token(self):
         response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 401)
+
+    def test_discovery_keyword_uses_google_translation_for_vietnamese(self):
+        with patch("desktop_backend.routers.discovery.translate_one", return_value="搜索关键词： 足球") as translate:
+            response = self.client.post(
+                "/api/discovery/translate-keyword",
+                json={"keyword": "bóng đá"},
+                headers=self.headers,
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"keyword": "足球"})
+        translate.assert_called_once_with("Từ khóa tìm kiếm: bóng đá", "zh-CN")
+
+    def test_discovery_keyword_keeps_chinese_without_translation(self):
+        with patch("desktop_backend.routers.discovery.translate_one") as translate:
+            response = self.client.post(
+                "/api/discovery/translate-keyword",
+                json={"keyword": "足球"},
+                headers=self.headers,
+            )
+        self.assertEqual(response.json(), {"keyword": "足球"})
+        translate.assert_not_called()
 
     def test_health_reports_ready_backend(self):
         response = self.client.get("/api/health", headers=self.headers)
@@ -338,6 +359,26 @@ class DesktopApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["settings"]["UI_LANGUAGE"], "zh-TW")
         self.assertEqual(atomic_write.call_args.args[1]["UI_LANGUAGE"], "zh-TW")
+
+    def test_login_check_settings_are_saved_and_validated(self):
+        with patch.object(desktop_api.config, "load_settings", return_value={}), patch.object(desktop_api, "_atomic_json_write") as write, patch.object(desktop_api, "_apply_runtime_settings") as apply:
+            values = {"LOGIN_CHECK_ENABLED": False, "LOGIN_CHECK_INTERVAL_MINUTES": 120, "BROWSER_HEADLESS": True}
+            response = self.client.put("/api/settings", headers=self.headers, json={"settings": values})
+            self.assertEqual(response.status_code, 200)
+            for key, value in values.items():
+                self.assertEqual(response.json()["settings"][key], value)
+                self.assertEqual(write.call_args.args[1][key], value)
+                self.assertEqual(apply.call_args.args[0][key], value)
+            write.reset_mock()
+            for invalid in (0, 4, 1441, 5.5, True, "30", None):
+                bad = self.client.put("/api/settings", headers=self.headers, json={"settings": {"LOGIN_CHECK_INTERVAL_MINUTES": invalid}})
+                self.assertEqual(bad.status_code, 400)
+            for invalid in ("false", 0, None):
+                bad = self.client.put("/api/settings", headers=self.headers, json={"settings": {"LOGIN_CHECK_ENABLED": invalid}})
+                self.assertEqual(bad.status_code, 400)
+                bad_mode = self.client.put("/api/settings", headers=self.headers, json={"settings": {"BROWSER_HEADLESS": invalid}})
+                self.assertEqual(bad_mode.status_code, 400)
+            write.assert_not_called()
 
     def test_settings_reject_unknown_language(self):
         with patch.object(desktop_api.config, "load_settings", return_value={"UI_LANGUAGE": "vi"}):

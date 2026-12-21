@@ -2,8 +2,9 @@
 
 ``tracked`` wraps an uploader's ``upload``: it opens the entry and records how it ended. The uploader
 calls ``note`` with each step and ``watch`` with its page. The waits it already makes
-(``shared_browser_pump.sleep``) then call ``tick``, which saves ``runtime/state/live/<name>.jpg``
-every few seconds; the step sits beside it in ``<name>.json``. It works the same with the browser
+(``shared_browser_pump.sleep``) then call ``tick``, which saves ``runtime/state/live/<name>.jpg`` only at
+important moments: a new step, a warning or error note (a CAPTCHA, for one), and the end (``stop``).
+A slow heartbeat covers a page that goes quiet; the step sits beside the picture in ``<name>.json``. It works the same with the browser
 shown or headless. Pictures are taken on the uploader's own thread, as Playwright requires, and a
 failed one is ignored.
 """
@@ -24,7 +25,8 @@ from pathlib import Path
 import core.config as config
 
 logger = logging.getLogger(__name__)
-INTERVAL_SECONDS = 5.0
+MIN_GAP_SECONDS = 1.0     # important moments closer together than this share one picture
+HEARTBEAT_SECONDS = 60.0  # safety net: one picture after this long without any; 0 turns it off
 RUNNING_STALE_SECONDS = 1800  # a video conversion can run this long without a new step
 FINISHED_KEEP_SECONDS = 90
 _STARTED_AT = time.time()
@@ -75,11 +77,16 @@ def tracked(platform: str):
             async def async_wrapper(self, video_path, video, profile):
                 begin(platform, str(profile.get("id", "1")))
                 succeeded = False
+                error = ""
                 try:
                     succeeded = await upload(self, video_path, video, profile)
                     return succeeded
+                except Exception as exc:
+                    error = str(exc)
+                    raise
                 finally:
-                    finish(bool(succeeded))
+                    finish(bool(succeeded), error=error or str(profile.get("_upload_error") or ""),
+                           post_url=str(profile.get("_post_url") or ""))
 
             return async_wrapper
 
@@ -87,11 +94,16 @@ def tracked(platform: str):
         def wrapper(self, video_path, video, profile):
             begin(platform, str(profile.get("id", "1")))
             succeeded = False
+            error = ""
             try:
                 succeeded = upload(self, video_path, video, profile)
                 return succeeded
+            except Exception as exc:
+                error = str(exc)
+                raise
             finally:
-                finish(bool(succeeded))
+                finish(bool(succeeded), error=error or str(profile.get("_upload_error") or ""),
+                       post_url=str(profile.get("_post_url") or ""))
 
         return wrapper
 
@@ -125,15 +137,23 @@ def note(step: int, message: str, args: tuple = (), *, level: str = "info") -> N
         text = message % args
     except (TypeError, ValueError):
         text = message
+    # An important moment: a new step, or anything that is not plain progress (CAPTCHA, warning, error).
+    # Repeated "still waiting" notes of the same step are not, so they do not trigger a picture.
+    if step != state.get("step") or level != "info":
+        _local.pending = True
     state.update(step=step, message=text[:200], level=level)
     _save_state()
 
 
-def finish(succeeded: bool) -> None:
+def finish(succeeded: bool, *, error: str = "", post_url: str = "") -> None:
     state = getattr(_local, "state", None)
     if state is None:
         return
     state["status"] = "done" if succeeded else "failed"
+    if not succeeded and error:
+        state.update(error=error, message=error, level="error")
+    if succeeded and post_url:
+        state["post_url"] = post_url
     _save_state()
     _local.state = None
 
@@ -141,21 +161,31 @@ def finish(succeeded: bool) -> None:
 def watch(page, name: str) -> None:
     _local.page = page
     _local.path = live_dir() / f"{name}.jpg"
-    _local.taken_at = 0.0
+    _local.taken_at = 0.0  # nothing taken yet: the first loaded page gets a picture
+    # ``pending`` is kept: a note made before the page was watched still wants its picture.
+
+
+def _due(now: bool) -> bool:
+    """Whether a picture should be taken now: forced, an important moment is waiting, or the page is silent."""
+    if now:
+        return True
+    elapsed = time.monotonic() - _local.taken_at
+    if getattr(_local, "pending", False):
+        return elapsed >= MIN_GAP_SECONDS  # several important notes in a burst share one picture
+    return HEARTBEAT_SECONDS > 0 and elapsed >= HEARTBEAT_SECONDS
 
 
 def tick(*, now: bool = False) -> None:
     page = getattr(_local, "page", None)
-    if page is None:
+    if page is None or not _due(now):
         return
-    if not now and time.monotonic() - _local.taken_at < INTERVAL_SECONDS:
-        return
-    _local.taken_at = time.monotonic()
     try:
         if page.url == "about:blank":
             return
+        _local.taken_at = time.monotonic()
         image = page.screenshot(type="jpeg", quality=55, scale="css", timeout=4000)
         _replace(_local.path, image)
+        _local.pending = False
         _save_state()
     except Exception as exc:  # noqa: BLE001 - a picture must never fail or slow an upload further
         logger.debug("Không chụp được trạng thái đăng: %s", exc)
@@ -164,18 +194,17 @@ def tick(*, now: bool = False) -> None:
 async def atick(*, now: bool = False) -> None:
     """``tick`` for an async Playwright page: ``await page.screenshot``."""
     page = getattr(_local, "page", None)
-    if page is None:
+    if page is None or not _due(now):
         return
-    if not now and time.monotonic() - _local.taken_at < INTERVAL_SECONDS:
-        return
-    _local.taken_at = time.monotonic()
     try:
         if page.url == "about:blank":
             return
+        _local.taken_at = time.monotonic()
         image = page.screenshot(type="jpeg", quality=55, scale="css", timeout=4000)
         if inspect.isawaitable(image):
             image = await asyncio.wait_for(image, timeout=6)
         _replace(_local.path, image)
+        _local.pending = False
         _save_state()
     except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - a picture must never fail an upload
         if isinstance(exc, asyncio.CancelledError):

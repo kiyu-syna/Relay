@@ -233,13 +233,27 @@ class FacebookUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(browser_executable(), "needs Chrome or Edge installed")
     async def test_no_confirmation_after_posting_is_unconfirmed_not_failed(self):
+        # No banner and no new reel in the Reels list: the post was sent but cannot be confirmed.
         video = fake_video(self.dir)
-        with patch.object(fb, "_wait_for_facebook_publish_confirmation", lambda page: _empty()):
+        with patch.object(fb, "_wait_for_facebook_publish_confirmation", lambda page: _empty()), \
+                patch.object(fb, "REEL_LOOKUP_SECONDS", 2), patch.object(fb, "REEL_LOOKUP_RELOAD_SECONDS", 1):
             async with Harness(MODULE) as harness:
-                await self.serve(harness)
+                await self.serve(harness, reels_after=REELS_BEFORE)
                 with self.assertRaises(UploadUnconfirmed):
                     await fb.FacebookUploader().upload(video, video_with(), self.profile)
         self.assertEqual(len(self.posted), 1)
+
+    @unittest.skipUnless(browser_executable(), "needs Chrome or Edge installed")
+    async def test_no_banner_but_a_new_reel_in_the_list_counts_as_posted(self):
+        video = fake_video(self.dir)
+        with patch.object(fb, "_wait_for_facebook_publish_confirmation", lambda page: _empty()), \
+                patch.object(fb, "REEL_LOOKUP_RELOAD_SECONDS", 1):
+            async with Harness(MODULE) as harness:
+                await self.serve(harness)
+                ok = await fb.FacebookUploader().upload(video, video_with(), self.profile)
+        self.assertTrue(ok)
+        self.assertEqual(len(self.posted), 1)
+        self.assertEqual(self.profile[POST_URL_KEY], "https://www.facebook.com/reel/222")
 
     @unittest.skipUnless(browser_executable(), "needs Chrome or Edge installed")
     async def test_a_locked_account_fails_before_anything_is_uploaded(self):

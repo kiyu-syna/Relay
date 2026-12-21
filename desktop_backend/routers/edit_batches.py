@@ -15,7 +15,8 @@ class ReportPayload(BaseModel):
     status: str = Field(default="", max_length=20)
     message: str = Field(default="", max_length=300)
     videos: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
-    panel_url: str = Field(default="", max_length=600)
+    panel_url: str | None = Field(default=None, max_length=600)
+    runner_url: str | None = Field(default=None, max_length=600)
 
 
 def _guard(operation):
@@ -65,6 +66,6 @@ def register_routes(app, context, protected) -> None:
     @app.post("/api/edit-batches/{batch_id}/report", dependencies=protected)
     def edit_report(batch_id: str, payload: ReportPayload) -> dict:
         _guard(lambda: context.edits.report(
-            batch_id, payload.status, payload.videos, payload.message, payload.panel_url
+            batch_id, payload.status, payload.videos, payload.message, payload.panel_url, payload.runner_url
         ))
         return {"ok": True}

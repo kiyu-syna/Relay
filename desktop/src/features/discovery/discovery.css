@@ -7,10 +7,10 @@
 .disc-profile { width: auto; max-width: 220px; }
 .disc-keywords { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 260px; }
 /* Two lines: the profile with the scan button, then the keywords; the labels line the fields up. */
-.disc-setup > button:last-child { order: 1; margin-left: auto; }
-.disc-setup > .disc-keywords { order: 2; flex-basis: 100%; gap: 8px; }
+.disc-setup > .disc-keywords { flex-basis: 100%; gap: 8px; }
 .disc-label, .disc-keywords > b { min-width: 230px; color: var(--text); font-size: 12.5px; white-space: nowrap; }
 .disc-keywords input { flex: 1; min-width: 200px; max-width: 360px; }
+.disc-keywords > .small-button { flex: none; }
 .disc-inline select.on { border-color: var(--accent); color: var(--accent); }
 .disc-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--surface-2); color: var(--text); font-size: 12px; }
 button.disc-chip { cursor: pointer; }
@@ -162,6 +162,7 @@ button.disc-chip { cursor: pointer; }
 .disc-tile { display: grid; justify-items: center; gap: 5px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 5px; color: var(--text); background: var(--surface); text-decoration: none; }
 .disc-tile > span, .disc-tile > small { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .disc-tile > span { font-size: 12px; font-weight: 600; }
+.disc-tile > .disc-tile-error { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--danger); font-size: 11px; font-weight: 400; }
 .disc-tile > small { color: var(--muted); font-size: 11px; }
 .disc-tile.uploading { border-color: var(--accent); }
 .disc-tile.uploading > small { color: var(--accent); }

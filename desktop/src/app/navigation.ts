@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Bookmark,
   Compass,
+  ListChecks,
+  MessageSquare,
   Send,
   Settings,
   SlidersHorizontal,
@@ -28,6 +30,8 @@ export function createWorkspaces(l: Localize): Workspace[] {
     { key: "discovery", label: l("Khám phá", "Discover", "发现"), icon: Compass, shortcut: "6" },
     { key: "saved", label: l("Đã lưu", "Saved", "已收藏"), icon: Bookmark, shortcut: "7" },
     { key: "publish", label: l("Đăng bài", "Publish", "发布"), icon: Send, shortcut: "2" },
+    { key: "queue", label: l("Hàng đợi", "Queue", "队列"), icon: ListChecks, shortcut: "8" },
+    { key: "comments", label: l("Bình luận", "Comments", "评论"), icon: MessageSquare, shortcut: "9" },
     { key: "settings", label: l("Cài đặt", "Settings", "设置"), icon: Settings, shortcut: "4" },
     { key: "errors", label: l("Lịch sử lỗi", "Error history", "错误历史"), icon: AlertTriangle, shortcut: "5" },
   ];

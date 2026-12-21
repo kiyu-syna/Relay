@@ -115,6 +115,25 @@ class EditBatchTests(unittest.TestCase):
         self.assertEqual(self.batch()["videos"][0]["state"], "waiting")
         self.assertEqual(len(self.opened), 2)
 
+    def test_embedded_runner_survives_start_and_is_removed_after_completion(self):
+        batch_id = self.service.create(["one"])["id"]
+        runner = "http://127.0.0.1:12345/index.html?runner=1"
+        self.service.report(batch_id, "setup", [], panel_url="http://127.0.0.1:12345/", runner_url=runner)
+        self.service.start(batch_id)
+        self.assertEqual(self.batch()["runner_url"], runner)
+        self.service.report(batch_id, "running", [])
+        self.assertEqual(self.batch()["runner_url"], runner)
+        self.assertEqual(self.make().list()[0]["runner_url"], "")
+        self.service.report(batch_id, "done", [])
+        self.assertEqual(self.batch()["runner_url"], "")
+
+    def test_dead_panel_is_not_kept_in_a_hidden_iframe(self):
+        batch_id = self.service.create(["one"])["id"]
+        self.service.report(batch_id, "setup", [], panel_url="http://127.0.0.1:12345/", runner_url="http://127.0.0.1:12345/runner")
+        self.now += 60
+        self.assertEqual(self.batch()["panel_url"], "")
+        self.assertEqual(self.batch()["runner_url"], "")
+
     def test_removed_batch_is_unknown_and_survives_restart(self):
         self.service.create(["one"])
         self.assertEqual(self.make().list(), [])

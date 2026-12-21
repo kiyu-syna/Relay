@@ -565,6 +565,20 @@ class VideoJobStore:
             job["updated_at"] = _now()
             self._save_unlocked(data)
 
+    def set_youtube_video_type(self, profile_id: str, video_id: str, video_type: str) -> None:
+        """Keep a Publish Center job's YouTube format stable across scheduling and retries."""
+        if video_type not in {"shorts", "regular"}:
+            raise ValueError("Kiểu video YouTube không hợp lệ.")
+        key = self.job_key(profile_id, video_id)
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            job = data["jobs"].get(key)
+            if not job:
+                raise KeyError(key)
+            job["youtube_video_type"] = video_type
+            job["updated_at"] = _now()
+            self._save_unlocked(data)
+
     def set_batch(
         self,
         profile_id: str,

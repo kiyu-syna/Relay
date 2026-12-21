@@ -117,11 +117,18 @@ class AsyncUploader(BaseUploader):
         profile_id = str(profile.get("id", "1"))
         live_view.begin(self.platform, profile_id)
         succeeded = False
+        error = ""
+        profile.pop(UPLOAD_ERROR_KEY, None)
+        profile.pop(POST_URL_KEY, None)
         try:
             succeeded = await self._run(video_path, video, profile)
             return succeeded
+        except Exception as exc:
+            error = str(exc)
+            raise
         finally:
-            live_view.finish(bool(succeeded))
+            live_view.finish(bool(succeeded), error=error or str(profile.get(UPLOAD_ERROR_KEY) or ""),
+                             post_url=str(profile.get(POST_URL_KEY) or ""))
 
     async def _run(self, video_path: str, video: DouyinVideo, profile: dict) -> bool:
         ctx = UploadContext(

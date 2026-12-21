@@ -125,6 +125,8 @@ def register_routes(app, context, protected, *, _profile_summary) -> None:
 
     @app.post("/api/runtime/shutdown", dependencies=protected)
     def shutdown_runtime() -> dict:
+        from services.integrations.dynacut_runtime import runtime as dynacut_runtime
+        dynacut_runtime.close()
         context.manual_publish.stop_scheduler()
         context.local_profiles.shutdown()
         return {"ok": True, **context.runtime.shutdown()}

@@ -209,6 +209,17 @@ class XUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(ok)
         self.assertIn("đăng nhập", self.profile[UPLOAD_ERROR_KEY])
 
+    async def test_cloudflare_challenge_reports_captcha_instead_of_a_timeout(self):
+        video = fake_video(self.dir)
+        async with Harness(MODULE) as harness:
+            await self._serve(harness, (200, create_tweet_ok()), home="<html><body><h1>Thực hiện xác minh bảo mật</h1><p>Xác minh bạn là con người</p></body></html>")
+            ok = await x_uploader.XUploader().upload(video, video_with(self.dir), self.profile)
+            posted = [r for r in harness.requests if r[1].endswith("/CreateTweet")]
+        self.assertFalse(ok)
+        self.assertIn("CAPTCHA", self.profile[UPLOAD_ERROR_KEY])
+        self.assertEqual(live_view.snapshot()[0]["error"], self.profile[UPLOAD_ERROR_KEY])
+        self.assertEqual(posted, [])
+
     async def test_a_video_longer_than_the_account_limit_is_skipped(self):
         video = fake_video(self.dir)
         with self.assertRaises(UploadSkipped):

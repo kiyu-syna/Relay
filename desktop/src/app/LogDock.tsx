@@ -69,7 +69,7 @@ export default function LogDock({ open, onClose }: LogDockProps) {
         title={l("Kéo để đổi chiều cao", "Drag to resize", "拖动调整高度")}
       />
       <header>
-        <strong>{l("Nhật ký", "Logs", "日志")}</strong>
+        <strong>{l("Logs", "Logs", "日志")}</strong>
         <div>
           <button
             onClick={() => setMaximised((value) => !value)}

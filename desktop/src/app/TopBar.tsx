@@ -1,4 +1,4 @@
-import { Cpu, KeyRound, MemoryStick, PanelBottom, Play } from "lucide-react";
+import { Cpu, KeyRound, MemoryStick, PanelBottom } from "lucide-react";
 import { usePolling } from "../shared/hooks/usePolling";
 import { useI18n } from "../shared/i18n";
 import type { BrowserDiagnosticHistory, PublisherReadiness, RuntimeSnapshot } from "../shared/types";
@@ -11,6 +11,7 @@ interface TopBarProps {
   logsOpen: boolean;
   onPage(page: PageKey): void;
   onToggleLogs(): void;
+  onSignInNeeded?(): void;
 }
 
 function load(value: number) {
@@ -22,7 +23,7 @@ function load(value: number) {
 /** Settings and error history are system pages: they sit apart from the daily work tabs. */
 const SYSTEM_PAGES: PageKey[] = ["settings", "errors"];
 
-export default function TopBar({ page, logsOpen, onPage, onToggleLogs }: TopBarProps) {
+export default function TopBar({ page, logsOpen, onPage, onToggleLogs, onSignInNeeded }: TopBarProps) {
   const { l } = useI18n();
   const workspaces = createWorkspaces(l);
   const runtime = usePolling<RuntimeSnapshot>("/api/runtime", 3000);
@@ -32,7 +33,6 @@ export default function TopBar({ page, logsOpen, onPage, onToggleLogs }: TopBarP
   const signedOut = (readiness.data?.checks ?? []).filter((check) => check.status === "login_required");
   const hasErrors = (errorHistory.data?.items?.length ?? 0) > 0;
 
-  const running = runtime.data?.active_profile_ids?.length ?? 0;
   const cpu = Math.round(Number(runtime.data?.resources?.system.cpu_percent || 0));
   const ram = Math.round(Number(runtime.data?.resources?.system.ram_percent || 0));
   const renderTab = ({ key, label, icon: Icon, shortcut }: ReturnType<typeof createWorkspaces>[number]) => (
@@ -64,7 +64,7 @@ export default function TopBar({ page, logsOpen, onPage, onToggleLogs }: TopBarP
         {signedOut.length > 0 && (
           <button
             className="stat critical stat-button"
-            onClick={() => onPage("profiles")}
+            onClick={() => onSignInNeeded ? onSignInNeeded() : onPage("profiles")}
             title={signedOut.map((check) => `P${check.profile_id} · ${check.platform}: ${check.message}`).join("\n")}
           >
             <KeyRound size={12} />
@@ -76,11 +76,6 @@ export default function TopBar({ page, logsOpen, onPage, onToggleLogs }: TopBarP
           {workspaces.filter((item) => SYSTEM_PAGES.includes(item.key)).map(renderTab)}
         </nav>
         <span className="topbar-sep" aria-hidden="true" />
-        <span className="stat" title={l("Hồ sơ đang chạy", "Running profiles", "运行中的配置文件")}>
-          <Play size={12} />
-          <b>{running}</b>
-          <small>{l("đang chạy", "running", "运行中")}</small>
-        </span>
         <span className={`stat ${load(cpu)}`} title={l("CPU của máy", "System CPU", "系统 CPU")}>
           <Cpu size={12} />
           CPU <b>{cpu}%</b>
@@ -92,11 +87,11 @@ export default function TopBar({ page, logsOpen, onPage, onToggleLogs }: TopBarP
         <button
           className={`stat-button ${logsOpen ? "on" : ""}`}
           onClick={onToggleLogs}
-          title={`${l("Nhật ký", "Logs", "日志")} (Ctrl+J)`}
+          title={`${l("Logs", "Logs", "日志")} (Ctrl+J)`}
           aria-pressed={logsOpen}
         >
           <PanelBottom size={12} />
-          {l("Nhật ký", "Logs", "日志")}
+          {l("Logs", "Logs", "日志")}
         </button>
       </div>
     </>

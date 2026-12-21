@@ -379,6 +379,7 @@ class DouyinSelectionService:
                 {
                     "profile_id": target.profile_id,
                     "platforms": list(target.platforms),
+                    "youtube_video_type": target.youtube_video_type,
                 }
                 for target in targets
             ]

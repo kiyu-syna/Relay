@@ -115,7 +115,13 @@ def _extract_text(payload: Any) -> str:
     return str(content or "").strip()
 
 
-def complete(user_text: str, system_prompt: str = "", *, max_chars: int = MAX_SOURCE_CHARS) -> str:
+def complete(
+    user_text: str,
+    system_prompt: str = "",
+    *,
+    max_chars: int = MAX_SOURCE_CHARS,
+    temperature: float = 0.3,
+) -> str:
     """Ask the configured OpenAI-compatible API; raises TranslationError when it is unusable."""
     source = str(user_text or "").strip()
     if not source:
@@ -130,7 +136,7 @@ def complete(user_text: str, system_prompt: str = "", *, max_chars: int = MAX_SO
 
     body = {
         "model": stored["model"],
-        "temperature": 0.3,
+        "temperature": max(0.0, min(1.5, float(temperature))),
         "messages": [
             *(
                 [{"role": "system", "content": str(system_prompt).strip()}]

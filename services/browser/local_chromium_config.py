@@ -428,12 +428,13 @@ def _resolve_local_chromium_config(
     except (TypeError, ValueError) as exc:
         raise LocalChromiumError("Thời gian chờ mở Chromium không hợp lệ.") from exc
 
+    hidden = _headless(browser)
     return LocalChromiumConfig(
         user_data_dir=user_data_dir.resolve(),
         executable_path=executable_path.resolve(),
         profile_directory=profile_directory,
-        headless=fingerprint_seed is None and _headless(browser),
-        background=bool(browser.get("background", True)),
+        headless=fingerprint_seed is None and hidden,
+        background=hidden,
         launch_timeout_ms=launch_timeout_ms,
         proxy=resolve_local_proxy_config(browser.get("proxy")),
         fingerprint_seed=fingerprint_seed,
@@ -463,19 +464,10 @@ def resolve_local_proxy_config(value: dict[str, Any] | None) -> LocalProxyConfig
 
 
 def _headless(browser: dict[str, Any]) -> bool:
-    """The profile's own setting, unless runtime/state/browser_mode.json says how to run for now.
-
-    A sign-in check sets ``force_headless`` in the profile's browser section: it never shows a window,
-    whatever the profile or the file say.
-    """
+    """One application-wide mode. Legacy per-profile and temporary-file modes no longer apply."""
     if browser.get("force_headless") is True:
         return True
-    try:
-        path = Path(app_config.BASE_DIR) / "runtime" / "state" / "browser_mode.json"
-        forced = json.loads(path.read_text(encoding="utf-8")).get("headless")
-    except (OSError, ValueError, AttributeError):
-        forced = None
-    return forced if isinstance(forced, bool) else bool(browser.get("headless", False))
+    return app_config.settings.get("BROWSER_HEADLESS", True) is not False
 
 
 def resolve_local_chromium_config(

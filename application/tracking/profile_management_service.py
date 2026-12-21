@@ -278,6 +278,7 @@ class ProfileManagementService:
                 "gemlogin_profile_id": profile_id,
                 "enabled": False,
                 "use_original_desc": False,
+                "video_type": "shorts",
                 "preset": "veryfast",
                 "crf": 21,
             },
@@ -484,6 +485,9 @@ class ProfileManagementService:
         profile["tiktok"]["skip_checks"] = bool(profile["tiktok"].get("skip_checks", False))
 
         youtube = profile["youtube"]
+        youtube["video_type"] = str(youtube.get("video_type") or "shorts")
+        if youtube["video_type"] not in {"shorts", "regular"}:
+            raise ValueError("Kiểu video YouTube không hợp lệ.")
         youtube["preset"] = str(youtube.get("preset") or "veryfast")
         try:
             youtube["crf"] = int(youtube.get("crf") or 21)

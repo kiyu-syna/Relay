@@ -157,13 +157,42 @@ export default function DiscoveryPage({ onOpenPublish, savedOnly = false, onEdit
 
   async function addKeyword() {
     const word = keyword.trim();
-    if (!word) return;
-    if (await change({ keywords: [...settings.keywords, word] })) setKeyword("");
+    if (!word || busy || working) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await request<{ keyword: string }>("/api/discovery/translate-keyword", {
+        method: "POST",
+        body: { keyword: word },
+      });
+      const translated = result.keyword.trim();
+      if (!translated) throw new Error(l("Không dịch được từ khóa.", "Could not translate the keyword.", "无法翻译关键词。"));
+      await request("/api/discovery/settings", {
+        method: "PUT",
+        body: { keywords: [...settings.keywords, translated] },
+      });
+      setKeyword("");
+      if (settings.profile_id) {
+        setSelected(new Set());
+        setSort(null);
+        setWatched("");
+        await request("/api/discovery/run", { method: "POST", body: { action: "search" } });
+      }
+      await snapshot.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function onKeywordKey(event: KeyboardEvent<HTMLInputElement>) {
     // Enter that confirms a pinyin or Vietnamese IME word must not add a half-typed keyword.
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) void addKeyword();
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void addKeyword();
+    }
   }
 
   function toggle(id: string) {
@@ -334,21 +363,23 @@ export default function DiscoveryPage({ onOpenPublish, savedOnly = false, onEdit
             ))}
             <input
               value={keyword}
+              maxLength={60}
+              disabled={busy || working}
               onChange={(event) => setKeyword(event.target.value)}
               onKeyDown={onKeywordKey}
-              placeholder={l("Nhập từ khóa (nên dùng tiếng Trung) rồi Enter", "Type a keyword (Chinese works best), then Enter", "输入关键词后回车")}
+              placeholder={l("Nhập tiếng Việt hoặc tiếng Trung rồi Enter để tìm", "Type Vietnamese or Chinese, then Enter to search", "输入越南语或中文后回车搜索")}
               aria-label={l("Thêm từ khóa", "Add keyword", "添加关键词")}
             />
+            {working ? (
+              <button className="small-button danger" disabled={busy} onClick={() => void call("/api/discovery/stop")}>
+                <Square size={13} /> {l("Dừng", "Stop", "停止")}
+              </button>
+            ) : (
+              <button className="small-button success" disabled={cannotScan} onClick={scan}>
+                <Search size={14} /> {l("Quét video", "Scan videos", "扫描视频")}
+              </button>
+            )}
           </div>
-          {working ? (
-            <button className="small-button danger" disabled={busy} onClick={() => void call("/api/discovery/stop")}>
-              <Square size={13} /> {l("Dừng", "Stop", "停止")}
-            </button>
-          ) : (
-            <button className="small-button success" disabled={cannotScan} onClick={scan}>
-              <Search size={14} /> {l("Quét video", "Scan videos", "扫描视频")}
-            </button>
-          )}
         </div>
         <div className="disc-options">
           <DouyinFilters settings={settings} disabled={working} onChange={(changes) => void change(changes)} />

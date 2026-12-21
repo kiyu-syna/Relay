@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, LogIn, Plus, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, FolderOpen, LogIn, Plus, RefreshCw } from "lucide-react";
 import { PlatformLogo } from "../../../shared/components/PlatformLogo";
 import type { PlatformKey, ProfileConfig } from "../../../shared/types";
 import { PUBLISH_PLATFORMS } from "../constants";
@@ -79,17 +79,27 @@ export function ProfileSignInActions({ browser, editorProfile }: SignInProps) {
   );
 }
 
-/** The browser this Profile runs in, on this computer, and a button to pick another one. */
+/** The data folder belonging to this Profile's browser, with actions to open it or change the executable. */
 export function ProfileBrowserPath({ browser, editorProfile }: SignInProps) {
   const { l, busyIds, setups } = browser;
   const profile = browser.profiles[editorProfile.id] || editorProfile;
   const busy = busyIds.includes(profile.id) || Boolean(setups.data?.sessions[profile.id]?.active);
-  const current = String(profile.browser?.executable_path || "");
+  const folder = String(profile.browser?.user_data_dir || "");
+  const executable = String(profile.browser?.executable_path || "");
   const pick = window.dyna?.selectBrowser;
+  const reveal = window.dyna?.revealFile;
+
+  async function openFolder() {
+    try {
+      await reveal?.(folder);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   async function choose() {
     const path = await pick?.();
-    if (!path || path === current) return;
+    if (!path || path === executable) return;
     const ok = window.confirm(
       l(
         "Đổi trình duyệt thì phải đăng nhập lại các nền tảng trong trình duyệt mới. Tiếp tục?",
@@ -102,11 +112,14 @@ export function ProfileBrowserPath({ browser, editorProfile }: SignInProps) {
 
   return (
     <div className="rp-browser-path">
-      <span>{l("Trình duyệt của hồ sơ", "Profile browser", "配置文件浏览器")}</span>
+      <span>{l("Thư mục trình duyệt của hồ sơ", "Profile browser folder", "配置文件浏览器文件夹")}</span>
       <div>
-        <input type="text" readOnly value={current} placeholder={l("Chưa có trình duyệt", "No browser yet", "尚无浏览器")} title={current} />
+        <input type="text" readOnly value={folder} placeholder={l("Chưa có thư mục trình duyệt", "No browser folder yet", "尚无浏览器文件夹")} title={folder} />
+        <button className="rp-button" type="button" disabled={!folder || !reveal} onClick={() => void openFolder()}>
+          <FolderOpen size={14} /> {l("Mở thư mục", "Open folder", "打开文件夹")}
+        </button>
         <button className="rp-button" type="button" disabled={busy || !pick} onClick={() => void choose()}>
-          {l("Chọn…", "Choose…", "选择…")}
+          {l("Đổi trình duyệt…", "Change browser…", "更换浏览器…")}
         </button>
       </div>
     </div>

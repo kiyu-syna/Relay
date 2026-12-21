@@ -1,4 +1,7 @@
 export type AppSettings = {
+  BROWSER_HEADLESS?: boolean;
+  LOGIN_CHECK_ENABLED?: boolean;
+  LOGIN_CHECK_INTERVAL_MINUTES?: number;
   API_URL?: string;
   MAX_CONCURRENT_DOWNLOADS?: number;
   MAX_CONCURRENT_FFMPEG?: number;

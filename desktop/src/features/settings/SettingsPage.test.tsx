@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "../../shared/api/client";
 import SettingsPage from "./SettingsPage";
@@ -52,6 +52,44 @@ describe("SettingsPage autosave", () => {
     expect(screen.queryByText("Save changes")).toBeNull();
   });
 
+  it("defaults to hidden browser windows and saves one common visibility setting", async () => {
+    renderPage();
+    await flush();
+    const mode = screen.getByRole("group", { name: "Browser windows" });
+    expect(within(mode).getByRole("button", { name: "Hide windows" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(mode).getByRole("button", { name: "Show windows" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(requestMock).toHaveBeenCalledWith("/api/settings", expect.objectContaining({ method: "PUT", body: expect.objectContaining({ settings: expect.objectContaining({ BROWSER_HEADLESS: false }) }) }));
+  });
+
+  it("autosaves the login scan interval and lets the user disable periodic checks", async () => {
+    renderPage();
+    await flush();
+    fireEvent.click(screen.getByRole("tab", { name: "Sign-in" }));
+    const interval = screen.getByRole("combobox", { name: "Sign-in check interval" });
+    expect(interval).toHaveValue("30");
+    fireEvent.change(interval, { target: { value: "120" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(requestMock).toHaveBeenCalledWith("/api/settings", expect.objectContaining({ method: "PUT", body: expect.objectContaining({ settings: expect.objectContaining({ LOGIN_CHECK_INTERVAL_MINUTES: 120 }) }) }));
+    const toggle = screen.getByRole("group", { name: "Automatic sign-in checks" });
+    fireEvent.click(within(toggle).getByRole("button", { name: "Off" }));
+    expect(interval).toBeDisabled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(requestMock).toHaveBeenLastCalledWith("/api/settings", expect.objectContaining({ method: "PUT", body: expect.objectContaining({ settings: expect.objectContaining({ LOGIN_CHECK_ENABLED: false, LOGIN_CHECK_INTERVAL_MINUTES: 120 }) }) }));
+  });
+
+  it("switches settings categories without losing the chosen scan interval", async () => {
+    renderPage();
+    await flush();
+    expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Sign-in" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Sign-in check interval" }), { target: { value: "60" } });
+    fireEvent.click(screen.getByRole("tab", { name: "AI API" }));
+    expect(screen.queryByRole("combobox", { name: "Sign-in check interval" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Sign-in" }));
+    expect(screen.getByRole("combobox", { name: "Sign-in check interval" })).toHaveValue("60");
+  });
+
   it("saves a language change automatically after a short pause", async () => {
     const onLanguage = vi.fn();
     renderPage({ onLanguage });
@@ -90,7 +128,7 @@ describe("SettingsPage autosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
-    fireEvent.click(screen.getByText("System"));
+    fireEvent.click(screen.getByRole("button", { name: "System" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600);
     });

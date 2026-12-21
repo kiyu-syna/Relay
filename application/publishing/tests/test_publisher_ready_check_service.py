@@ -82,7 +82,7 @@ class PublisherReadyCheckServiceTests(unittest.TestCase):
             self.assertEqual(ig_page.visited, "https://www.instagram.com/")
             self.assertEqual(result["status"], "login_required")
 
-    def test_sign_in_check_always_runs_the_browser_headless(self):
+    def test_sign_in_check_uses_the_common_browser_configuration(self):
         profile = self.profiles.load("2")
         profile["browser"] = {**(profile.get("browser") or {}), "headless": False}
         seen = {}
@@ -96,7 +96,7 @@ class PublisherReadyCheckServiceTests(unittest.TestCase):
 
         with patch("application.publishing.publisher_ready_check_service.connected_browser_profile", fake_connect):
             self.service._check_profile_platforms("2", profile, ("tiktok",))
-        self.assertIs(seen["browser"]["force_headless"], True)
+        self.assertNotIn("force_headless", seen["browser"])
         self.assertFalse(profile["browser"]["headless"])  # the saved profile itself is untouched
 
     def test_each_platform_is_stored_as_soon_as_it_is_checked(self):

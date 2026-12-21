@@ -1,5 +1,11 @@
 /* Profiles page. Pattern: a profile list on the left (like a settings nav), one column of cards on the right.
    Each card = title + one-line description, then rows. Label above input, switch on the right of a row. */
+.rp-login-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px; color: var(--danger); font-size: 12px; }
+.rp-login-filter button { flex: none; padding: 4px 6px; border: 0; border-radius: 4px; background: var(--surface-3); color: var(--text-2); cursor: pointer; }
+.rp-nav-copy .rp-login-label { color: var(--danger); white-space: normal; }
+.rp-login-notice { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border)); border-radius: 10px; background: var(--danger-soft); color: var(--danger); }
+.rp-login-notice > svg { flex: none; margin-top: 2px; }
+.rp-login-notice p { margin: 5px 0 0; font-size: 12px; line-height: 1.5; }
 .rp { height: 100%; min-height: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 0; margin: -8px -10px 0; border-top: 1px solid var(--border); }
 .rp input:not([type="checkbox"]), .rp select, .rp textarea { width: 100%; min-height: 34px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; }
 .rp textarea { padding: 9px 10px; line-height: 1.55; resize: vertical; }
@@ -33,6 +39,8 @@
 .rp-page { max-width: 860px; margin: 0 auto; display: grid; gap: 18px; }
 .rp-header { display: flex; align-items: center; gap: 16px; padding-bottom: 6px; }
 .rp-header-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.rp-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.rp-profile-id { flex: none; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; user-select: all; }
 .rp .rp-name { max-width: 420px; min-height: 36px; margin-left: -10px; padding: 2px 10px; border-color: transparent; background: transparent; font-size: 22px; font-weight: 700; }
 .rp .rp-name:hover { border-color: var(--border); }
 .rp .rp-name:focus { background: var(--surface); }
@@ -240,9 +248,25 @@
 .rp-hint { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; line-height: 1.4; }
 .rp-fields .rp-check { flex-wrap: wrap; }
 .rp-fields .rp-check .rp-hint { flex-basis: 100%; white-space: normal; margin-left: 24px; }
+.rp-fields > .rp-check:only-child { padding: 0; border-top: 0; }
 
 /* New-profile dialog: roomier, a calm focus ring instead of a heavy one. */
 .rp-modal.rp-modal-new { width: min(480px, calc(100vw - 48px)); }
+.modal-dialog.rp-delete-dialog { width: min(440px, calc(100vw - 40px)); border: 1px solid var(--border); border-radius: 18px; background: var(--surface); backdrop-filter: none; }
+.rp-delete-dialog > header { padding: 12px 20px 0; border: 0; }
+.rp-delete-dialog > header h2 { font-size: 12px; font-weight: 500; color: var(--muted); }
+.rp-delete-dialog > header .icon-button { width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); }
+.rp-delete-dialog .modal-body { padding: 14px 24px 24px; }
+.rp-delete-symbol { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 18px; border: 1px solid color-mix(in srgb, var(--danger) 20%, transparent); border-radius: 14px; background: var(--danger-soft); color: var(--danger); }
+.rp-delete-question { margin: 0 0 18px; color: var(--text); font-size: 22px; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.rp-delete-target { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.rp-delete-target > div:last-child { display: grid; gap: 5px; min-width: 0; }
+.rp-delete-target strong { overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
+.rp-delete-target span { color: var(--muted); font-size: 12px; }
+.rp-delete-description { margin: 18px 0 6px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
+.rp-delete-history { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.rp-delete-dialog > footer { gap: 10px; padding: 0 24px 24px; border: 0; background: transparent; }
+.rp-delete-dialog > footer .rp-button { justify-content: center; flex: 1; min-height: 40px; border-radius: 9px; }
 .rp-modal-new .modal-body { padding: 22px 24px 26px; }
 .rp-modal-new .rp-field { display: grid; gap: 8px; }
 .rp-modal-new .rp-field > span { font-size: 13px; font-weight: 600; color: var(--text); }
@@ -255,5 +279,5 @@
 .rp-hours input { width: 100% !important; }
 .rp-browser-path { display: grid; gap: 6px; padding: 0 22px 14px; }
 .rp-browser-path > span { font-size: 12.5px; font-weight: 600; }
-.rp-browser-path > div { display: flex; gap: 8px; }
+.rp-browser-path > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .rp-browser-path input { flex: 1; min-width: 0; color: var(--text-2); }

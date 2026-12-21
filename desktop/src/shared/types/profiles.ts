@@ -183,6 +183,7 @@ export type ProfileConfig = {
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;
+    video_type?: "shorts" | "regular";
     daily_limit?: number;
     min_interval_minutes?: number;
     preset?: string;

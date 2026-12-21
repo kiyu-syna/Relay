@@ -109,6 +109,7 @@ class AsyncUploaderContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(await self.run_demo(ok))
         self.assertEqual(self.profile[POST_URL_KEY], "https://demo.test/p/1")
+        self.assertEqual(live_view.snapshot()[0]["post_url"], "https://demo.test/p/1")
         self.assertTrue(self.session.pages[0].closed)
 
     async def test_a_failure_before_the_click_is_false_with_a_reason_and_a_diagnostic(self):
@@ -117,6 +118,8 @@ class AsyncUploaderContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(await self.run_demo(boom))
         self.assertEqual(self.profile[UPLOAD_ERROR_KEY], "không thấy nút")
+        self.assertEqual(live_view.snapshot()[0]["message"], "không thấy nút")
+        self.assertEqual(live_view.snapshot()[0]["error"], "không thấy nút")
         self.assertEqual(len(self.diagnostics), 1)
         self.assertTrue(self.session.pages[0].closed)
 
@@ -145,6 +148,7 @@ class AsyncUploaderContractTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(UploadSkipped):
             await self.run_demo(skip)
+        self.assertEqual(live_view.snapshot()[0]["error"], "không hợp lệ")
         with self.assertRaises(UploadLimitReached):
             await self.run_demo(limit)
         self.assertNotIn(UPLOAD_ERROR_KEY, self.profile)

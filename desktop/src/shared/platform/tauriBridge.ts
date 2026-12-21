@@ -80,6 +80,7 @@ export function installTauriBridge(): void {
       await invoke("open_log_window");
       return { ok: true };
     },
+    isWindowMaximized: () => getCurrentWindow().isMaximized(),
     async windowControl(action) {
       const current = getCurrentWindow();
       if (action === "minimize") await current.minimize();

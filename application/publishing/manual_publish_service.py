@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import threading
 import time
 from dataclasses import dataclass
@@ -8,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+import core.config as app_config
 
 from application.publishing.cover_validation import validate_cover_image
 from core.utils import logger
@@ -24,16 +24,26 @@ from application.publishing.publisher_ready_check_service import PublisherReadyC
 READY_CHECK_PREFLIGHT = timedelta(minutes=10)
 # A video later than this when Relay finds it overdue is moved to a new slot instead of posted late.
 MISSED_GRACE = timedelta(minutes=30)
-# Background sign-in check of every enabled account (0 disables). The first one waits a few
-# minutes after start so opening Relay never triggers a burst of browser launches.
-LOGIN_CHECK_INTERVAL_MINUTES = int(os.environ.get("RELAY_LOGIN_CHECK_MINUTES", "30") or 0)
+# Opening Relay never triggers a burst of browser launches.
 LOGIN_CHECK_FIRST_DELAY_SECONDS = 300
+
+
+def login_check_interval_seconds() -> int:
+    settings = app_config.settings
+    if settings.get("LOGIN_CHECK_ENABLED", True) is False:
+        return 0
+    try:
+        minutes = int(settings.get("LOGIN_CHECK_INTERVAL_MINUTES", 30))
+    except (ValueError, TypeError):
+        minutes = 30
+    return max(5, min(1440, minutes)) * 60
 
 
 @dataclass(frozen=True)
 class ManualPublishTarget:
     profile_id: str
     platforms: tuple[str, ...]
+    youtube_video_type: str = ""
 
 
 @dataclass(frozen=True)
@@ -207,7 +217,10 @@ class ManualPublishService:
                 raise ValueError(
                     f"Profile {profile_id} chưa bật nền tảng: {', '.join(unavailable)}"
                 )
-            normalized_targets.append(ManualPublishTarget(profile_id, platforms))
+            video_type = str(target.youtube_video_type or "")
+            if video_type and video_type not in {"shorts", "regular"}:
+                raise ValueError("Kiểu video YouTube không hợp lệ.")
+            normalized_targets.append(ManualPublishTarget(profile_id, platforms, video_type if "youtube" in platforms else ""))
 
         batch_id = uuid4().hex[:12]
         batch_name = str(request.batch_name or "").strip()[:160]
@@ -243,6 +256,7 @@ class ManualPublishService:
                         cover_path=cover_path,
                         batch_id=batch_id,
                         batch_name=batch_name,
+                        youtube_video_type=target.youtube_video_type,
                         hold=bool(request.hold_unscheduled and not scheduled_at),
                     )
                 )
@@ -469,13 +483,18 @@ class ManualPublishService:
 
     def _scheduler_loop(self) -> None:
         self.run_due_jobs()
-        interval = LOGIN_CHECK_INTERVAL_MINUTES * 60
-        next_check = time.monotonic() + LOGIN_CHECK_FIRST_DELAY_SECONDS
+        interval = login_check_interval_seconds()
+        next_check = time.monotonic() + min(LOGIN_CHECK_FIRST_DELAY_SECONDS, interval) if interval else None
         while not self._scheduler_stop.wait(2):
             self.run_due_jobs()
-            if interval > 0 and time.monotonic() >= next_check:
-                next_check = time.monotonic() + interval
-                self.run_periodic_login_check()
+            now = time.monotonic()
+            current_interval = login_check_interval_seconds()
+            if current_interval != interval:
+                interval = current_interval
+                next_check = now + interval if interval else None
+            if next_check is not None and now >= next_check:
+                next_check = now + interval
+                self.run_periodic_login_check(force=True)
 
     def stop_scheduler(self) -> None:
         with self._scheduler_lock:

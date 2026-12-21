@@ -1,4 +1,4 @@
-"""YouTube Shorts uploader (async): convert to 9:16 if needed, Studio upload dialog, checks, Public, Save.
+"""YouTube uploader (async): optional Shorts conversion, Studio upload dialog, checks, Public, Save.
 
 ffmpeg runs in a worker thread so the other platforms keep moving while a video is being converted.
 """
@@ -116,11 +116,13 @@ YOUTUBE_LINK_PATTERN = re.compile(
 )
 
 
-def youtube_video_url_from_links(hrefs) -> str:
-    """The first video link among ``hrefs`` as ``https://youtube.com/shorts/<id>``, or an empty string."""
+def youtube_video_url_from_links(hrefs, *, regular: bool = False) -> str:
+    """The first video link among ``hrefs`` in the chosen YouTube format."""
     for href in hrefs or ():
         match = YOUTUBE_LINK_PATTERN.match(str(href or "").strip())
         if match:
+            if regular:
+                return f"https://youtube.com/watch?v={match.group(1)}"
             return f"https://youtube.com/shorts/{match.group(1)}"
     return ""
 
@@ -432,7 +434,7 @@ async def _advance_to_visibility_step(page, progress=None) -> None:
         await async_wait.sleep(1)
 
 
-async def _read_youtube_video_url(page) -> str:
+async def _read_youtube_video_url(page, *, regular: bool = False) -> str:
     """The link YouTube Studio shows for the video being uploaded (upload dialog sidebar, or the
     "video published" dialog). Only dialogs are searched: the channel page behind them lists other
     videos, and their links must never be taken for this one. Best effort: empty when not on screen."""
@@ -445,14 +447,15 @@ async def _read_youtube_video_url(page) -> str:
     except Exception as exc:  # noqa: BLE001 - reading the link must never fail the upload
         logger.debug("Không đọc được link video YouTube: %s", exc)
         return ""
-    return youtube_video_url_from_links(hrefs)
+    return youtube_video_url_from_links(hrefs, regular=regular)
 
 
 async def _remember_youtube_post_url(page, profile: dict, progress) -> None:
     """Store the video link in ``profile`` for the pipeline (see ``POST_URL_KEY``)."""
     if profile.get(POST_URL_KEY):
         return
-    url = await _read_youtube_video_url(page)
+    regular = (profile.get("youtube") or {}).get("video_type") == "regular"
+    url = await _read_youtube_video_url(page, regular=regular)
     if url:
         profile[POST_URL_KEY] = url
         progress(7, "Link video YouTube: %s", url)
@@ -501,7 +504,10 @@ class YouTubeUploader(AsyncUploader):
     total_steps = 7
 
     async def prepare(self, ctx: UploadContext) -> str:
-        """Shorts must be 9:16 and short enough; convert in a worker thread unless the file already is."""
+        """Regular videos keep their source file; Shorts use the existing 9:16 conversion."""
+        if ctx.config.get("video_type", "shorts") == "regular":
+            ctx.progress(2, "YouTube thường: giữ nguyên khung hình và tệp video gốc.")
+            return ctx.video_path
         preset = str(ctx.config.get("preset") or DEFAULT_PRESET).strip().lower()
         crf = ctx.config.get("crf", DEFAULT_CRF)
         try:

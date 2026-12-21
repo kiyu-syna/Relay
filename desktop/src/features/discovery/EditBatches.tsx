@@ -28,6 +28,8 @@ export type EditBatch = {
   message: string;
   /** DynaCut's settings panel for this batch, while it waits for Start. */
   panel_url?: string;
+  /** Embedded processing page; kept alive by the application shell across tab changes. */
+  runner_url?: string;
   /** Start has been pressed at least once. */
   started?: boolean;
   videos: EditVideo[];

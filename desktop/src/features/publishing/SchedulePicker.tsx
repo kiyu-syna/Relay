@@ -198,10 +198,19 @@ export function SchedulePicker({ value, min, onChange }: { value: string; min: s
         </label>
       </div>
       {value && (
-        <div className="sp-fields">
-          <DateButton value={date} min={min} onChange={(next) => onChange(join(next, time))} />
-          <TimeButton value={time} invalid={value < min} onChange={(next) => onChange(join(date, next))} />
-        </div>
+        <>
+          <div className="sp-fields">
+            <DateButton value={date} min={min} onChange={(next) => onChange(join(next, time))} />
+            <TimeButton value={time} invalid={value < min} onChange={(next) => onChange(join(date, next))} />
+          </div>
+          <p className="sp-note" role="note">
+            {l(
+              "Lưu ý: Đến giờ đăng, máy phải đang bật, không ở chế độ ngủ và Relay phải đang chạy.",
+              "Note: At the scheduled time, your computer must be on and awake, with Relay running.",
+              "注意：到达发布时间时，电脑必须保持开机、未进入睡眠状态，且 Relay 正在运行。",
+            )}
+          </p>
+        </>
       )}
     </div>
   );

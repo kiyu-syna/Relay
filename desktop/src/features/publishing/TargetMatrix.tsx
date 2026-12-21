@@ -12,22 +12,36 @@ export function TargetMatrix({
   targets,
   toggleProfile,
   togglePlatform,
-}: Omit<ReturnType<typeof usePublishTargets>, "selectedTargets">) {
+  youtubeTypes,
+  setYoutubeType,
+  query = "",
+}: Omit<ReturnType<typeof usePublishTargets>, "selectedTargets"> & { query?: string }) {
   const { l } = useI18n();
+  const visibleProfiles = (profiles.data?.profiles ?? [])
+    .filter((profile) => `${profile.id} ${profile.name}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+    .sort((left, right) => Number(right.available) - Number(left.available));
   return profiles.loading && !profiles.data ? (
     <SkeletonRows count={3} />
   ) : profiles.error && !profiles.data ? (
     <EmptyState error message={profiles.error} />
   ) : !profiles.data?.profiles.length ? (
     <EmptyState message={l("Chưa có hồ sơ nào được cấu hình", "No Profiles are configured", "尚未配置任何配置文件")} />
+  ) : !visibleProfiles.length ? (
+    <EmptyState message={l("Không tìm thấy hồ sơ", "No matching profiles", "未找到配置文件")} />
   ) : (
     <div className="pc-targets-list">
-      {profiles.data.profiles.map((profile) => {
+      {visibleProfiles.map((profile) => {
         const selected = Boolean(targets[profile.id]);
         return (
           <div
             key={profile.id}
             className={`pc-target ${selected ? "selected" : ""} ${!profile.available ? "disabled" : ""}`}
+            onClick={(event) => {
+              if (!profile.available) return;
+              const target = event.target as HTMLElement;
+              if (target.closest(".pc-target-head, .pc-youtube-choice") || (selected && target.closest(".pc-chip"))) return;
+              toggleProfile(profile);
+            }}
           >
             <label className="pc-target-head" title={profile.available ? undefined : profile.reason}>
               <input
@@ -37,16 +51,16 @@ export function TargetMatrix({
                 onChange={() => toggleProfile(profile)}
                 aria-label={`P${profile.id} ${profile.name}`}
               />
-              <ProfileAvatar id={profile.id} name={profile.name} avatar={profile.avatar} size={28} />
+              <ProfileAvatar id={profile.id} name={profile.name} avatar={profile.avatar} size={30} />
               <span className="pc-target-name">
                 <strong>{profile.name}</strong>
                 <small className="mono">P{profile.id}</small>
               </span>
-              {!profile.available && <small className="pc-reason">{profile.reason}</small>}
             </label>
             <div className="pc-chips">
+              {!profile.available && <small className="pc-reason">{profile.reason}</small>}
               {(Object.keys(PLATFORM_LABELS) as PlatformKey[]).map((platform) =>
-                profile.platforms[platform] ? (
+                profile.available && profile.platforms[platform] ? (
                   <label
                     key={platform}
                     className={`pc-chip ${targets[profile.id]?.includes(platform) ? "on" : ""} ${selected ? "" : "off"}`}
@@ -64,7 +78,7 @@ export function TargetMatrix({
                   </label>
                 ) : null,
               )}
-              {!Object.values(profile.platforms).some(Boolean) && (
+              {profile.available && !Object.values(profile.platforms).some(Boolean) && (
                 <small className="pc-na">
                   {l(
                     "Chưa bật nền tảng nào (bật trong tab Hồ sơ)",
@@ -74,6 +88,31 @@ export function TargetMatrix({
                 </small>
               )}
             </div>
+            {selected && targets[profile.id]?.includes("youtube") && (
+              <div
+                className="pc-youtube-choice"
+                role="group"
+                aria-label={l(
+                  `Kiểu đăng YouTube của ${profile.name}`,
+                  `YouTube upload type for ${profile.name}`,
+                  `${profile.name} 的 YouTube 发布类型`,
+                )}
+              >
+                <span>{l("Kiểu đăng YouTube", "YouTube upload type", "YouTube 发布类型")}</span>
+                {(["shorts", "regular"] as const).map((videoType) => (
+                  <button
+                    key={videoType}
+                    type="button"
+                    aria-pressed={(youtubeTypes[profile.id] || profile.youtube_video_type || "shorts") === videoType}
+                    onClick={() => setYoutubeType(profile.id, videoType)}
+                  >
+                    {videoType === "shorts"
+                      ? "YouTube Shorts"
+                      : l("YouTube thường", "Regular YouTube", "普通 YouTube")}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}

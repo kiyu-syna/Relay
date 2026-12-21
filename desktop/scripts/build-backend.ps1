@@ -21,6 +21,7 @@ try {
   & $python -m PyInstaller --noconfirm --clean --onedir --name DynaBackend `
     --paths $projectDir `
     --add-data "$projectDir\mcp_server\SKILL.md;mcp_server" `
+    --add-data "$projectDir\application\processing\dynacut_headless.py;application\processing" `
     --distpath $backendDist --workpath $backendWork `
     --specpath $backendSpec --collect-all playwright --collect-all rich `
     --exclude-module cv2 --exclude-module tkinter --exclude-module _tkinter `

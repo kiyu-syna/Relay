@@ -14,6 +14,8 @@ export interface LiveShot {
   status: "running" | "done" | "failed";
   seconds_old: number;
   image: string;
+  error?: string;
+  post_url?: string;
 }
 
 const PLATFORM_NAMES: Record<string, string> = { facebook: "Facebook", tiktok: "TikTok", youtube: "YouTube", x: "X", instagram: "Instagram" };
@@ -87,8 +89,15 @@ export default function LivePublishWidget() {
                   </p>
                   <p className="live-state">{state}</p>
                   <p className="live-message" title={shot.message}>
-                    {shot.message}
+                    {(shot.status === "failed" ? shot.error || shot.message || l("Không nhận được lý do lỗi.", "No failure reason was recorded.", "未记录失败原因。") : shot.message).split(/(https?:\/\/[^\s<>"']+)/g).map((part, index) => /^https?:\/\//.test(part) ? (
+                      <a key={index} href={part} title={part} target="_blank" rel="noreferrer" onClick={event => {
+                        if (window.dyna?.openExternal) { event.preventDefault(); void window.dyna.openExternal(part); }
+                      }}>{part}</a>
+                    ) : part)}
                   </p>
+                  {shot.status === "done" && shot.post_url && !shot.message.includes(shot.post_url) && <a className="live-post-link" href={shot.post_url} target="_blank" rel="noreferrer" onClick={event => {
+                    if (window.dyna?.openExternal) { event.preventDefault(); void window.dyna.openExternal(shot.post_url!); }
+                  }}>{l("Xem bài đăng", "View post", "查看帖子")}</a>}
                   <small>{l(`${shot.seconds_old} giây trước`, `${shot.seconds_old}s ago`, `${shot.seconds_old} 秒前`)}</small>
                 </div>
               </li>

@@ -81,6 +81,7 @@ def register_routes(app, context, protected) -> None:
                     ManualPublishTarget(
                         profile_id=target.profile_id,
                         platforms=tuple(target.platforms),
+                        youtube_video_type=target.youtube_video_type or "",
                     )
                     for target in payload.targets
                 ),
@@ -170,6 +171,7 @@ def register_routes(app, context, protected) -> None:
                         ManualPublishTarget(
                             profile_id=target.profile_id,
                             platforms=tuple(target.platforms),
+                            youtube_video_type=target.youtube_video_type or "",
                         )
                         for target in payload.targets
                     ),

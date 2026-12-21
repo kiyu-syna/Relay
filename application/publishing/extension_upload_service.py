@@ -50,6 +50,7 @@ class ExtensionUploadRequest:
     cover_path: str = ""
     batch_id: str = ""
     batch_name: str = ""
+    youtube_video_type: str = ""
     hold: bool = False  # keep the video in the queue without a time; nothing is published
 
 
@@ -162,6 +163,7 @@ class ExtensionUploadService:
                     "enabled": enabled,
                     "available": available,
                     "platforms": platforms,
+                    "youtube_video_type": str((profile.get("youtube") or {}).get("video_type") or "shorts"),
                     "reason": reason,
                 }
             )
@@ -192,6 +194,16 @@ class ExtensionUploadService:
             scoped.setdefault(platform, {})["enabled"] = platform in requested
         return scoped
 
+    @staticmethod
+    def _with_youtube_video_type(profile: dict[str, Any], video_type: str) -> dict[str, Any]:
+        if not video_type:
+            return profile
+        if video_type not in {"shorts", "regular"}:
+            raise ValueError("Kiểu video YouTube không hợp lệ.")
+        scoped = deepcopy(profile)
+        scoped.setdefault("youtube", {})["video_type"] = video_type
+        return scoped
+
     def submit(self, request: ExtensionUploadRequest) -> dict[str, Any]:
         profile_id = self.profiles.normalize_profile_id(request.profile_id)
         video_id = str(request.video_id or "").strip()
@@ -202,6 +214,7 @@ class ExtensionUploadService:
         if not bool(profile.get("enabled", True)):
             raise ValueError(f"Profile {profile_id} đang bị tắt.")
         profile = self._profile_for_platforms(profile, request.platforms)
+        profile = self._with_youtube_video_type(profile, request.youtube_video_type)
         if not enabled_platform_names(profile):
             raise ValueError(f"Profile {profile_id} chưa bật nền tảng đăng video nào.")
 
@@ -231,6 +244,8 @@ class ExtensionUploadService:
             )
         if request.cover_path:
             self.jobs.set_cover(profile_id, video_id, request.cover_path)
+        if request.youtube_video_type:
+            self.jobs.set_youtube_video_type(profile_id, video_id, request.youtube_video_type)
         if request.use_supplied_caption:
             self.jobs.set_caption(profile_id, video_id, request.description)
             job = self.jobs.get_job(profile_id, video_id) or job
@@ -380,6 +395,7 @@ class ExtensionUploadService:
                     profile,
                     list(job.get("enabled_platforms") or []),
                 )
+                profile = self._with_youtube_video_type(profile, str(job.get("youtube_video_type") or ""))
                 video = DouyinVideo(**dict(job.get("video") or {}))
                 source = {
                     "source_key": source_key,
@@ -414,6 +430,7 @@ class ExtensionUploadService:
             profile,
             list(current.get("enabled_platforms") or []),
         )
+        profile = self._with_youtube_video_type(profile, str(current.get("youtube_video_type") or ""))
         video = DouyinVideo(**dict(current.get("video") or {}))
         source = {
             "source_key": LOCAL_SOURCE_KEY,
@@ -446,6 +463,7 @@ class ExtensionUploadService:
             profile,
             list(current.get("enabled_platforms") or []),
         )
+        profile = self._with_youtube_video_type(profile, str(current.get("youtube_video_type") or ""))
         video = DouyinVideo(**dict(current.get("video") or {}))
         source = {
             "source_key": str(current.get("source_key") or ""),

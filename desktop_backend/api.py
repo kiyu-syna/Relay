@@ -72,6 +72,7 @@ from application.publishing.manual_publish_service import (
 from application.publishing.calendar_service import CalendarService
 from application.publishing.douyin_selection_service import DouyinSelectionService
 from application.discovery.edit_batches import EditBatchService
+from application.engagement.comment_service import CommentService
 from application.discovery.service import DiscoveryService
 from application.discovery.translate import translate_many
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
@@ -86,6 +87,9 @@ PROFILE_DIR = Path(config.BASE_DIR) / "profile_automation" / "profiles"
 LOG_FILE = logs_dir() / "system.log"
 SETTINGS_FILE = Path(config.SETTINGS_FILE)
 SETTINGS_KEYS = {
+    "BROWSER_HEADLESS",
+    "LOGIN_CHECK_ENABLED",
+    "LOGIN_CHECK_INTERVAL_MINUTES",
     "API_URL",
     "MAX_CONCURRENT_DOWNLOADS",
     "MAX_CONCURRENT_FFMPEG",
@@ -113,6 +117,7 @@ class ApiContext:
         local_profiles: LocalProfileSetupService | None = None,
         assistant: AiAssistantService | None = None,
         discovery: DiscoveryService | None = None,
+        comments: CommentService | None = None,
     ):
         self.token = token
         self.jobs = job_store or VideoJobStore()
@@ -132,12 +137,14 @@ class ApiContext:
         self.discovery = discovery or DiscoveryService(self.douyin_selections, translator=translate_many)
         self.edits = EditBatchService(self.discovery)
         self.assistant = assistant or AiAssistantService()
+        self.comments = comments or CommentService(profiles=self.profiles)
 
     def start_background_services(self) -> None:
         from services.runtime.runtime_maintenance_service import run_runtime_maintenance
         resumed_imported_jobs = self.extension_uploads.resume_pending_jobs()
         self.manual_publish.start_scheduler()
         self.discovery.start_scheduler()
+        self.comments.start_scheduler()
         if resumed_imported_jobs:
             from core.utils import logger
 
@@ -243,6 +250,7 @@ def create_app(
     local_profile_setup_service: LocalProfileSetupService | None = None,
     ai_assistant_service: AiAssistantService | None = None,
     discovery_service: DiscoveryService | None = None,
+    comment_service: CommentService | None = None,
     start_background_services: bool = False,
 ) -> FastAPI:
     context = ApiContext(
@@ -257,6 +265,7 @@ def create_app(
         local_profiles=local_profile_setup_service,
         assistant=ai_assistant_service,
         discovery=discovery_service,
+        comments=comment_service,
     )
     if start_background_services:
         context.start_background_services()
@@ -309,6 +318,7 @@ def create_app(
         assistant,
         browser,
         calendar as calendar_routes,
+        comments as comment_routes,
         discovery as discovery_routes,
         edit_batches,
         extension,
@@ -336,6 +346,7 @@ def create_app(
     media_ingest.register_routes(app, context, protected, media_protected)
     discovery_routes.register_routes(app, context, protected)
     edit_batches.register_routes(app, context, protected)
+    comment_routes.register_routes(app, context, protected)
     calendar_routes.register_routes(app, context, protected, calendar=context.calendar)
     system.register_routes(app, protected, APP_VERSION=APP_VERSION)
     assistant.register_routes(app, context, protected)

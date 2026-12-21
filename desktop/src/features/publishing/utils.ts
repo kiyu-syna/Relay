@@ -2,7 +2,7 @@ import type { Job, PlatformKey } from "../../shared/types";
 
 export const PLATFORM_LABELS: Record<PlatformKey, string> = {
   tiktok: "TikTok",
-  youtube: "YouTube Shorts",
+  youtube: "YouTube",
   facebook: "Facebook Reels",
   x: "X",
   instagram: "Instagram Reels",

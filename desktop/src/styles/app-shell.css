@@ -1,4 +1,15 @@
-.window-titlebar { position: fixed; z-index: 999; top: 0; right: 0; left: 0; height: 32px; display: flex; align-items: stretch; gap: 10px; padding-left: 10px; background: var(--chrome); border-bottom: 1px solid var(--border); color: var(--text-2); -webkit-app-region: drag; }.window-title-copy { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: var(--text); }.window-title-copy img { width: 18px; height: 18px; object-fit: contain; }.window-controls { height: 100%; display: flex; margin-left: 6px; -webkit-app-region: no-drag; }.window-controls button { width: 44px; height: 100%; display: grid; place-items: center; border: 0; border-radius: 0; color: var(--text-2); background: transparent; cursor: pointer; font-family: "Segoe UI", sans-serif; font-size: 16px; font-weight: 400; line-height: 1; }.window-controls button:nth-child(2) { font-size: 14px; }.window-controls button:hover { color: var(--text); background: var(--surface-3); }.window-controls .window-close { font-size: 20px; }.window-controls .window-close:hover { color: #fff; background: #c93a45; }
+.window-titlebar { position: fixed; z-index: 999; top: 0; right: 0; left: 0; height: 32px; display: flex; align-items: stretch; gap: 10px; padding-left: 10px; background: var(--chrome); border-bottom: 1px solid var(--border); color: var(--text-2); -webkit-app-region: drag; }
+.window-title-copy { display: flex; align-items: center; flex-shrink: 0; gap: 7px; font-size: 12.5px; font-weight: 700; color: var(--text); }
+.window-title-copy img { width: 18px; height: 18px; object-fit: contain; }
+.window-controls { align-self: stretch; display: flex; flex: 0 0 auto; margin-left: 6px; -webkit-app-region: no-drag; }
+.window-controls button { display: grid; place-items: center; flex: 0 0 46px; width: 46px; min-width: 46px; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; color: var(--text-2); background: transparent; cursor: default; -webkit-app-region: no-drag; }
+.window-controls svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1; pointer-events: none; }
+.window-controls button:hover { color: var(--text); background: var(--surface-3); }
+.window-controls button:active { background: var(--surface-2); }
+.window-controls button:focus-visible { outline: 1px solid var(--accent); outline-offset: -3px; }
+.window-controls .window-close:hover { color: #fff; background: #c42b1c; }
+.window-controls .window-close:active { color: #fff; background: #a82418; }
+
 
 /* Shell: title bar / top bar / content / log dock / status bar. */
 .app-shell { height: 100%; min-height: 0; padding-top: 32px; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; background: var(--app); }
@@ -28,8 +39,6 @@
 .page-fill:not([hidden]) { height: 100%; }
 /* A page that fills the window reaches its bottom edge: no empty strip under it. */
 .content-scroll:has(> .page-fill:not([hidden])) { padding-bottom: 0; }
-.content-scroll::-webkit-scrollbar, .table-wrap::-webkit-scrollbar, .log-view::-webkit-scrollbar, .profile-log-stream::-webkit-scrollbar, .profile-editor::-webkit-scrollbar { width: 10px; height: 10px; }
-.content-scroll::-webkit-scrollbar-thumb, .table-wrap::-webkit-scrollbar-thumb, .log-view::-webkit-scrollbar-thumb, .profile-log-stream::-webkit-scrollbar-thumb, .profile-editor::-webkit-scrollbar-thumb { background: var(--border-strong); border: 3px solid transparent; background-clip: padding-box; border-radius: 5px; }
 
 /* View switch inside a workspace (Publish: queue / calendar). */
 .publish-workspace { display: grid; gap: 8px; }

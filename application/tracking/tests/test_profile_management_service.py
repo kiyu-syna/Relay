@@ -36,6 +36,17 @@ class ProfileManagementServiceTests(unittest.TestCase):
         self.assertEqual(loaded["tracking_sources"][0]["sec_uid"], "source-a")
         self.assertNotIn("channel_id", loaded["youtube"])  # obsolete key is dropped on save
 
+    def test_youtube_video_type_defaults_to_shorts_and_saves_regular(self):
+        profile = self._profile("1")
+        self.assertEqual(self.service.save("1", profile)["youtube"]["video_type"], "shorts")
+        profile["youtube"]["video_type"] = "regular"
+        self.assertEqual(self.service.save("1", profile)["youtube"]["video_type"], "regular")
+        self.assertEqual(self.service.load("1")["youtube"]["video_type"], "regular")
+
+        profile["youtube"]["video_type"] = "invalid"
+        with self.assertRaisesRegex(ValueError, "Kiểu video YouTube"):
+            self.service.save("1", profile)
+
     def test_daily_limit_per_platform_defaults_to_zero_and_is_never_negative(self):
         profile = self._profile("1")
         self.assertEqual(self.service.save("1", profile)["youtube"]["daily_limit"], 0)

@@ -21,6 +21,10 @@ else:
 SETTINGS_FILE = os.path.join(BASE_DIR, "config", "settings.json")
 
 def load_settings():
+    try:
+        login_check_minutes = int(os.environ.get("RELAY_LOGIN_CHECK_MINUTES", "30") or 0)
+    except ValueError:
+        login_check_minutes = 30
     default_settings = {
         "API_URL": "http://127.0.0.1:1010",
         "MAX_CONCURRENT_DOWNLOADS": 5,
@@ -28,6 +32,9 @@ def load_settings():
         "MAX_CONCURRENT_UPLOADS": 3,
         "UI_THEME": "system",
         "UI_LANGUAGE": "vi",
+        "BROWSER_HEADLESS": True,
+        "LOGIN_CHECK_ENABLED": login_check_minutes > 0,
+        "LOGIN_CHECK_INTERVAL_MINUTES": max(5, min(1440, login_check_minutes)) if login_check_minutes > 0 else 30,
     }
     
     if os.path.exists(SETTINGS_FILE):

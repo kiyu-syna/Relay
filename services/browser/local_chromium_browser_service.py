@@ -296,7 +296,9 @@ def _launch_args(
         disabled_features.extend(("OptimizationHints", "MediaRouter", "Translate", "AutofillServerCommunication"))
     args.append("--disable-features=" + ",".join(dict.fromkeys(disabled_features)))
     if config.background and (safe_mode or not config.headless) and not visible:
-        args.extend(("--window-position=80,60", "--window-size=1280,720"))
+        # Fingerprint Chromium and safe-mode recovery require a headed browser.
+        # Keep those fallback windows minimized when the common mode is hidden.
+        args.extend(("--start-minimized", "--window-position=80,60", "--window-size=1280,720"))
     elif visible:
         args.append("--window-size=1280,900")
     elif config.headless:

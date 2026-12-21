@@ -138,6 +138,7 @@ class ExtensionJobPayload(BaseModel):
 class ManualPublishTargetPayload(BaseModel):
     profile_id: str = Field(min_length=1, pattern=r"^\d+$")
     platforms: list[str] = Field(min_length=1, max_length=5)
+    youtube_video_type: Literal["shorts", "regular"] | None = None
 
 
 class ManualPublishItemPayload(BaseModel):

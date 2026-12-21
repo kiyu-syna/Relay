@@ -305,7 +305,8 @@ class LocalChromiumBrowserServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             profile, _, _ = self._profile_copy(Path(directory))
             profile["browser"]["headless"] = False
-            self.assertFalse(service.resolve_local_chromium_config(profile).headless)
+            with patch("services.browser.local_chromium_config.app_config.settings", {"BROWSER_HEADLESS": False}):
+                self.assertFalse(service.resolve_local_chromium_config(profile).headless)
             profile["browser"]["force_headless"] = True
             self.assertTrue(service.resolve_local_chromium_config(profile).headless)
 
@@ -336,7 +337,8 @@ class LocalChromiumBrowserServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             profile, _, _ = self._profile_copy(Path(directory))
             profile["browser"].update({"headless": False, "background": True})
-            config = service.resolve_local_chromium_config(profile)
+            with patch("services.browser.local_chromium_config.app_config.settings", {"BROWSER_HEADLESS": False}):
+                config = service.resolve_local_chromium_config(profile)
 
             options = service.local_chromium_launch_options(
                 config,
@@ -345,18 +347,37 @@ class LocalChromiumBrowserServiceTests(unittest.TestCase):
 
             self.assertNotIn("user_agent", options)
 
-    def test_background_window_opens_on_screen(self):
+    def test_common_visible_mode_ignores_old_background_preference(self):
         with tempfile.TemporaryDirectory() as directory:
             profile, _, _ = self._profile_copy(Path(directory))
             profile["browser"].update({"headless": False, "background": True})
-            config = service.resolve_local_chromium_config(profile)
+            with patch("services.browser.local_chromium_config.app_config.settings", {"BROWSER_HEADLESS": False}):
+                config = service.resolve_local_chromium_config(profile)
 
             args = service.local_chromium_launch_options(config)["args"]
 
             positions = [a for a in args if a.startswith("--window-position=")]
-            self.assertEqual(positions, ["--window-position=80,60"])
-            for value in positions[0].split("=", 1)[1].split(","):
-                self.assertGreaterEqual(int(value), 0)
+            self.assertEqual(positions, [])
+            self.assertNotIn("--start-minimized", args)
+            self.assertFalse(config.background)
+
+    def test_common_visibility_overrides_legacy_per_profile_mode_and_defaults_to_hidden(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile, _, _ = self._profile_copy(Path(directory))
+            profile["browser"].update(headless=False, background=False)
+            with patch("services.browser.local_chromium_config.app_config.settings", {}):
+                self.assertTrue(service.resolve_local_chromium_config(profile).headless)
+            profile["browser"].update(headless=True, background=True)
+            with patch("services.browser.local_chromium_config.app_config.settings", {"BROWSER_HEADLESS": False}):
+                config = service.resolve_local_chromium_config(profile)
+                self.assertFalse(config.headless)
+                self.assertFalse(config.background)
+            with patch("services.browser.local_chromium_config.app_config.settings", {"BROWSER_HEADLESS": True}):
+                config = service.resolve_local_chromium_config(profile)
+                self.assertTrue(config.headless)
+                self.assertFalse(service.local_chromium_launch_options(config, visible=True)["headless"])
+                self.assertIn("--start-minimized", service.local_chromium_launch_options(config, safe_mode=True)["args"])
+                self.assertNotIn("--start-minimized", service.local_chromium_launch_options(config, visible=True)["args"])
 
     def test_crash_output_is_summarized_in_vietnamese(self):
         noisy_error = """BrowserType.launch_persistent_context: Target page, context or browser has been closed

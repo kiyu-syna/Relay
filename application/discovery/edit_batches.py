@@ -10,11 +10,9 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import sys
 import threading
 import time
 import uuid
-import webbrowser
 from pathlib import Path
 from typing import Any, Callable
 
@@ -32,10 +30,9 @@ FINAL_VIDEO_STATES = {"done", "failed", "cancelled"}
 
 
 def _open_dynacut(url: str) -> None:
-    if sys.platform == "win32":
-        os.startfile(url)  # noqa: S606 - a dynacut:// address built here, not user input
-    else:
-        webbrowser.open(url)
+    from urllib.parse import parse_qs, urlsplit
+    from services.integrations.dynacut_runtime import runtime
+    runtime.open_batch(parse_qs(urlsplit(url).query)["id"][0])
 
 
 def _percent(value: Any) -> int:
@@ -79,6 +76,9 @@ class EditBatchService:
         batches = [item for item in batches if item.get("status") != "setup" or item.get("started")]
         # A download that was running when Relay closed is not running any more.
         for batch in batches:
+            # Embedded pages belong to a live host, never to a restored process.
+            batch["runner_url"] = ""
+            batch["panel_url"] = ""
             if batch.get("status") != "downloading":
                 continue
             batch["status"] = "cancelled"
@@ -108,6 +108,9 @@ class EditBatchService:
             for batch in self.batches:
                 copy = json.loads(json.dumps(batch))
                 copy.pop("items", None)
+                if copy["status"] == "setup" and now - float(copy.get("seen_at") or 0) > PANEL_SILENT_SECONDS:
+                    copy["panel_url"] = ""
+                    copy["runner_url"] = ""
                 if copy["status"] == "running" and now - float(copy.get("seen_at") or 0) > SILENT_AFTER_SECONDS:
                     copy["status"] = "interrupted"
                 shown.append(copy)
@@ -251,7 +254,7 @@ class EditBatchService:
         return {"id": batch_id, "status": status, "output_dir": output_dir, "videos": videos}
 
     def report(
-        self, batch_id: str, status: str, videos: list[dict[str, Any]], message: str = "", panel_url: str = ""
+        self, batch_id: str, status: str, videos: list[dict[str, Any]], message: str = "", panel_url: str | None = None, runner_url: str | None = None
     ) -> None:
         with self._lock:
             batch = self._find_locked(batch_id)
@@ -280,10 +283,18 @@ class EditBatchService:
                 batch["status"] = status
             batch["message"] = str(message or "")[:300]
             # Only a page on this computer is ever shown inside Relay.
-            if panel_url.startswith("http://127.0.0.1:"):
-                batch["panel_url"] = panel_url
+            if panel_url is not None:
+                from urllib.parse import urlsplit
+                parsed = urlsplit(panel_url)
+                batch["panel_url"] = panel_url if parsed.scheme == "http" and parsed.hostname == "127.0.0.1" else ""
             if batch["status"] != "setup":
                 batch["panel_url"] = ""
+            if runner_url is not None:
+                from urllib.parse import urlsplit
+                parsed = urlsplit(runner_url)
+                batch["runner_url"] = runner_url if parsed.scheme == "http" and parsed.hostname == "127.0.0.1" else ""
+            if batch["status"] in {"done", "cancelled"}:
+                batch["runner_url"] = ""
             batch["seen_at"] = self.clock()
             self._save_locked()
 
