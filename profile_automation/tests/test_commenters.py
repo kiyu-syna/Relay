@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from profile_automation.commenters import adapter_for
@@ -102,3 +104,115 @@ def test_facebook_created_comment_id_matches_our_text_only():
     assert created_comment_id(payload, "Đoạn này edit", parent_id="Y29tbWVudDoxXzE=") == "Y29tbWVudDoxXzI="
     assert created_comment_id(payload, "Chữ khác") == ""
     assert created_comment_id(None, "x") == ""
+
+
+# -- CAPTCHA: a person may solve it, Relay never does ---------------------------------------------------------------
+def test_captcha_waits_for_the_person_when_someone_is_asked(monkeypatch):
+    from profile_automation.commenters import base
+
+    showing = {"value": True}
+
+    async def present(page):
+        return showing["value"]
+
+    monkeypatch.setattr(base, "is_captcha_present", present)
+
+    async def scenario(answer):
+        asked = []
+
+        async def waiter(page):
+            asked.append(page)
+            return answer
+
+        token = base.captcha_waiter.set(waiter)
+        try:
+            await base.check_captcha("page")
+        finally:
+            base.captcha_waiter.reset(token)
+        return asked
+
+    assert asyncio.run(scenario(True)) == ["page"]  # solved: the work goes on
+    with pytest.raises(base.CommentBlocked):
+        asyncio.run(scenario(False))
+    with pytest.raises(base.CommentBlocked):
+        asyncio.run(base.check_captcha("page"))  # nobody to ask
+    showing["value"] = False
+    assert asyncio.run(scenario(False)) == []  # no CAPTCHA: nobody is bothered
+
+
+def test_wait_until_solved_needs_two_clear_checks(monkeypatch):
+    from profile_automation.commenters import base
+
+    answers = iter([True, False, True, False, False])
+
+    async def present(page):
+        return next(answers, False)
+
+    monkeypatch.setattr(base, "is_captcha_present", present)
+    assert asyncio.run(base.wait_until_solved("page", 5, poll=0.01)) is True
+
+    async def always(page):
+        return True
+
+    monkeypatch.setattr(base, "is_captcha_present", always)
+    assert asyncio.run(base.wait_until_solved("page", 0.05, poll=0.01)) is False
+
+
+def test_tiktok_post_list_carries_the_comment_count():
+    from profile_automation.commenters.tiktok import parse_item_list
+
+    [post] = parse_item_list({"itemList": [{"id": "7", "author": {"uniqueId": "a"}, "stats": {"commentCount": 3}}]})
+    assert post.comments == 3
+    [unknown] = parse_item_list({"itemList": [{"id": "8", "author": {"uniqueId": "a"}}]})
+    assert unknown.comments == -1
+
+
+STUDIO_ANSWER = {
+    "hasMore": False,
+    "cursor": "",
+    "comments": [
+        {
+            "commentId": "7721688589230768904",
+            "user": {"uid": "71", "uniqueId": "kiyora_dyna", "nickname": "Tại sao vậy?"},
+            "text": "Muse chân thật phết",
+            "item": {"itemId": "7721635437000805650", "desc": "Muse Diff", "commentCount": "1", "createTime": "1797833365"},
+            "createTime": 1797845737,
+            "replyCount": 0,
+        },
+        {
+            "commentId": "7721650881373258517",
+            "user": {"uid": "77", "uniqueId": "quocbaole443", "nickname": "quocbaole443"},
+            "text": "Chuẩn luôn",
+            "item": {"itemId": "7721325367662824756", "desc": "Rainy Love", "commentCount": "0", "createTime": "1797761172"},
+            "createTime": 1797836980,
+        },
+        {"commentId": "", "text": "no id", "item": {"itemId": "1"}},
+        "junk",
+    ],
+}
+
+
+def test_tiktok_studio_rows_name_their_video_and_mark_own_comments():
+    from profile_automation.commenters.tiktok import parse_studio_comments
+
+    rows = parse_studio_comments(STUDIO_ANSWER, "QuocBaoLe443")
+    assert [(post.id, comment.id) for post, comment in rows] == [
+        ("7721635437000805650", "7721688589230768904"),
+        ("7721325367662824756", "7721650881373258517"),
+    ]
+    post, comment = rows[0]
+    assert post.url == "https://www.tiktok.com/@QuocBaoLe443/video/7721635437000805650" == comment.post_url
+    assert post.comments == 1 and post.created_at == 1797833365 and post.text == "Muse Diff"
+    assert comment.author_id == "kiyora_dyna" and comment.created_at == 1797845737 and not comment.mine and not comment.is_reply
+    assert rows[1][1].mine
+    assert parse_studio_comments(STUDIO_ANSWER, "") == []  # without the account the links cannot be built
+
+
+def test_tiktok_comment_answers_of_another_video_are_ignored():
+    from profile_automation.commenters.tiktok import _answer_for
+
+    base = "https://www.tiktok.com/api/comment/list/?aid=1988"
+    assert _answer_for({"url": base + "&aweme_id=111", "json": {}}, "111")
+    assert not _answer_for({"url": base + "&aweme_id=222", "json": {}}, "111")
+    assert not _answer_for({"url": base, "json": {"comments": [{"aweme_id": "222"}]}}, "111")
+    assert _answer_for({"url": base, "json": {"comments": [{"aweme_id": "111"}]}}, "111")

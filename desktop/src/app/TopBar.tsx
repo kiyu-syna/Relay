@@ -4,6 +4,7 @@ import { useI18n } from "../shared/i18n";
 import type { BrowserDiagnosticHistory, PublisherReadiness, RuntimeSnapshot } from "../shared/types";
 import { createWorkspaces } from "./navigation";
 import type { PageKey } from "./types";
+import CommentAlert from "./CommentAlert";
 import UpdateNotice from "./UpdateNotice";
 
 interface TopBarProps {
@@ -71,6 +72,7 @@ export default function TopBar({ page, logsOpen, onPage, onToggleLogs, onSignInN
             {l("Cần đăng nhập", "Sign-in needed", "需要登录")} <b>{signedOut.length}</b>
           </button>
         )}
+        <CommentAlert onOpen={() => onPage("comments")} />
         <UpdateNotice />
         <nav className="topbar-tabs topbar-system" role="tablist">
           {workspaces.filter((item) => SYSTEM_PAGES.includes(item.key)).map(renderTab)}

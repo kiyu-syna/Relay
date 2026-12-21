@@ -8,7 +8,7 @@ import pytest
 from application.engagement import comment_ai
 from application.engagement.comment_service import CommentService, ProfileBusy, in_quiet_hours, quiet_end_after
 from application.engagement.comment_store import CommentStore
-from profile_automation.commenters.base import Comment, CommentBlocked, CommentUnavailable, OwnAccount, Post, SendOutcome
+from profile_automation.commenters.base import Comment, CommentBlocked, CommentUnavailable, NotSupported, OwnAccount, Post, SendOutcome
 
 NOON = datetime(2026, 12, 21, 12, 0, 0).timestamp()
 POST = "https://www.tiktok.com/@me/video/7000000000000000001"
@@ -42,6 +42,7 @@ class FakeAdapter:
         self.raise_on_send = None
         self.submit_before_raise = False
         self.own_calls = 0
+        self.reads = 0
 
     async def own_account(self, page):
         self.own_calls += 1
@@ -57,6 +58,7 @@ class FakeAdapter:
         ]
 
     async def read_comments(self, page, post_url, limit=30, own_handle=""):
+        self.reads += 1
         return [Comment(**{**c.to_dict(), "mine": c.author_id == own_handle}) for c in self.comments]
 
     async def describe_post(self, page, post_url):
@@ -104,6 +106,7 @@ def env(tmp_path):
         clock=clock,
         rng=random.Random(7),
     )
+    service.read_gap = service.read_rest = (0.0, 0.0)
     return service, clock, adapter, browser, ai_calls
 
 
@@ -157,6 +160,36 @@ def test_reply_rule_skips_own_short_and_reply_comments_and_writes_drafts(env):
     # The second run finds the same comments and makes nothing new; own account is cached.
     assert service.run_rule(rule["id"])["created"] == 0
     assert adapter.own_calls == 1
+
+
+def test_one_post_that_will_not_open_does_not_sink_the_run(env):
+    service, clock, adapter, browser, _ = env
+    other = "https://www.tiktok.com/@me/video/7000000000000000009"
+
+    async def two_posts(page, profile_url, limit=10):
+        return [Post(url=other, id="9", author="me"), Post(url=POST, id="7000000000000000001", author="me")]
+
+    real_read = adapter.read_comments
+
+    async def flaky_read(page, post_url, limit=30, own_handle=""):
+        if post_url == other:
+            raise TimeoutError("Locator.scroll_into_view_if_needed: Timeout 5000ms exceeded")
+        return await real_read(page, post_url, limit, own_handle)
+
+    adapter.list_posts, adapter.read_comments = two_posts, flaky_read
+    rule = reply_rule(service, min_length=3, scope="top_only")
+    assert service.run_rule(rule["id"])["created"] == 1  # the other post was still read
+    assert not service.overview()["rules"][0].get("last_error")
+
+    async def always_fails(page, post_url, limit=30, own_handle=""):
+        raise TimeoutError("trang không mở")
+
+    adapter.read_comments = always_fails
+    try:
+        service.run_rule(rule["id"])
+    except Exception:  # noqa: BLE001 - only the error kept on the rule matters here
+        pass
+    assert "trang không mở" in service.overview()["rules"][0]["last_error"]
 
 
 def test_ai_failure_falls_back_to_templates_and_stops_asking(env, tmp_path):
@@ -327,20 +360,104 @@ def test_error_after_submit_is_uncertain_before_submit_is_retried(env):
     assert service.store.read(lambda d: d["tasks"][other["id"]]["status"]) == "failed"
 
 
-def test_block_stops_the_account_until_resumed(env):
+def test_captcha_rests_the_account_longer_each_time_then_tries_again(env):
     service, clock, adapter, *_ = env
+    notices = []
+    service._notify = lambda title, text: notices.append((title, text))
     adapter.raise_on_send = CommentBlocked("captcha", "CAPTCHA")
     rule, task = approved_task(service, clock)
     service.tick()
     state = service.store.read(lambda d: d)
     assert state["tasks"][task["id"]]["status"] == "pending"
-    assert "5:tiktok" in state["blocks"]
-    clock.now += 3600
-    assert service.tick() is False  # held while blocked
+    block = state["blocks"]["5:tiktok"]
+    assert block["until"] and block["level"] == 1 and "nghỉ đến" in block["message"]
+    assert notices and "gặp CAPTCHA" in notices[-1][0] and "nghỉ đến" in notices[-1][1]
+    assert service.alerts()["stopped"][0]["kind"] == "captcha"
+    clock.now += 20 * 60
+    assert service.tick() is False  # resting: 30 minutes for the first CAPTCHA
+    clock.now += 11 * 60
+    service.tick()  # the rest is over: it tries again and meets the CAPTCHA again
+    second = service.store.read(lambda d: d["blocks"]["5:tiktok"])
+    assert second["level"] == 2 and service._now() + 7000 < datetime.fromisoformat(second["until"]).timestamp()
+    # Solved by hand: "Tiếp tục" lets it go at once, and three calm runs forget the past CAPTCHAs.
     adapter.raise_on_send = None
     service.resume_account("5", "tiktok")
     service.tick()
     assert service.store.read(lambda d: d["tasks"][task["id"]]["status"]) == "done"
+    for _ in range(3):
+        clock.now += 3600
+        service.run_rule(rule["id"])
+    assert "5:tiktok" not in service.store.read(lambda d: d["risk"])
+    assert service.alerts() == {"attention": None, "stopped": []}
+
+
+def test_sign_in_block_waits_for_resume(env):
+    service, clock, adapter, *_ = env
+    adapter.raise_on_send = CommentBlocked("login", "Hết phiên")
+    rule, task = approved_task(service, clock)
+    service.tick()
+    assert service.store.read(lambda d: d["blocks"]["5:tiktok"]["until"]) == ""
+    clock.now += 3 * 86400
+    assert service.tick() is False
+    adapter.raise_on_send = None
+    service.resume_account("5", "tiktok")
+    service.tick()
+    assert service.store.read(lambda d: d["tasks"][task["id"]]["status"]) == "done"
+
+
+def test_captchas_on_two_accounts_of_one_network_rest_the_whole_network(env):
+    service, clock, *_ = env
+    reply_rule(service)
+    reply_rule(service, profile_id="6")
+    service._block("5", "tiktok", CommentBlocked("captcha", "CAPTCHA"))
+    clock.now += 300
+    service._block("6", "tiktok", CommentBlocked("captcha", "CAPTCHA"))
+    blocks = service.store.read(lambda d: d["blocks"])
+    assert blocks["5:tiktok"]["kind"] == "network"
+    assert datetime.fromisoformat(blocks["5:tiktok"]["until"]).timestamp() >= clock.now + 7000
+    assert blocks["6:tiktok"]["kind"] == "captcha"
+
+
+def test_long_stretch_of_work_earns_a_rest(env):
+    service, clock, adapter, *_ = env
+    rule, task = approved_task(service, clock)
+    service._after_browser("5", "tiktok", loads=15)
+    account = service.overview()["accounts"][0]
+    assert account["rest_until"]
+    assert service.tick() is False
+    clock.now += 300
+    assert service.tick() is True
+
+
+def test_posts_without_new_comments_are_not_opened(env):
+    service, clock, adapter, *_ = env
+    count = {"value": 4}
+
+    async def posts(page, profile_url, limit=10):
+        return [Post(url=POST, id="7000000000000000001", author="me", comments=count["value"])]
+
+    adapter.list_posts = posts
+    rule = reply_rule(service, max_per_run=1)
+    service.run_rule(rule["id"])
+    assert adapter.reads == 1
+    # Two comments were left over by the limit of one per run: the post is read again.
+    clock.now += 1800
+    service.run_rule(rule["id"])
+    assert adapter.reads == 2
+    service.run_rule(rule["id"])
+    assert adapter.reads == 3
+    clock.now += 1800
+    summary = service.run_rule(rule["id"])["summary"]
+    assert adapter.reads == 3 and "1 bài chưa có bình luận mới" in summary
+    count["value"] = 5
+    service.run_rule(rule["id"])
+    assert adapter.reads == 4
+    clock.now += 3 * 3600 + 60  # even an unchanged count is read in full every few hours
+    service.run_rule(rule["id"])
+    assert adapter.reads == 5
+    # A preview always reads.
+    service.preview_rule({**rule})
+    assert adapter.reads == 6
 
 
 def test_unavailable_post_fails_without_retry_and_three_failures_pause_rule(env):
@@ -418,3 +535,54 @@ def test_store_rolls_back_a_failed_write(tmp_path):
     with pytest.raises(ValueError):
         store.update(bad)
     assert store.read(lambda d: list(d["rules"])) == ["a"]
+
+
+def test_reply_rule_reads_every_comment_from_one_page_when_the_platform_has_one(env):
+    service, clock, adapter, *_ = env
+    other = "https://www.tiktok.com/@me/video/7000000000000000002"
+    old = "https://www.tiktok.com/@me/video/7000000000000000003"
+    calls = {"all": 0, "list": 0}
+
+    def row(url, vid, created, cid, author):
+        return (Post(url=url, id=vid, author="me", created_at=created), Comment(id=cid, post_url=url, text="Hay quá bạn ơi", author=author, author_id=author))
+
+    async def read_all(page, own_handle, limit=200):
+        calls["all"] += 1
+        assert own_handle == "me"
+        return [row(POST, "7000000000000000001", 300, "a1", "an"), row(other, "7000000000000000002", 200, "b1", "binh"), row(old, "7000000000000000003", 100, "c1", "chi")]
+
+    async def no_list(page, profile_url, limit=10):
+        calls["list"] += 1
+        return []
+
+    adapter.read_all_comments, adapter.list_posts = read_all, no_list
+    rule = reply_rule(service, recent_posts=2)
+    result = service.run_rule(rule["id"])
+    assert result["created"] == 2 and calls == {"all": 1, "list": 0} and adapter.reads == 0
+    assert {t["post_url"] for t in tasks(service)} == {POST, other}  # the oldest video is outside "2 newest"
+    assert {t["target_comment"]["post_url"] for t in tasks(service)} == {POST, other}
+
+
+@pytest.mark.parametrize("failure", [NotSupported("no studio"), TimeoutError("page changed")])
+def test_reply_rule_falls_back_to_reading_post_by_post(env, failure):
+    service, clock, adapter, *_ = env
+
+    async def broken(page, own_handle, limit=200):
+        raise failure
+
+    adapter.read_all_comments = broken
+    rule = reply_rule(service, min_length=3, scope="top_only")
+    assert service.run_rule(rule["id"])["created"] == 1 and adapter.reads == 1
+
+
+def test_captcha_on_the_one_page_list_stops_the_account(env):
+    service, clock, adapter, *_ = env
+
+    async def captcha(page, own_handle, limit=200):
+        raise CommentBlocked("captcha", "CAPTCHA")
+
+    adapter.read_all_comments = captcha
+    rule = reply_rule(service)
+    with pytest.raises(CommentBlocked):
+        service.run_rule(rule["id"])
+    assert adapter.reads == 0 and "5:tiktok" in service.store.read(lambda d: d["blocks"])

@@ -1,7 +1,7 @@
-import { AlertCircle, Moon, Play, ShieldAlert } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
-import { request } from "../../shared/api/client";
-import { SkeletonRows } from "../../shared/components/Common";
+import { AlertCircle, CheckCircle2, Moon, Play, ShieldAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { formatDateTime, request } from "../../shared/api/client";
+import { EmptyState, SkeletonRows } from "../../shared/components/Common";
 import { PlatformLogo, PLATFORM_NAME } from "../../shared/components/PlatformLogo";
 import { usePolling } from "../../shared/hooks/usePolling";
 import { useI18n } from "../../shared/i18n";
@@ -31,6 +31,13 @@ export default function CommentsPage() {
   const profileList = useMemo(() => profiles.data?.profiles || [], [profiles.data]);
   const profileNames = useMemo(() => Object.fromEntries(profileList.map((item) => [item.id, item.name || `#${item.id}`])), [profileList]);
   const refresh = overview.refresh;
+
+  // A "done" note fades on its own; errors stay until the next action.
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
 
   const act = useCallback(
     async (key: string, path: string, body: unknown = {}, done = "") => {
@@ -73,93 +80,124 @@ export default function CommentsPage() {
 
   return (
     <div className="page-stack publish-page cm-page">
-      <header className="cm-header">
-        <div className="pq-heading">
-          <h2 className="pq-title">{l("Bình luận", "Comments", "评论")}</h2>
-          {data?.activity && <span className="cm-activity">{data.activity}</span>}
-          {data?.quiet_now && (
-            <span className="cm-quiet" title={l("Trong giờ nghỉ Relay không gửi bình luận.", "Relay sends nothing during quiet hours.", "静默时段不发送评论。")}>
-              <Moon size={13} />
-              {l("Giờ nghỉ", "Quiet hours", "静默时段")}
-            </span>
-          )}
-        </div>
-        <div className="pq-filters" role="tablist" aria-label={l("Phần", "Section", "部分")}>
-          {views.map(([key, label, badge]) => (
-            <button key={key} role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => setView(key)}>
-              {label}
-              {badge > 0 && <b className="mono">{badge}</b>}
-            </button>
-          ))}
-        </div>
-        {data && (
-          <label className="switch-row cm-master" title={l("Tắt để dừng mọi việc gửi và mọi quy tắc.", "Turn off to stop all sending and every rule.", "关闭以停止所有发送和规则。")}>
-            <input
-              type="checkbox"
-              checked={data.settings.enabled}
-              disabled={busy !== ""}
-              onChange={(event) => void act("master", "/api/comments/settings", { enabled: event.target.checked })}
-            />
-            <span>{data.settings.enabled ? l("Tự động đang chạy", "Automation on", "自动化已开启") : l("Tự động đang dừng", "Automation off", "自动化已停止")}</span>
-          </label>
-        )}
-      </header>
-
       {error && (
         <div className="pc-result pc-banner error" role="alert">
-          <AlertCircle size={15} />
-          {error}
+          <AlertCircle size={13} />
+          <span>{error}</span>
         </div>
       )}
-      {message && (
-        <div className="pc-result pc-banner" role="status">
-          {message}
+      {message && !error && (
+        <div className="pc-result pc-banner success" role="status">
+          <CheckCircle2 size={13} />
+          <span>{message}</span>
         </div>
       )}
-      {blocked.map((account) => (
-        <div key={account.key} className="pc-result pc-banner error cm-block" role="alert">
-          <ShieldAlert size={15} />
-          <PlatformLogo platform={account.platform} size={13} />
-          <span>
-            <b>
-              {account.profile_name} · {PLATFORM_NAME[account.platform]}:
-            </b>{" "}
-            {account.block?.message}{" "}
-            {l("Đã dừng gửi cho tài khoản này. Hãy mở hồ sơ, tự xử lý, rồi bấm Tiếp tục.", "Sending is stopped for this account. Open the profile, sort it out, then press Resume.", "已停止该账号的发送。请打开配置处理后点击继续。")}
-          </span>
-          <button
-            className="secondary-button"
-            disabled={busy !== ""}
-            onClick={() => void act(`resume:${account.key}`, "/api/comments/accounts/resume", { profile_id: account.profile_id, platform: account.platform }, l("Đã cho tài khoản chạy tiếp.", "Resumed.", "已继续。"))}
-          >
-            <Play size={14} />
-            {l("Tiếp tục", "Resume", "继续")}
-          </button>
-        </div>
-      ))}
 
-      {!data ? (
-        overview.error ? (
-          <div className="pc-result pc-banner error" role="alert">
-            {overview.error}
+      <section className="pq cm-shell">
+        <header className="pq-toolbar">
+          <div className="pq-heading">
+            <h2 className="pq-title">{l("Bình luận", "Comments", "评论")}</h2>
           </div>
+          <div className="pq-filters" role="tablist" aria-label={l("Phần", "Section", "部分")}>
+            {views.map(([key, label, badge]) => (
+              <button key={key} role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => setView(key)}>
+                {label}
+                {badge > 0 && <b className="mono">{badge}</b>}
+              </button>
+            ))}
+          </div>
+          <span className="cm-status">
+            {data?.quiet_now ? (
+              <span className="cm-quiet" title={l("Trong giờ nghỉ Relay không gửi bình luận.", "Relay sends nothing during quiet hours.", "静默时段不发送评论。")}>
+                <Moon size={13} />
+                {l("Giờ nghỉ", "Quiet hours", "静默时段")}
+              </span>
+            ) : (
+              data?.activity && <span className="cm-activity">{data.activity}</span>
+            )}
+          </span>
+          {data && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={data.settings.enabled}
+              className={`cm-master ${data.settings.enabled ? "on" : ""}`}
+              disabled={busy !== ""}
+              title={l("Tắt để dừng mọi việc gửi và mọi quy tắc.", "Turn off to stop all sending and every rule.", "关闭以停止所有发送和规则。")}
+              onClick={() => void act("master", "/api/comments/settings", { enabled: !data.settings.enabled })}
+            >
+              <span className="cm-master-track" aria-hidden="true" />
+              {data.settings.enabled ? l("Tự động: bật", "Automation on", "自动化：开") : l("Tự động: tắt", "Automation off", "自动化：关")}
+            </button>
+          )}
+        </header>
+
+        {data?.attention && (
+          <div className="pq-note cm-block cm-attention" role="alert">
+            <ShieldAlert size={14} />
+            <PlatformLogo platform={data.attention.platform} size={13} />
+            <span>
+              <b>{l("Cần bạn giải CAPTCHA", "Please solve the CAPTCHA", "请完成验证码")}</b>
+              {" — "}
+              {data.attention.message}
+            </span>
+          </div>
+        )}
+
+        {blocked.map((account) => {
+          const until = account.block?.until;
+          return (
+            <div key={account.key} className={`pq-note cm-block${until ? " cm-resting" : ""}`} role="alert">
+              <ShieldAlert size={14} />
+              <PlatformLogo platform={account.platform} size={13} />
+              <span>
+                <b>
+                  {account.profile_name} · {PLATFORM_NAME[account.platform]}
+                  {until ? ` · ${l("nghỉ đến", "resting until", "休息至")} ${formatDateTime(until)}` : ""}
+                </b>
+                {" — "}
+                {account.block?.message}{" "}
+                {until
+                  ? l(
+                      "Nếu muốn chạy sớm hơn, hãy mở hồ sơ, tự giải CAPTCHA rồi bấm Tiếp tục.",
+                      "To go sooner, open the profile, solve the CAPTCHA yourself, then press Resume.",
+                      "如需提前，请打开配置手动完成验证后点击继续。",
+                    )
+                  : l("Relay đã dừng tài khoản này; hãy mở hồ sơ tự xử lý rồi bấm Tiếp tục.", "This account is stopped; sort it out in the profile, then press Resume.", "已停止该账号；请在配置中处理后点击继续。")}
+              </span>
+              <button
+                className="small-button"
+                disabled={busy !== ""}
+                onClick={() => void act(`resume:${account.key}`, "/api/comments/accounts/resume", { profile_id: account.profile_id, platform: account.platform }, l("Đã cho tài khoản chạy tiếp.", "Resumed.", "已继续。"))}
+              >
+                <Play size={13} />
+                {l("Tiếp tục", "Resume", "继续")}
+              </button>
+            </div>
+          );
+        })}
+
+        {!data ? (
+          overview.error ? (
+            <EmptyState error message={overview.error} />
+          ) : (
+            <SkeletonRows count={5} />
+          )
+        ) : view === "queue" ? (
+          <CommentQueue overview={data} profileNames={profileNames} busy={busy} act={act} />
+        ) : view === "rules" ? (
+          <CommentRules overview={data} profileNames={profileNames} busy={busy} act={act} onEdit={openEditor} />
         ) : (
-          <SkeletonRows count={5} />
-        )
-      ) : view === "queue" ? (
-        <CommentQueue overview={data} profileNames={profileNames} busy={busy} act={act} />
-      ) : view === "rules" ? (
-        <CommentRules overview={data} profileNames={profileNames} busy={busy} act={act} onEdit={openEditor} />
-      ) : (
-        <ManualComposer
-          overview={data}
-          profiles={profileList}
-          onQueued={(text) => {
-            setMessage(text);
-            void refresh();
-          }}
-        />
-      )}
+          <ManualComposer
+            overview={data}
+            profiles={profileList}
+            onQueued={(text) => {
+              setMessage(text);
+              void refresh();
+            }}
+          />
+        )}
+      </section>
 
       {editor && data && (
         <RuleEditor

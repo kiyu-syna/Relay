@@ -116,6 +116,10 @@ def register_routes(app, context, protected) -> None:
     def comments_overview() -> dict:
         return comments.overview()
 
+    @app.get("/api/comments/alerts", dependencies=protected)
+    def comments_alerts() -> dict:
+        return comments.alerts()
+
     @app.post("/api/comments/settings", dependencies=protected)
     def comments_settings(payload: SettingsPayload) -> dict:
         return comments.update_settings(payload.model_dump(exclude_none=True))

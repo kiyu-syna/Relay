@@ -252,7 +252,8 @@ describe("DiscoveryPage", () => {
     expect(firstRow()).toContain("video few");
   });
 
-  describe("watching inside the app", () => {
+  // These walk through the whole watch dialog; on a busy machine they come close to the 5 s default.
+  describe("watching inside the app", { timeout: 20_000 }, () => {
     const dialog = () => screen.queryByRole("dialog", { name: "Watch video" });
 
     it("shows the finished edit beside the original and publishes it from there", async () => {

@@ -2,13 +2,11 @@ import { Eye, Save } from "lucide-react";
 import { useState } from "react";
 import { request } from "../../shared/api/client";
 import { Modal } from "../../shared/components/Common";
-import { PlatformLogo, PLATFORM_NAME } from "../../shared/components/PlatformLogo";
 import { useI18n } from "../../shared/i18n";
-import type { PlatformKey, PublisherProfile } from "../../shared/types";
+import type { PublisherProfile } from "../../shared/types";
+import { AccountPicker } from "./AccountPicker";
 import { COMPOSE_LABEL, errorText, lines, MODE_LABEL, sourceLabel, TARGET_LABEL } from "./commentUtils";
 import type { CommentRule, CommentTarget, ComposeMode, RulePreview } from "./types";
-
-const PLATFORMS: PlatformKey[] = ["tiktok", "youtube", "facebook", "instagram", "x"];
 
 export const NEW_RULE: Omit<CommentRule, "id" | "profile_id" | "platform"> = {
   name: "",
@@ -67,7 +65,6 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<RulePreview | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
-  const profile = profiles.find((item) => item.id === draft.profile_id);
   const targets: CommentTarget[] = draft.mode === "auto_reply" ? ["own_posts", "urls"] : ["keyword", "urls", "own_posts"];
 
   function payload() {
@@ -123,34 +120,12 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
       <div className="cm-form">
         <div className="pc-card2">
           <h4>{l("Tài khoản", "Account", "账号")}</h4>
-          <div className="cm-grid">
-            <label className="pc-field">
-              <span>{l("Hồ sơ", "Profile", "配置")}</span>
-              <select value={draft.profile_id} onChange={(event) => set("profile_id", event.target.value)}>
-                <option value="">{l("Chọn hồ sơ", "Choose a profile", "选择配置")}</option>
-                {profiles.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name || item.id} (#{item.id})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="pc-field">
-              <span>{l("Nền tảng", "Platform", "平台")}</span>
-              <div className="pc-chips cm-chips">
-                {PLATFORMS.map((platform) => {
-                  const enabled = !profile || profile.platforms?.[platform];
-                  return (
-                    <label key={platform} className={`pc-chip ${draft.platform === platform ? "on" : ""} ${enabled ? "" : "off"}`} title={enabled ? "" : l("Hồ sơ chưa bật nền tảng này", "Not enabled on this profile", "此配置未启用该平台")}>
-                      <input type="radio" name="cm-platform" checked={draft.platform === platform} disabled={!enabled} onChange={() => set("platform", platform)} />
-                      <PlatformLogo platform={platform} size={12} />
-                      {PLATFORM_NAME[platform]}
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <AccountPicker
+            profiles={profiles}
+            profileId={draft.profile_id}
+            platform={draft.platform}
+            onChange={(profileId, platform) => setDraft((current) => ({ ...current, profile_id: profileId, platform }))}
+          />
           <label className="pc-field">
             <span>{l("Tên quy tắc", "Rule name", "规则名称")}</span>
             <input value={draft.name} maxLength={80} placeholder={l("Ví dụ: Trả lời fan TikTok", "e.g. Reply to TikTok fans", "例如：回复 TikTok 粉丝")} onChange={(event) => set("name", event.target.value)} />

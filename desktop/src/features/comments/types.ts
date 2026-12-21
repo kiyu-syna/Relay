@@ -82,7 +82,25 @@ export type CommentAccount = {
   sent_today: number;
   sent_hour: number;
   handle: string;
-  block: { kind: string; message: string; at: string } | null;
+  block: { kind: string; message: string; at: string; until?: string; level?: number } | null;
+  /** End of a short rest after a long stretch of browser work; empty when not resting. */
+  rest_until?: string;
+  /** CAPTCHAs in a row; each one makes the next rest longer. */
+  risk_level?: number;
+};
+
+/** A CAPTCHA waiting for a person right now: the browser window is open and Relay waits until ``until``. */
+export type CaptchaAttention = {
+  profile_id: string;
+  profile_name: string;
+  platform: PlatformKey;
+  until: string;
+  message: string;
+};
+
+export type CommentAlerts = {
+  attention: CaptchaAttention | null;
+  stopped: { key: string; profile_id: string; profile_name: string; platform: PlatformKey; kind: string; until: string; message: string }[];
 };
 
 export type CommentSettings = {
@@ -103,6 +121,7 @@ export type CommentsOverview = {
   settings: CommentSettings;
   quiet_now: boolean;
   activity: string;
+  attention?: CaptchaAttention | null;
   worker_running: boolean;
   styles: { id: string; name: string }[];
   max_length: Record<PlatformKey, number>;

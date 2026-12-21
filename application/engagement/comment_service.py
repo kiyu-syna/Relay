@@ -11,8 +11,16 @@ Limits that keep an account safe, all enforced again right before each send:
 * quiet hours (by default 23:00 to 07:00 on this computer) when nothing is sent;
 * the same post gets at most one top-level comment per account, the same comment at most one reply;
 * a comment whose send may have gone through ("uncertain") is never sent again on its own;
-* a sign-in page, CAPTCHA or account check stops that account until a person clicks "Tiếp tục";
+* a sign-in page or a locked account stops that account until a person clicks "Tiếp tục";
 * three failures in a row pause the rule.
+
+Keeping CAPTCHAs away (learned from how Creator Hub paces accounts):
+* a scan opens only the posts whose comment count changed since the last read (each is still read in full every few
+  hours), with a random pause between two posts and a longer one every few posts;
+* a long stretch of browser work earns the account a short rest;
+* a CAPTCHA first shows the browser window and asks the person to solve it (Relay never solves one); left unsolved,
+  the account rests for 30 minutes, then 2, 6 and 24 hours on each CAPTCHA after, and three calm runs bring it back
+  to normal; two accounts on the same network meeting a CAPTCHA within 15 minutes rest every account on it.
 """
 from __future__ import annotations
 
@@ -48,7 +56,11 @@ from profile_automation.commenters.base import (
     CommentUnavailable,
     NotSupported,
     Post,
+    captcha_waiter,
     normalize_post_url,
+    set_window_state,
+    wait_until_solved,
+    window_state,
 )
 
 MODES = ("auto_reply", "auto_comment")
@@ -91,6 +103,24 @@ TICK_SECONDS = 15
 BROWSER_TIMEOUT_SECONDS = 300
 MAX_POST_URLS = 50
 MAX_SEARCH_KEYWORDS = 3
+
+# Pacing of reads inside one run, and of browser work across runs.
+READ_GAP_SECONDS = (6.0, 15.0)  # between two posts read in one run
+READ_REST_EVERY = 6  # posts read before a longer pause
+READ_REST_SECONDS = (25.0, 50.0)
+RECHECK_UNCHANGED_SECONDS = 3 * 3600  # a post whose count did not move is still read in full this often
+SEEN_POSTS_KEPT = 200
+SESSION_OPERATIONS = 15  # page loads in one stretch of work before the account rests
+SESSION_IDLE_SECONDS = 600  # a pause this long ends the stretch
+SESSION_REST_SECONDS = (90.0, 210.0)
+# CAPTCHAs.
+CAPTCHA_WAIT_SECONDS = 300  # how long the window waits for a person to solve one
+COOLDOWN_KINDS = {"captcha", "verification"}
+COOLDOWN_STEPS = (1800, 7200, 21600, 86400)
+RECOVERY_RUNS = 3
+NETWORK_WINDOW_SECONDS = 900
+NETWORK_ACCOUNTS = 2
+NETWORK_COOLDOWN_SECONDS = 7200
 
 
 class ProfileBusy(RuntimeError):
@@ -149,6 +179,26 @@ def default_browser_runner(load_profile: Callable[[str], dict]) -> BrowserRunner
 # -- small helpers ------------------------------------------------------------------------------------------------
 def _iso(ts: float) -> str:
     return datetime.fromtimestamp(ts).isoformat(timespec="seconds")
+
+
+def _clock(ts: float) -> str:
+    moment = datetime.fromtimestamp(ts)
+    return moment.strftime("%H:%M") if moment.date() == datetime.now().date() else moment.strftime("%H:%M %d/%m")
+
+
+def _block_active(block: dict | None, now: float) -> bool:
+    """A block without an end waits for "Tiếp tục"; one with an end lifts by itself once that time has passed."""
+    if not block:
+        return False
+    until = block.get("until")
+    return not until or _ts(until) > now
+
+
+def _held(data: dict, key: str, now: float) -> bool:
+    """The account must not open its browser right now: blocked, or resting after a long stretch of work."""
+    if _block_active(data["blocks"].get(key), now):
+        return True
+    return _ts((data.get("pace") or {}).get(key, {}).get("rest_until")) > now
 
 
 def _ts(value: Any) -> float:
@@ -212,6 +262,7 @@ class CommentService:
         ai: Callable[..., str] | None = None,
         clock: Callable[[], float] = time.time,
         rng: random.Random | None = None,
+        notify: Callable[[str, str], Any] | None = None,
     ):
         self.store = store or CommentStore()
         self.profiles = profiles
@@ -226,6 +277,11 @@ class CommentService:
         self._run_requests: list[str] = []
         self._activity = ""
         self._recovered = False
+        self._notify = notify
+        self._attention: dict[str, Any] | None = None  # a CAPTCHA waiting for a person right now
+        self.read_gap = READ_GAP_SECONDS
+        self.read_rest = READ_REST_SECONDS
+        self.captcha_wait_seconds = CAPTCHA_WAIT_SECONDS
 
     # -- profiles -----------------------------------------------------------------------------------------------
     def _load_profile(self, profile_id: str) -> dict:
@@ -627,6 +683,7 @@ class CommentService:
         def write(data):
             data["blocks"].pop(key, None)
             data["accounts"].pop(key, None)
+            data["pace"].pop(key, None)
             now = _iso(self._now())
             for rule in data["rules"].values():
                 if _account_key(rule["profile_id"], rule["platform"]) == key and rule.get("paused_reason"):
@@ -653,6 +710,7 @@ class CommentService:
         keys |= {_account_key(t["profile_id"], t["platform"]) for t in data["tasks"].values()}
         keys |= set(data["blocks"])
         for key in sorted(keys):
+            block = data["blocks"].get(key)
             profile_id, platform = key.split(":", 1)
             accounts.append(
                 {
@@ -662,7 +720,11 @@ class CommentService:
                     "platform": platform,
                     "sent_today": self._sent_since(data, profile_id, platform, self._day_start(now)),
                     "sent_hour": self._sent_since(data, profile_id, platform, now - 3600),
-                    "block": data["blocks"].get(key),
+                    "block": block if _block_active(block, now) else None,
+                    "rest_until": (data["pace"].get(key) or {}).get("rest_until", "")
+                    if _ts((data["pace"].get(key) or {}).get("rest_until")) > now
+                    else "",
+                    "risk_level": int((data["risk"].get(key) or {}).get("level") or 0),
                     "handle": (data["accounts"].get(key) or {}).get("handle", ""),
                 }
             )
@@ -675,6 +737,7 @@ class CommentService:
             "settings": settings,
             "quiet_now": in_quiet_hours(now, settings["quiet_start"], settings["quiet_end"]),
             "activity": self._activity,
+            "attention": self._attention,
             "worker_running": bool(self._thread and self._thread.is_alive()),
             "styles": [{"id": style.id, "name": style.name} for style in comment_ai.STYLES],
             "max_length": MAX_LENGTH,
@@ -810,7 +873,7 @@ class CommentService:
                 for rule in data["rules"].values()
                 if rule.get("enabled")
                 and not rule.get("paused_reason")
-                and _account_key(rule["profile_id"], rule["platform"]) not in data["blocks"]
+                and not _held(data, _account_key(rule["profile_id"], rule["platform"]), now)
                 and _ts(rule.get("next_run_at")) <= now
             ),
             key=lambda rule: _ts(rule.get("next_run_at")),
@@ -826,7 +889,7 @@ class CommentService:
                 for task in data["tasks"].values()
                 if task.get("status") == "pending"
                 and _ts(task.get("scheduled_at")) <= now
-                and _account_key(task["profile_id"], task["platform"]) not in data["blocks"]
+                and not _held(data, _account_key(task["profile_id"], task["platform"]), now)
             ),
             key=lambda task: _ts(task.get("scheduled_at")),
         )
@@ -856,50 +919,140 @@ class CommentService:
             return cached
         return None
 
-    def _discover(self, rule: dict) -> tuple[dict, list[dict]]:
-        """(own account, raw finds) from the browser: finds are {"post": {...}, "comment": {...} | None}."""
-        cached = self.store.read(lambda data: self._own_account(data["accounts"], rule))
+    def _discover(self, rule: dict, *, skip_unchanged: bool = True) -> tuple[dict, list[dict], dict[str, Any]]:
+        """(own account, raw finds, notes) from the browser: finds are {"post": {...}, "comment": {...} | None}.
+
+        Notes: ``counts`` (post id -> comment count of each post read), ``unchanged`` (posts not opened because their
+        count did not move) and ``loads`` (pages opened, for pacing).
+        """
+        key = _account_key(rule["profile_id"], rule["platform"])
+        cached, seen = self.store.read(lambda data: (self._own_account(data["accounts"], rule), dict(data["seen"].get(key) or {})))
         compose_ai = rule["compose"] in {"ai", "ai_fallback"}
+        notes: dict[str, Any] = {"counts": {}, "unchanged": 0, "loads": 0}
+
+        def unchanged(post: Post) -> bool:
+            last = seen.get(post.id) if post.id else None
+            return bool(
+                skip_unchanged
+                and last
+                and post.comments >= 0
+                and int(last.get("comments", -2)) == post.comments
+                and self._now() - float(last.get("at") or 0) < RECHECK_UNCHANGED_SECONDS
+            )
 
         async def operation(adapter, page):
             own = cached
             if own is None:
                 account = await adapter.own_account(page)
+                notes["loads"] += 1
                 own = {"profile_url": account.profile_url, "handle": account.handle, "name": account.name, "checked": self._now()}
+            if rule["mode"] == "auto_reply" and rule["target"] == "own_posts":
+                gathered = await self._read_all_comments(adapter, page, own, rule, notes)
+                if gathered is not None:
+                    return own, gathered
             if rule["target"] == "own_posts":
+                if notes["loads"]:
+                    await self._read_pause(0)
                 posts = await adapter.list_posts(page, own["profile_url"], limit=rule["recent_posts"])
+                notes["loads"] += 1
             elif rule["target"] == "keyword":
                 posts = []
-                for keyword in rule["keywords"][:MAX_SEARCH_KEYWORDS]:
+                for index, keyword in enumerate(rule["keywords"][:MAX_SEARCH_KEYWORDS]):
+                    if index:
+                        await self._read_pause(index)
                     for post in await adapter.search_posts(page, keyword, limit=10):
                         if all(other.url != post.url for other in posts):
                             posts.append(post)
+                    notes["loads"] += 1
             else:
                 posts = [Post(url=url) for url in rule["post_urls"]]
             finds: list[dict] = []
             if rule["mode"] == "auto_reply":
-                for post in posts[: max(rule["recent_posts"], len(rule["post_urls"]))]:
+                read_posts = posts[: max(rule["recent_posts"], len(rule["post_urls"]))]
+                failures: list[Exception] = []
+                reads = 0
+                for post in read_posts:
+                    if unchanged(post):
+                        notes["unchanged"] += 1
+                        continue
+                    if reads or notes["loads"]:
+                        await self._read_pause(reads)
+                    reads += 1
+                    notes["loads"] += 1
                     try:
                         comments = await adapter.read_comments(page, post.url, limit=40, own_handle=own.get("handle", ""))
                     except CommentUnavailable as exc:
                         logger.info("[Bình luận] Bỏ qua %s: %s", post.url, exc)
                         continue
+                    except CommentBlocked:
+                        raise  # the account itself is stuck: stop and tell the person
+                    except Exception as exc:  # noqa: BLE001 - one post that will not open must not sink the whole run
+                        logger.warning("[Bình luận] Không đọc được %s: %s", post.url, exc)
+                        failures.append(exc)
+                        continue
+                    if post.id and post.comments >= 0:
+                        notes["counts"][post.id] = post.comments
                     for comment in comments:
                         finds.append({"post": post.to_dict(), "comment": comment.to_dict()})
+                if failures and len(failures) == reads:
+                    raise failures[0]
             else:
                 for post in posts:
                     finds.append({"post": post.to_dict(), "comment": None})
                 if compose_ai:
                     # The AI writes better with the post's own words; read them for the few that will be used.
+                    described = 0
                     for find in finds[: rule["max_per_run"] * 2]:
                         if not find["post"].get("text"):
+                            await self._read_pause(described)
+                            described += 1
+                            notes["loads"] += 1
                             try:
                                 find["post"]["text"] = await adapter.describe_post(page, find["post"]["url"])
+                            except CommentBlocked:
+                                raise
                             except Exception:  # noqa: BLE001 - a post without description is still usable
                                 pass
             return own, finds
 
-        return self._browser(rule["profile_id"], rule["platform"], operation)
+        pages = 2 + (max(rule["recent_posts"], len(rule["post_urls"])) if rule["mode"] == "auto_reply" else rule["max_per_run"] * 2)
+        own, finds = self._run_browser(rule["profile_id"], rule["platform"], operation, pages=pages)
+        return own, finds, notes
+
+    async def _read_all_comments(self, adapter, page, own: dict, rule: dict, notes: dict) -> list[dict] | None:
+        """Finds from the platform's one-page list of comments (TikTok Studio), or None to read post by post.
+
+        Only the comments of the ``recent_posts`` newest videos that have comments count.
+        """
+        reader = getattr(adapter, "read_all_comments", None)
+        if reader is None:
+            return None
+        try:
+            rows = await reader(page, own.get("handle", ""), limit=200)
+        except NotSupported as exc:
+            logger.info("[Bình luận] Đọc từng bài vì: %s", exc)
+            return None
+        except CommentBlocked:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the page changed or timed out: the old way still works
+            logger.warning("[Bình luận] Trang gom bình luận lỗi, đọc từng bài: %s", exc)
+            notes["loads"] += 1
+            return None
+        notes["loads"] += 1
+        notes["one_page"] = True
+        newest: dict[str, int] = {}
+        for post, _comment in rows:
+            newest.setdefault(post.id, post.created_at)
+        keep = set(sorted(newest, key=lambda pid: newest[pid], reverse=True)[: rule["recent_posts"]])
+        return [{"post": post.to_dict(), "comment": comment.to_dict()} for post, comment in rows if post.id in keep]
+
+    async def _read_pause(self, done: int) -> None:
+        """A person does not open post after post without a break: a short pause, and a longer one now and then."""
+        low, high = self.read_gap
+        if done and done % READ_REST_EVERY == 0:
+            low, high = self.read_rest
+        if high > 0:
+            await asyncio.sleep(self._rng.uniform(low, high))
 
     def select(self, rule: dict, own: dict, finds: list[dict], taken: set[str], limit: int) -> tuple[list[dict], dict[str, int]]:
         """The finds a rule acts on, and why the others were skipped (pure: no browser, no store)."""
@@ -957,6 +1110,7 @@ class CommentService:
                 continue
             if len(chosen) >= limit:
                 skip("vượt giới hạn")
+                find["capped"] = True
                 continue
             seen.add(key)
             chosen.append(find)
@@ -1020,15 +1174,15 @@ class CommentService:
         self._activity = f"Đang chạy quy tắc \"{rule['name']}\""
         try:
             try:
-                own, finds = self._discover(rule)
+                own, finds, notes = self._discover(rule, skip_unchanged=not dry_run)
             except ProfileBusy as exc:
                 if not dry_run:
                     self._finish_rule(rule["id"], error=str(exc), next_in=BUSY_RETRY_SECONDS)
                 raise
             except CommentBlocked as exc:
                 if not dry_run:
-                    self._block(rule["profile_id"], rule["platform"], exc)
-                    self._finish_rule(rule["id"], error=str(exc), next_in=None)
+                    block = self._block(rule["profile_id"], rule["platform"], exc)
+                    self._finish_rule(rule["id"], error=block["message"], next_in=None)
                 raise
             except (NotSupported, CommentUnavailable, ValueError) as exc:
                 if not dry_run:
@@ -1038,6 +1192,8 @@ class CommentService:
                 if not dry_run:
                     self._finish_rule(rule["id"], error=f"Không đọc được {PLATFORM_LABELS[rule['platform']]}: {exc}", next_in=rule["interval_minutes"] * 60, failed=True)
                 raise
+            if not dry_run:
+                self._after_browser(rule["profile_id"], rule["platform"], loads=notes["loads"])
 
             data = self.store.read(lambda data: data)
             taken = {dedup_key(task) for task in data["tasks"].values() if task.get("status") != "canceled"}
@@ -1056,7 +1212,7 @@ class CommentService:
                     recent.append(content)
                 composed.append((find, content, source, ai_error))
 
-            summary = self._summary(len(finds), len(composed), skipped, remaining == 0)
+            summary = self._summary(len(finds), len(composed), skipped, remaining == 0, notes["unchanged"])
             if dry_run:
                 return {
                     "own": {key: own.get(key) for key in ("handle", "name", "profile_url")},
@@ -1069,8 +1225,20 @@ class CommentService:
                     ],
                 }
 
+            # A post whose comments were left for later (limit reached) must be read again next time.
+            capped = {str(find["post"].get("id")) for find in finds if find.get("capped")}
+            counts = {pid: count for pid, count in notes["counts"].items() if pid not in capped}
+
             def write(store_data):
-                store_data["accounts"][_account_key(rule["profile_id"], rule["platform"])] = own
+                key = _account_key(rule["profile_id"], rule["platform"])
+                store_data["accounts"][key] = own
+                if counts:
+                    seen = store_data["seen"].setdefault(key, {})
+                    for pid, count in counts.items():
+                        seen[pid] = {"comments": count, "at": self._now()}
+                    if len(seen) > SEEN_POSTS_KEPT:
+                        for pid in sorted(seen, key=lambda pid: seen[pid]["at"])[: len(seen) - SEEN_POSTS_KEPT]:
+                            seen.pop(pid)
                 live = store_data["rules"].get(rule["id"])
                 if live is None:
                     return []
@@ -1122,8 +1290,10 @@ class CommentService:
             self._activity = ""
 
     @staticmethod
-    def _summary(found: int, made: int, skipped: dict[str, int], capped: bool) -> str:
+    def _summary(found: int, made: int, skipped: dict[str, int], capped: bool, unchanged: int = 0) -> str:
         parts = [f"tìm thấy {found}", f"tạo {made}"]
+        if unchanged:
+            parts.append(f"{unchanged} bài chưa có bình luận mới, không mở")
         if skipped:
             parts.append("bỏ qua: " + ", ".join(f"{reason} {count}" for reason, count in skipped.items()))
         if capped:
@@ -1146,14 +1316,190 @@ class CommentService:
 
         self.store.update(write)
 
-    def _block(self, profile_id: str, platform: str, exc: CommentBlocked) -> None:
+    def _block(self, profile_id: str, platform: str, exc: CommentBlocked) -> dict[str, Any]:
+        """Stop the account. A CAPTCHA or check rests it for longer each time; a sign-in or a lock waits for a person."""
         key = _account_key(profile_id, platform)
-        logger.warning("[Bình luận] Dừng %s của hồ sơ %s: %s", PLATFORM_LABELS.get(platform, platform), profile_id, exc)
+        label = PLATFORM_LABELS.get(platform, platform)
+        network = self._network_key(profile_id)
+        others = self._account_networks(exclude=key) if exc.kind in COOLDOWN_KINDS else {}
+        logger.warning("[Bình luận] Dừng %s của hồ sơ %s: %s", label, profile_id, exc)
 
         def write(data):
-            data["blocks"][key] = {"kind": exc.kind, "message": str(exc), "at": _iso(self._now())}
+            now = self._now()
+            block: dict[str, Any] = {"kind": exc.kind, "message": str(exc), "at": _iso(now), "until": ""}
+            if exc.kind in COOLDOWN_KINDS:
+                risk = data["risk"].setdefault(key, {"level": 0, "calm": 0})
+                step = COOLDOWN_STEPS[min(int(risk.get("level") or 0), len(COOLDOWN_STEPS) - 1)]
+                risk.update(level=int(risk.get("level") or 0) + 1, calm=0)
+                block.update(
+                    until=_iso(now + step),
+                    level=risk["level"],
+                    message=f"{exc} Relay cho tài khoản nghỉ đến {_clock(now + step)} rồi tự thử lại.",
+                )
+                events = [e for e in data["network"] if now - float(e.get("at") or 0) < NETWORK_WINDOW_SECONDS and e.get("key") != key]
+                events.append({"key": key, "network": network, "at": now})
+                data["network"] = events
+                hit = {e["key"] for e in events if e.get("network") == network}
+                if network and len(hit) >= NETWORK_ACCOUNTS:
+                    rest = now + NETWORK_COOLDOWN_SECONDS
+                    for other, other_network in others.items():
+                        current = data["blocks"].get(other)
+                        if other_network != network or (_block_active(current, now) and (not current.get("until") or _ts(current["until"]) >= rest)):
+                            continue
+                        data["blocks"][other] = {
+                            "kind": "network",
+                            "message": f"{len(hit)} tài khoản dùng chung mạng này vừa gặp CAPTCHA; Relay cho cả mạng nghỉ đến {_clock(rest)}.",
+                            "at": _iso(now),
+                            "until": _iso(rest),
+                        }
+            data["blocks"][key] = block
+            return block
+
+        block = self.store.update(write)
+        what = {"captcha": "gặp CAPTCHA", "verification": "cần xác minh", "login": "hết phiên đăng nhập", "restricted": "bị giới hạn"}
+        self._tell(f"{label} · {self._profile_name(profile_id)}: {what.get(exc.kind, 'bị dừng')}", block["message"])
+        return block
+
+    def _after_browser(self, profile_id: str, platform: str, *, loads: int) -> None:
+        """Count the work of a finished browser run: a long stretch earns a rest, calm runs undo past CAPTCHAs."""
+        key = _account_key(profile_id, platform)
+
+        def write(data):
+            now = self._now()
+            pace = data["pace"].setdefault(key, {"count": 0, "last": 0.0, "rest_until": ""})
+            if now - float(pace.get("last") or 0) > SESSION_IDLE_SECONDS:
+                pace["count"] = 0
+            pace["count"] = int(pace.get("count") or 0) + max(1, loads)
+            pace["last"] = now
+            if pace["count"] >= SESSION_OPERATIONS:
+                pace.update(count=0, rest_until=_iso(now + self._rng.uniform(*SESSION_REST_SECONDS)))
+            risk = data["risk"].get(key)
+            if risk:
+                risk["calm"] = int(risk.get("calm") or 0) + 1
+                if risk["calm"] >= RECOVERY_RUNS:
+                    data["risk"].pop(key, None)
+            block = data["blocks"].get(key)
+            if block and block.get("until") and not _block_active(block, now):
+                data["blocks"].pop(key, None)  # the rest is over and the account worked again
 
         self.store.update(write)
+
+    # -- browser, CAPTCHA and notices -----------------------------------------------------------------------------
+    def _run_browser(self, profile_id: str, platform: str, operation, *, pages: int = 2):
+        """Run ``operation`` in the profile's browser; a CAPTCHA on the way first asks the person to solve it."""
+        waiter = self._captcha_waiter(profile_id, platform)
+
+        async def guarded(adapter, page):
+            token = captcha_waiter.set(waiter)
+            try:
+                return await operation(adapter, page)
+            finally:
+                captcha_waiter.reset(token)
+
+        timeout = BROWSER_TIMEOUT_SECONDS + max(0, pages - 4) * 45 + self.captcha_wait_seconds
+        return self._browser(profile_id, platform, guarded, timeout=timeout)
+
+    def _captcha_waiter(self, profile_id: str, platform: str):
+        async def wait(page) -> bool:
+            seconds = self.captcha_wait_seconds
+            if seconds <= 0 or page is None or not self._window_visible(profile_id):
+                return False
+            label = PLATFORM_LABELS.get(platform, platform)
+            name = self._profile_name(profile_id)
+            session, window_id, state = await window_state(page)
+            await set_window_state(session, window_id, "normal")
+            try:
+                await page.bring_to_front()
+            except Exception:  # noqa: BLE001 - showing the tab is a courtesy
+                pass
+            until = self._now() + seconds
+            self._attention = {
+                "profile_id": profile_id,
+                "profile_name": name,
+                "platform": platform,
+                "until": _iso(until),
+                "message": f"{label} đang hiện CAPTCHA ở hồ sơ {name}. Hãy tự giải trong cửa sổ trình duyệt vừa mở trước {_clock(until)}; Relay sẽ chạy tiếp.",
+            }
+            self._tell(f"{label} · {name}: cần giải CAPTCHA", self._attention["message"])
+            logger.warning("[Bình luận] %s hồ sơ %s hiện CAPTCHA; chờ người giải tới %s.", label, profile_id, _clock(until))
+            solved = False
+            try:
+                solved = await wait_until_solved(page, seconds)
+            finally:
+                self._attention = None
+            if solved:
+                logger.info("[Bình luận] CAPTCHA của %s hồ sơ %s đã được giải; chạy tiếp.", label, profile_id)
+                if state == "minimized":
+                    await set_window_state(session, window_id, "minimized")
+            return solved
+
+        return wait
+
+    def _window_visible(self, profile_id: str) -> bool:
+        """Whether the profile's browser has a window a person can use (a headless one has none)."""
+        try:
+            from services.browser.browser_profile_service import browser_provider
+            from services.browser.local_chromium_config import resolve_local_chromium_config
+
+            profile = self._load_profile(profile_id)
+            if browser_provider(profile) != "local_chromium":
+                return True
+            return not resolve_local_chromium_config(profile).headless
+        except Exception:  # noqa: BLE001 - when unsure, offer the wait
+            return True
+
+    def _network_key(self, profile_id: str) -> str:
+        """Accounts behind the same proxy (or all without one) share a network: TikTok sees them together."""
+        try:
+            profile = self._load_profile(profile_id)
+        except Exception:  # noqa: BLE001
+            return ""
+        browser = profile.get("browser") or {}
+        if str(browser.get("provider") or "local_chromium").casefold() != "local_chromium":
+            return ""  # GemLogin keeps its proxies to itself
+        proxy = browser.get("proxy") or {}
+        server = str(proxy.get("server") or "").strip().casefold() if proxy.get("enabled") else ""
+        return f"proxy:{server}" if server else "direct"
+
+    def _account_networks(self, exclude: str) -> dict[str, str]:
+        keys = self.store.read(
+            lambda data: {_account_key(r["profile_id"], r["platform"]) for r in data["rules"].values()}
+            | {_account_key(t["profile_id"], t["platform"]) for t in data["tasks"].values()}
+        )
+        networks: dict[str, str] = {}
+        for key in keys - {exclude}:
+            networks[key] = self._network_key(key.split(":", 1)[0])
+        return networks
+
+    def _tell(self, title: str, message: str) -> None:
+        if self._notify is None:
+            return
+        try:
+            self._notify(title, message)
+        except Exception:  # noqa: BLE001 - a notice that fails must not stop the work
+            logger.debug("[Bình luận] Không hiện được thông báo", exc_info=True)
+
+    def alerts(self) -> dict[str, Any]:
+        """What the top bar shows: a CAPTCHA waiting right now, and accounts stopped or resting."""
+        data = self.store.read(lambda data: data)
+        now = self._now()
+        stopped = []
+        for key, block in data["blocks"].items():
+            if not _block_active(block, now):
+                continue
+            profile_id, platform = key.split(":", 1)
+            stopped.append(
+                {
+                    "key": key,
+                    "profile_id": profile_id,
+                    "profile_name": self._profile_name(profile_id),
+                    "platform": platform,
+                    "kind": block.get("kind", ""),
+                    "until": block.get("until", ""),
+                    "message": block.get("message", ""),
+                }
+            )
+        return {"attention": self._attention, "stopped": stopped}
 
     # -- sending --------------------------------------------------------------------------------------------------
     def execute(self, task_id: str) -> dict[str, Any]:
@@ -1170,7 +1516,7 @@ class CommentService:
             profile_id, platform = task["profile_id"], task["platform"]
             later = 0.0
             note = ""
-            if _account_key(profile_id, platform) in data["blocks"]:
+            if _held(data, _account_key(profile_id, platform), now):
                 decision["skip"] = True
                 return task
             if in_quiet_hours(now, settings["quiet_start"], settings["quiet_end"]):
@@ -1249,7 +1595,7 @@ class CommentService:
         label = PLATFORM_LABELS.get(task["platform"], task["platform"])
         self._activity = f"Đang gửi {('trả lời' if reply_to else 'bình luận')} {label} (hồ sơ {task['profile_id']})"
         try:
-            outcome = self._browser(task["profile_id"], task["platform"], operation)
+            outcome = self._run_browser(task["profile_id"], task["platform"], operation)
         except ProfileBusy as exc:
             return self._finish_task(task_id, "pending", error=str(exc), later=BUSY_RETRY_SECONDS, uncount=True)
         except CommentBlocked as exc:
@@ -1268,6 +1614,7 @@ class CommentService:
             return self._finish_task(task_id, "failed", error=message, count_failure=True)
         finally:
             self._activity = ""
+        self._after_browser(task["profile_id"], task["platform"], loads=2)
         if outcome.status == "ok":
             return self._finish_task(task_id, "done", result={"comment_id": outcome.comment_id, "url": outcome.url})
         if outcome.status == "uncertain":
@@ -1378,7 +1725,7 @@ class CommentService:
 
     def _guarded_browser(self, profile_id: str, platform: str, operation):
         try:
-            return self._browser(profile_id, platform, operation)
+            return self._run_browser(profile_id, platform, operation)
         except ProfileBusy as exc:
             raise RuntimeError(str(exc)) from None
         except CommentBlocked as exc:

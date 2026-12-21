@@ -73,6 +73,7 @@ from application.publishing.calendar_service import CalendarService
 from application.publishing.douyin_selection_service import DouyinSelectionService
 from application.discovery.edit_batches import EditBatchService
 from application.engagement.comment_service import CommentService
+from core.desktop_notice import desktop_notice
 from application.discovery.service import DiscoveryService
 from application.discovery.translate import translate_many
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
@@ -137,7 +138,7 @@ class ApiContext:
         self.discovery = discovery or DiscoveryService(self.douyin_selections, translator=translate_many)
         self.edits = EditBatchService(self.discovery)
         self.assistant = assistant or AiAssistantService()
-        self.comments = comments or CommentService(profiles=self.profiles)
+        self.comments = comments or CommentService(profiles=self.profiles, notify=desktop_notice)
 
     def start_background_services(self) -> None:
         from services.runtime.runtime_maintenance_service import run_runtime_maintenance

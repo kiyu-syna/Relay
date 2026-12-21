@@ -7,13 +7,16 @@ and handles the page does not show. Sending types into the comment box and waits
 from __future__ import annotations
 
 import re
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
+
+from core.utils import logger
 
 from profile_automation.commenters.base import (
     Comment,
     CommentAdapter,
     CommentBlocked,
     CommentUnavailable,
+    NotSupported,
     OwnAccount,
     Post,
     ResponseWatch,
@@ -33,6 +36,9 @@ from profile_automation.commenters.base import (
 )
 
 BASE = "https://www.tiktok.com"
+STUDIO_COMMENTS = f"{BASE}/tiktokstudio/comment"
+STUDIO_API = "/tiktokstudio/api/web/commentsV2"
+STUDIO_PAGES = 5  # pages of comments scrolled in at most (TikTok sends about 20 a page)
 COMMENT_ICON = ('[data-e2e="comment-icon"]', '[data-e2e="browse-comment-icon"]')
 COMMENT_BOX = ('[data-e2e="comment-text"] [contenteditable="true"]', '[data-e2e="comment-text"]', '[data-e2e="comment-input"] [contenteditable="true"]')
 COMMENT_POST = ('[data-e2e="comment-post"]',)
@@ -97,9 +103,67 @@ def parse_item_list(payload: dict) -> list[Post]:
                 text=str(item.get("desc") or ""),
                 author=str(author),
                 created_at=int_or_zero(item.get("createTime")),
+                comments=_comment_count(item),
             )
         )
     return posts
+
+
+def parse_studio_comments(payload: dict, own_handle: str = "") -> list[tuple[Post, Comment]]:
+    """Rows of TikTok Studio's "all comments" answer (``/tiktokstudio/api/web/commentsV2``): (video, comment)."""
+    rows: list[tuple[Post, Comment]] = []
+    for item in (payload or {}).get("comments") or []:
+        if not isinstance(item, dict):
+            continue
+        user = item.get("user") or {}
+        video = item.get("item") or {}
+        handle = str(user.get("uniqueId") or "")
+        cid = str(item.get("commentId") or "")
+        vid = str(video.get("itemId") or "")
+        text = str(item.get("text") or "").strip()
+        if not cid or not vid or not text or not own_handle:
+            continue
+        url = f"{BASE}/@{own_handle}/video/{vid}"
+        reply_to = str(item.get("replyToCommentId") or item.get("parentCommentId") or "")
+        post = Post(
+            url=url,
+            id=vid,
+            text=str(video.get("desc") or ""),
+            author=own_handle,
+            created_at=int_or_zero(video.get("createTime") or video.get("postTime")),
+            comments=int_or_zero(video.get("commentCount")) if str(video.get("commentCount", "")).isdigit() else -1,
+        )
+        comment = Comment(
+            id=cid,
+            post_url=url,
+            text=text,
+            author=str(user.get("nickname") or handle),
+            author_id=handle,
+            created_at=int_or_zero(item.get("createTime")),
+            is_reply=bool(reply_to and reply_to != "0"),
+            parent_id=reply_to if reply_to != "0" else "",
+            mine=handle.casefold() == own_handle.casefold(),
+        )
+        rows.append((post, comment))
+    return rows
+
+
+def _answer_for(item: dict, vid: str) -> bool:
+    """Whether a captured ``/api/comment/list`` answer belongs to video ``vid``."""
+    if not vid:
+        return True
+    asked = parse_qs(urlsplit(str(item.get("url") or "")).query).get("aweme_id") or [""]
+    if asked[0]:
+        return asked[0] == vid
+    rows = (item.get("json") or {}).get("comments") or []
+    return all(str((row or {}).get("aweme_id") or vid) == vid for row in rows if isinstance(row, dict))
+
+
+def _comment_count(item: dict) -> int:
+    for stats in (item.get("statsV2"), item.get("stats")):
+        if isinstance(stats, dict) and str(stats.get("commentCount", "")).strip().isdigit():
+            return int(stats["commentCount"])
+    return -1
 
 
 class TikTokCommenter(CommentAdapter):
@@ -191,19 +255,34 @@ class TikTokCommenter(CommentAdapter):
         await self._open_comments(page)
 
     async def _click_tile(self, page, profile_url: str, vid: str) -> bool:
+        """Open the video from its tile in the author's post grid; False when that does not work.
+
+        Only a visible tile of the grid counts: the page also holds a hidden inbox whose notifications link to the
+        same videos (seen live: picking that link waited on an invisible element and failed the whole run).
+        """
         await goto(page, profile_url, wait=3)
         await self._check(page)
-        tile = page.locator(f'a[href*="/video/{vid}"]').first
+        tiles = page.locator(f'[data-e2e="user-post-item"] a[href*="/video/{vid}"], [data-e2e="user-post-item-list"] a[href*="/video/{vid}"]')
+        tile = None
         for _ in range(8):
-            if await tile.count():
+            for index in range(await tiles.count()):
+                candidate = tiles.nth(index)
+                if await candidate.is_visible():
+                    tile = candidate
+                    break
+            if tile is not None:
                 break
             await page.mouse.wheel(0, 1400)
             await pause(1.0, 1.8)
-        if not await tile.count():
+        if tile is None:
             return False
-        await tile.scroll_into_view_if_needed(timeout=5000)
-        await pause(0.4, 1.0)
-        await tile.click(timeout=8000)
+        try:
+            await tile.scroll_into_view_if_needed(timeout=5000)
+            await pause(0.4, 1.0)
+            await click_like_person(page, tile)
+        except Exception as exc:  # noqa: BLE001 - the caller then loads the video directly
+            logger.info("[Bình luận] TikTok: không bấm được ô video %s: %s", vid, exc)
+            return False
         for _ in range(20):
             if video_id(page.url) == vid:
                 break
@@ -226,10 +305,13 @@ class TikTokCommenter(CommentAdapter):
         watch = ResponseWatch(page, ("/api/comment/list",))
         try:
             await self._open_video(page, post_url)
-            await watch.wait(lambda item: isinstance(item["json"], dict), 10)
+            vid = video_id(post_url)
+            await watch.wait(lambda item: isinstance(item["json"], dict) and _answer_for(item, vid), 10)
             comments: list[Comment] = []
             seen: set[str] = set()
-            for item in list(watch.items):
+            # The page also answers for videos opened before this one (seen live: a list of the previous video
+            # arrived while this one opened); taking those would reply under the wrong video.
+            for item in [item for item in watch.items if _answer_for(item, vid)]:
                 for comment in parse_comment_list(item["json"] or {}, normalize_post_url(self.platform, post_url), own_handle):
                     if comment.id not in seen:
                         seen.add(comment.id)
@@ -237,6 +319,64 @@ class TikTokCommenter(CommentAdapter):
             return comments[:limit]
         finally:
             watch.close()
+
+    async def read_all_comments(self, page, own_handle: str, limit: int = 200) -> list[tuple[Post, Comment]]:
+        """Every recent comment on the account's videos from TikTok Studio's "Tất cả bình luận" page, in one load.
+
+        The page asks ``/tiktokstudio/api/web/commentsV2`` itself (signed by TikTok's own code); Relay only reads the
+        answers. Older comments come in as the list scrolls. Each row names its video, so nothing gets mixed up.
+        """
+        if not own_handle:
+            raise NotSupported("Chưa biết tài khoản TikTok để đọc TikTok Studio.")
+        watch = ResponseWatch(page, (STUDIO_API,))
+        try:
+            await goto(page, STUDIO_COMMENTS, wait=3)
+            await self._check(page)
+            if "tiktokstudio" not in page.url:
+                raise NotSupported(f"TikTok Studio không mở được (chuyển sang {page.url}).")
+            rows: list[tuple[Post, Comment]] = []
+            ids: set[str] = set()
+            used = 0
+            for _ in range(STUDIO_PAGES):
+                answer = await watch.wait(lambda item: isinstance(item["json"], dict) and "comments" in item["json"], 15)
+                if answer is None:
+                    if not used:
+                        raise NotSupported("TikTok Studio không trả danh sách bình luận.")
+                    break
+                fresh = watch.items[used:]
+                used = len(watch.items)
+                more = False
+                for item in fresh:
+                    payload = item["json"] if isinstance(item["json"], dict) else {}
+                    if payload.get("status_code") not in (None, 0, "0"):
+                        raise NotSupported(f"TikTok Studio từ chối: {payload.get('status_msg') or payload.get('status_code')}")
+                    more = more or bool(payload.get("hasMore"))
+                    for post, comment in parse_studio_comments(payload, own_handle):
+                        if comment.id not in ids:
+                            ids.add(comment.id)
+                            rows.append((post, comment))
+                watch.items.clear()
+                used = 0
+                if not more or len(rows) >= limit:
+                    break
+                await self._scroll_studio_list(page)
+            return rows[:limit]
+        finally:
+            watch.close()
+
+    async def _scroll_studio_list(self, page) -> None:
+        """Scroll the comment list (its own scroll box, not the window) so TikTok loads the next page."""
+        await page.evaluate(
+            """() => {
+                const boxes = [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 &&
+                    /auto|scroll/.test(getComputedStyle(e).overflowY));
+                boxes.sort((a, b) => b.scrollHeight - a.scrollHeight);
+                (boxes[0] || document.scrollingElement).scrollBy(0, 4000);
+            }"""
+        )
+        await page.mouse.wheel(0, 2500)
+        await pause(1.5, 2.5)
+        await self._check(page)
 
     async def _reply_box(self, page, reply_to: Comment):
         """Click "Trả lời" under the target comment; TikTok then opens a reply box of its own under it

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertTriangle, Check, CircleAlert, Clock3, ExternalLink, Inbox, Minus, X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import { PLATFORM_NAME, PlatformLogo } from "./PlatformLogo";
 import type { PlatformKey } from "../types";
@@ -177,6 +177,9 @@ export function SkeletonRows({ count = 4 }: { count?: number }) {
   );
 }
 
+type ModalEntry = { backdrop: { current: HTMLDivElement | null } };
+const openModals: ModalEntry[] = [];
+
 export function Modal({
   title,
   onClose,
@@ -191,16 +194,32 @@ export function Modal({
   className?: string;
 }) {
   const { l } = useI18n();
+  const closeRef = useRef(onClose);
+  const backdropRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+  // Escape closes only the dialog on top: a dialog opened from another one must not close both. A dialog that holds
+  // another one is never on top; among the rest, the one opened last is.
+  useEffect(() => {
+    const me = { backdrop: backdropRef };
+    openModals.push(me);
+    const holdsAnother = (entry: ModalEntry) => Boolean(entry.backdrop.current?.querySelector(".modal-backdrop"));
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      const leaves = openModals.filter((entry) => !holdsAnother(entry));
+      if (leaves[leaves.length - 1] === me) closeRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      openModals.splice(openModals.indexOf(me), 1);
+    };
+  }, []);
 
   return (
     <div
+      ref={backdropRef}
       className="modal-backdrop"
       role="presentation"
       onMouseDown={(event) => {

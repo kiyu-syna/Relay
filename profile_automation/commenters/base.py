@@ -13,6 +13,7 @@ Safety rules every adapter keeps:
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import inspect
 import json
 import random
@@ -39,6 +40,7 @@ class Post:
     text: str = ""
     author: str = ""
     created_at: int = 0  # unix seconds, 0 when unknown
+    comments: int = -1  # the comment count the platform shows, -1 when unknown
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -287,9 +289,60 @@ class ResponseWatch:
             self._handler = None
 
 
+CaptchaWaiter = Callable[[Any], Any]
+# Set by whoever runs the operation: ``await waiter(page)`` shows the window, tells the person and returns whether
+# they solved it in time. Relay itself never touches a CAPTCHA.
+captcha_waiter: contextvars.ContextVar[CaptchaWaiter | None] = contextvars.ContextVar("captcha_waiter", default=None)
+
+
 async def check_captcha(page) -> None:
-    if await is_captcha_present(page):
-        raise CommentBlocked("captcha", "Nền tảng đang hiện CAPTCHA; hãy mở hồ sơ và tự xử lý, Relay không vượt CAPTCHA.")
+    if not await is_captcha_present(page):
+        return
+    waiter = captcha_waiter.get()
+    if waiter is not None:
+        try:
+            if await waiter(page):
+                return
+        except CommentBlocked:
+            raise
+        except Exception:  # noqa: BLE001 - a broken waiter must not hide the CAPTCHA
+            pass
+    raise CommentBlocked("captcha", "Nền tảng đang hiện CAPTCHA; hãy mở hồ sơ và tự xử lý, Relay không vượt CAPTCHA.")
+
+
+async def wait_until_solved(page, seconds: float, *, poll: float = 3.0) -> bool:
+    """Wait for a person to clear the CAPTCHA on ``page``: True once it has been gone for two checks in a row."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + seconds
+    clear = 0
+    while loop.time() < deadline:
+        await asyncio.sleep(poll)
+        try:
+            clear = clear + 1 if not await is_captcha_present(page) else 0
+        except Exception:  # noqa: BLE001 - the page navigating away mid-check
+            clear = 0
+        if clear >= 2:
+            return True
+    return False
+
+
+async def window_state(page) -> tuple[Any, int, str]:
+    """(CDP session, window id, state) of the browser window that shows ``page``; (None, 0, "") when unknown."""
+    try:
+        session = await page.context.new_cdp_session(page)
+        found = await session.send("Browser.getWindowForTarget")
+        return session, int(found["windowId"]), str((found.get("bounds") or {}).get("windowState") or "normal")
+    except Exception:  # noqa: BLE001 - not every browser offers this
+        return None, 0, ""
+
+
+async def set_window_state(session, window_id: int, state: str) -> None:
+    if session is None or not window_id or not state:
+        return
+    try:
+        await session.send("Browser.setWindowBounds", {"windowId": window_id, "bounds": {"windowState": state}})
+    except Exception:  # noqa: BLE001 - showing the window is a courtesy
+        pass
 
 
 async def goto(page, url: str, *, wait: float = 2.5, timeout_ms: int = 45_000) -> None:
@@ -312,6 +365,10 @@ class CommentAdapter:
 
     async def read_comments(self, page, post_url: str, limit: int = 30, own_handle: str = "") -> list[Comment]:
         raise NotImplementedError
+
+    async def read_all_comments(self, page, own_handle: str, limit: int = 200) -> list[tuple[Post, Comment]]:
+        """Recent comments on all of the account's own posts from one page, newest first, when the platform has one."""
+        raise NotSupported(f"{self.label} không có trang gom bình luận.")
 
     async def describe_post(self, page, post_url: str) -> str:
         """What the post says, from the page's share tags (og:description, then the title)."""
@@ -410,7 +467,11 @@ __all__ = [
     "Post",
     "ResponseWatch",
     "SendOutcome",
+    "captcha_waiter",
     "check_captcha",
+    "set_window_state",
+    "wait_until_solved",
+    "window_state",
     "editor_text",
     "field",
     "fire",

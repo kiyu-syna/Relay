@@ -36,7 +36,18 @@ def _replace_with_retry(source: Path, target: Path, attempts: int = 8) -> None:
 
 
 def _empty() -> dict[str, Any]:
-    return {"version": 1, "rules": {}, "tasks": {}, "settings": {}, "blocks": {}, "accounts": {}}
+    return {
+        "version": 1,
+        "rules": {},
+        "tasks": {},
+        "settings": {},
+        "blocks": {},
+        "accounts": {},
+        "risk": {},  # per account: how many CAPTCHAs in a row, and calm runs since
+        "pace": {},  # per account: browser work in the current stretch, and the rest it earned
+        "seen": {},  # per account: each post's comment count when it was last read
+        "network": [],  # recent CAPTCHAs: which account, on which network
+    }
 
 
 class CommentStore:

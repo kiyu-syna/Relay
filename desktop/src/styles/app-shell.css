@@ -32,6 +32,9 @@
 .topbar-stats .stat-button:hover { color: var(--text); border-color: var(--border); background: var(--surface-2); }
 .topbar-stats .stat-button.on { color: var(--text-2); }
 .topbar-stats .stat-button:disabled { opacity: .6; cursor: progress; }
+.topbar-stats .topbar-captcha { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--danger-soft); animation: topbar-captcha-pulse 1.6s ease-in-out infinite; }
+@keyframes topbar-captcha-pulse { 50% { border-color: var(--danger); } }
+@media (prefers-reduced-motion: reduce) { .topbar-stats .topbar-captcha { animation: none; } }
 
 .main-area { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 .content-scroll { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 8px 10px 10px; }
