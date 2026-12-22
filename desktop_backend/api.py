@@ -82,7 +82,7 @@ from application.discovery.translate import translate_many
 from services.assistant.ai_assistant_service import AiAssistantError, AiAssistantService
 
 
-APP_VERSION = "0.3.3"
+APP_VERSION = "0.4.0"
 DYNA_EXTENSION_ID = "ibdfeimkglcmdejppabkaidpippniiob"
 DYNA_EXTENSION_ORIGIN = f"chrome-extension://{DYNA_EXTENSION_ID}"
 # Where the desktop window's page comes from: packaged app, and the dev server.
