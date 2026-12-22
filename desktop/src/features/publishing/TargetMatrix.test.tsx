@@ -81,11 +81,11 @@ describe("TargetMatrix", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "YouTube Shorts" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Turn into Shorts" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Regular YouTube" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep landscape" }));
     expect(setYoutubeType).toHaveBeenCalledWith("3", "regular");
   });
 });

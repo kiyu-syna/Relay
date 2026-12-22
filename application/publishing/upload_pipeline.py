@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from core.account_alerts import clear_account_issue, report_account_issue
+from core.account_alerts import classify_issue, clear_account_issue, report_account_issue
 from application.engagement.first_comment import queue_first_comment
 import asyncio
 import gc
@@ -26,8 +26,11 @@ from profile_automation.uploaders.base_uploader import (
 )
 from profile_automation.uploaders.platform_pause import (
     DEFAULT_PAUSE_SECONDS,
+    REST_KINDS,
+    end_rest,
     pause_platform,
     pause_status,
+    rest_after_warning,
 )
 from profile_automation.uploaders.upload_cooldown import (
     interval_seconds,
@@ -264,12 +267,21 @@ class UploadPipeline:
         def record(platform, status, started, reason=""):
             outcomes[platform] = (status, time.monotonic() - started, reason)
 
+        def rest_if_warned(platform, message):
+            """A check or a lock: leave the account alone for a while. Returns the message with until when."""
+            kind = classify_issue(message)
+            if kind not in REST_KINDS:
+                return message
+            until = datetime.fromtimestamp(rest_after_warning(str(profile.get("id") or ""), platform, message, kind=kind))
+            return f"{message} Relay cho tài khoản này nghỉ đến {until:%H:%M %d/%m}."
+
         def report(platform, status, message="", post_url=""):
             # Signed out, a check or a lock: tell the person once; a post that went through clears it.
             if status == "failed" and message:
                 report_account_issue(profile.get("id"), platform, "publish", message)
             elif status == "success":
                 clear_account_issue(profile.get("id"), platform, areas=("publish", "login_check"))
+                end_rest(str(profile.get("id") or ""), platform, forget=True)
                 queue_first_comment(profile, platform, post_url, video_id=str(video.aweme_id))
             if on_platform_status:
                 with status_lock:
@@ -312,25 +324,6 @@ class UploadPipeline:
                 daily_cap = await asyncio.to_thread(_daily_cap_reached, profile, platform)
                 if daily_cap is not None:
                     raise daily_cap
-                min_interval_sec = jittered_interval(interval_seconds(profile, platform))
-                if min_interval_sec > 0:
-                    account_key = str(profile.get("id") or "1")
-                    rem = await asyncio.to_thread(remaining_cooldown, platform, account_key, min_interval_sec)
-                    if rem > 0:
-                        report(
-                            platform,
-                            "waiting_cooldown",
-                            f"Chờ giãn cách {platform_labels[platform]} {int(rem // 60) + 1} phút...",
-                        )
-                        await _thread_call(
-                            wait_for_cooldown,
-                            should_cancel,
-                            platform,
-                            account_key,
-                            min_interval_sec,
-                            cancel_event=cancel_event,
-                        )
-
                 async with _async_workload_slot(
                     resource="upload",
                     profile_id=str(profile.get("id") or ""),
@@ -351,6 +344,8 @@ class UploadPipeline:
                 failure = "" if succeeded else str(
                     platform_profile.get(UPLOAD_ERROR_KEY) or "Uploader trả về thất bại."
                 ).strip().split("\n")[0][:300]
+                if failure:
+                    failure = rest_if_warned(platform, failure)
                 report(
                     platform,
                     "success" if succeeded else "failed",
@@ -425,9 +420,10 @@ class UploadPipeline:
                 raise
             except Exception as e:
                 logger.error(f"[Tiến trình đăng] Lỗi đăng lên {platform}: {e}")
-                report(platform, "failed", str(e))
-                log_failure(str(e))
-                record(platform, "thất bại", started, str(e))
+                reason = rest_if_warned(platform, str(e))
+                report(platform, "failed", reason)
+                log_failure(reason)
+                record(platform, "thất bại", started, reason)
                 return False
             finally:
                 async_wait.set_cancel_check(None)
@@ -436,16 +432,55 @@ class UploadPipeline:
         cancelled = None
         if pending:
 
+            async def able():
+                """The platforms that can post at all: a paused or capped one fails at once and is not waited for."""
+                found = []
+                for platform in pending:
+                    paused = await asyncio.to_thread(pause_status, str(profile.get("id") or ""), platform)
+                    if paused[0] <= 0 and await asyncio.to_thread(_daily_cap_reached, profile, platform) is None:
+                        found.append(platform)
+                return found
+
+            async def keep_gaps():
+                """Wait until every platform of this video is far enough from its last post."""
+                account = str(profile.get("id") or "1")
+                for platform in await able():
+                    gap = interval_seconds(profile, platform)
+                    if not profile.get("_runtime_paced"):  # the schedule already added its random extra
+                        gap = jittered_interval(gap)
+                    left = await asyncio.to_thread(remaining_cooldown, platform, account, gap) if gap > 0 else 0
+                    if left <= 0:
+                        continue
+                    report(platform, "waiting_cooldown", f"Chờ giãn cách {platform_labels[platform]} {int(left // 60) + 1} phút...")
+                    try:
+                        await _thread_call(wait_for_cooldown, should_cancel, platform, account, gap, cancel_event=cancel_event)
+                    except WorkloadCancelled:
+                        report(platform, "pending")
+                        raise
+
             async def publish_everywhere():
                 # One browser per profile, shared by every platform task of this run. A sign-in check or scan that
                 # has the profile right now is short: wait for it instead of fighting over the same browser.
                 browser_lock = profile_browser_lock(profile.get("id"))
-                if not browser_lock.acquire(blocking=False):
-                    logger.info(
-                        "[Tiến trình đăng][Profile %s] Trình duyệt đang được dùng cho việc khác; chờ xong rồi đăng.",
-                        profile.get("id"),
-                    )
-                    await asyncio.to_thread(browser_lock.acquire)
+                await keep_gaps()  # before the lock: a gap of an hour must not keep the browser from everything else
+                while True:
+                    if not browser_lock.acquire(blocking=False):
+                        logger.info(
+                            "[Tiến trình đăng][Profile %s] Trình duyệt đang được dùng cho việc khác; chờ xong rồi đăng.",
+                            profile.get("id"),
+                        )
+                        await asyncio.to_thread(browser_lock.acquire)
+                    # Another video of this profile may have gone out while this one waited for the browser.
+                    account = str(profile.get("id") or "1")
+                    try:
+                        too_soon = any(remaining_cooldown(p, account, interval_seconds(profile, p)) > 0 for p in await able())
+                    except BaseException:
+                        browser_lock.release()
+                        raise
+                    if not too_soon:
+                        break
+                    browser_lock.release()
+                    await keep_gaps()
                 try:
                     async with AsyncBrowserHub():
                         tasks = {

@@ -6,6 +6,7 @@ import type { PlatformKey, PublishBatchResult } from "../../shared/types";
 import { usePublishTargets } from "../publishing/hooks/usePublishTargets";
 import { SchedulePicker } from "../publishing/SchedulePicker";
 import { TargetPicker } from "../publishing/TargetPicker";
+import { useYoutubeFits, youtubeFit, type VideoShape } from "../publishing/youtubeFit";
 import { defaultBatchName, minimumScheduleValue } from "../publishing/utils";
 import "../publishing/publishing.css";
 import CaptionBox from "./CaptionBox";
@@ -20,16 +21,20 @@ let lastTargets: Record<string, PlatformKey[]> = {};
 let lastInstruction = "";
 
 /** Writes the description of one video and publishes it from the window it is watched in. */
-export default function PublishColumn({ path, videoId = "", description, onOpenQueue }: {
+export default function PublishColumn({ path, videoId = "", shape, description, onOpenQueue }: {
   /** The file to publish, "" for a listed video that is not on this computer: videoId is downloaded then. */
   path: string;
   videoId?: string;
+  /** The listed video's size and length, for when there is no file to read them from. */
+  shape?: VideoShape;
   /** The video's description, in Vietnamese when it was translated: what {goc} stands for and the AI writes from. */
   description: string;
   onOpenQueue?(): void;
 }) {
   const { l } = useI18n();
   const key = path || `douyin:${videoId}`;
+  const fileFits = useYoutubeFits(path ? [path] : []);
+  const youtubeFits = path ? fileFits : shape ? [youtubeFit(shape)] : undefined;
   const { profiles, targets, selectedTargets, toggleProfile, togglePlatform, youtubeTypes, setYoutubeType } = usePublishTargets(lastTargets);
   const [draft, setDraft] = useState<Draft>(() => {
     const kept = drafts.get(key) || { caption: startingCaption(), scheduledAt: "", done: "" };
@@ -152,7 +157,7 @@ export default function PublishColumn({ path, videoId = "", description, onOpenQ
         <h4>{l("Đăng lên", "Publish to", "发布到")}</h4>
         <div className="pc-card2">
           <div className="pc-field">
-            <TargetPicker profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} youtubeTypes={youtubeTypes} setYoutubeType={setYoutubeType} />
+            <TargetPicker profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} youtubeTypes={youtubeTypes} setYoutubeType={setYoutubeType} youtubeFits={youtubeFits} />
           </div>
           <div className="pc-field">
             <span>{l("Khi nào đăng", "When to post", "发布时间")}</span>

@@ -1,0 +1,30 @@
+/* The Screens tab. Up to three screens in a row, so six fit a normal window without scrolling. */
+.wall-group { padding: 10px 18px 14px; }
+.wall-group + .wall-group { border-top: 1px solid var(--soft-line); }
+.wall-group h3 { margin: 0 0 8px; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+.wall-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(300px, calc((100% - 28px) / 3)), 1fr)); gap: 14px; }
+.wall-grid.single { max-width: 860px; }
+.wall-picture { max-height: calc(100vh - 270px); }
+/* Two rows share the window's height. */
+.wall-grid.many .wall-picture { min-height: 150px; max-height: calc((100vh - 372px) / 2); }
+.wall-screen { display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.wall-screen[data-level="warning"] { border-color: color-mix(in srgb, var(--warning) 55%, var(--border)); }
+.wall-screen[data-status="failed"] { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); }
+.wall-screen > header { display: flex; align-items: center; gap: 7px; padding: 8px 12px; font-size: 13px; }
+.wall-screen .live-state { margin-left: auto; font-size: 12px; white-space: nowrap; }
+.wall-picture { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1366 / 860; min-height: 0; padding: 0; overflow: hidden; border: 0; border-top: 1px solid var(--border); color: var(--muted); background: var(--surface-3); cursor: zoom-in; }
+.wall-picture:disabled { cursor: default; }
+.wall-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.wall-progress { height: 3px; background: var(--surface-3); }
+.wall-progress i { display: block; height: 100%; background: var(--accent); transition: width 300ms ease; }
+.wall-screen[data-level="warning"] .wall-progress i { background: var(--warning); }
+.wall-screen[data-status="done"] .wall-progress i { background: var(--success); }
+.wall-screen[data-status="failed"] .wall-progress i { background: var(--danger); }
+/* Two lines are always kept free, so a longer message does not move the screens below. */
+.wall-note { min-height: 50px; padding: 8px 12px; font-size: 12px; line-height: 1.45; }
+.wall-note p { margin: 0; }
+.wall-empty { display: grid; justify-items: center; gap: 8px; padding: 72px 24px; color: var(--muted); text-align: center; }
+.wall-empty strong { color: var(--text); font-size: 14px; }
+.wall-empty p { margin: 0 0 8px; }
+.wall-empty .pc-add { display: inline-flex; align-items: center; gap: 7px; }
+@media (prefers-reduced-motion: reduce) { .wall-progress i { transition: none; } }

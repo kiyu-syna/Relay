@@ -584,27 +584,27 @@ export default function ProfilesPage({
                           {key === "youtube" && (
                             <>
                               <label>
-                                <span>{l("Kiểu video YouTube", "YouTube video type", "YouTube 视频类型")}</span>
+                                <span>{l("Video ngang trên YouTube", "Landscape videos on YouTube", "YouTube 横屏视频")}</span>
                                 <select
                                   value={profile.youtube?.video_type || "shorts"}
                                   onChange={(event) => updatePlatform("youtube", "video_type", event.target.value)}
                                 >
-                                  <option value="shorts">YouTube Short</option>
+                                  <option value="shorts">{l("Chuyển thành Shorts", "Turn into Shorts", "转为 Shorts")}</option>
                                   <option value="regular">
-                                    {l("YouTube thường", "Regular YouTube video", "普通 YouTube 视频")}
+                                    {l("Giữ video ngang", "Keep landscape", "保持横屏")}
                                   </option>
                                 </select>
                                 <small className="rp-hint">
                                   {profile.youtube?.video_type === "regular"
                                     ? l(
-                                        "Giữ nguyên tệp và khung hình gốc khi đăng.",
-                                        "Upload the original file without changing its aspect ratio.",
-                                        "上传原始文件，不改变画面比例。",
+                                        "Video ngang giữ nguyên khung hình. Video dọc tới 3 phút luôn là Shorts.",
+                                        "Landscape videos keep their shape. Upright videos up to 3 minutes are always Shorts.",
+                                        "横屏视频保持原画面。3 分钟以内的竖屏视频始终为 Shorts。",
                                       )
                                     : l(
-                                        "Chuyển video sang khổ dọc 9:16 trước khi đăng.",
-                                        "Convert the video to vertical 9:16 before uploading.",
-                                        "上传前转换为竖屏 9:16。",
+                                        "Video ngang tới 3 phút được chuyển sang khổ dọc 9:16. Video dọc tới 3 phút luôn là Shorts.",
+                                        "Landscape videos up to 3 minutes are converted to vertical 9:16. Upright ones that short are always Shorts.",
+                                        "3 分钟以内的横屏视频会转换为竖屏 9:16，同样长度的竖屏视频始终为 Shorts。",
                                       )}
                                 </small>
                               </label>

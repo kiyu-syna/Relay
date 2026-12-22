@@ -1,9 +1,10 @@
-import { Check, CheckCheck, ExternalLink, Pencil, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { Check, CheckCheck, Clock3, ExternalLink, Hourglass, Pencil, RotateCcw, Send, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { formatDateTime } from "../../shared/api/client";
 import { EmptyState, StatusPill } from "../../shared/components/Common";
 import { PlatformLogo } from "../../shared/components/PlatformLogo";
 import { useI18n } from "../../shared/i18n";
+import { Tag } from "./CommentTags";
 import { sourceLabel, statusLabel, statusTone } from "./commentUtils";
 import type { CommentTask, CommentsOverview, TaskStatus } from "./types";
 
@@ -105,9 +106,11 @@ export function CommentQueue({ overview, profileNames, busy, act }: Props) {
                 <div className="cm-task-head">
                   <span className="cm-task-where">
                     <b>{profileNames[task.profile_id] || `${l("Hồ sơ", "Profile", "配置")} ${task.profile_id}`}</b>
-                    <span className="cm-dot" />
-                    {task.kind === "reply" ? l("Trả lời bình luận", "Reply", "回复") : l("Bình luận bài", "Comment", "评论")}
-                    {task.rule_id && rules[task.rule_id] && <small>· {rules[task.rule_id]}</small>}
+                    <Tag tone={task.kind === "reply" ? "violet" : "teal"}>
+                      {task.kind === "reply" ? l("Trả lời bình luận", "Reply", "回复") : l("Bình luận bài", "Comment", "评论")}
+                    </Tag>
+                    <Tag tone={task.source.startsWith("ai") ? "blue" : "plain"}>{sourceLabel(task.source, l)}</Tag>
+                    {task.rule_id && rules[task.rule_id] && <small>{rules[task.rule_id]}</small>}
                   </span>
                   <StatusPill text={statusLabel(task.status, l)} tone={statusTone(task.status)} />
                 </div>
@@ -151,13 +154,19 @@ export function CommentQueue({ overview, profileNames, busy, act }: Props) {
                 )}
 
                 <div className="cm-task-foot">
-                  <span className="cm-meta">
-                    {sourceLabel(task.source, l)}
-                    {task.status === "pending" && task.scheduled_at && <> · {l("gửi lúc", "at", "发送于")} {formatDateTime(task.scheduled_at)}</>}
-                    {(task.status === "done" || task.status === "uncertain") && task.done_at && <> · {formatDateTime(task.done_at)}</>}
-                  </span>
+                  {task.status === "pending" && task.scheduled_at && (
+                    <Tag tone="amber" icon={<Clock3 size={11} aria-hidden="true" />}>
+                      {l("Gửi lúc", "Sends at", "发送时间")} <b>{formatDateTime(task.scheduled_at)}</b>
+                    </Tag>
+                  )}
+                  {(task.status === "done" || task.status === "uncertain") && task.done_at && (
+                    <Tag tone={task.status === "done" ? "green" : "amber"} icon={<Clock3 size={11} aria-hidden="true" />}>
+                      {l("Đã gửi", "Sent", "已发送")} <b>{formatDateTime(task.done_at)}</b>
+                    </Tag>
+                  )}
                   {(task.error || task.ai_error) && (
                     <span className={`cm-error ${task.status === "failed" || task.status === "uncertain" ? "strong" : ""}`}>
+                      {task.status === "pending" && <Hourglass size={11} aria-hidden="true" />}
                       {task.error || task.ai_error}
                     </span>
                   )}
@@ -185,8 +194,8 @@ export function CommentQueue({ overview, profileNames, busy, act }: Props) {
                         <button
                           className="small-button"
                           disabled={busy !== "" || !task.content.trim()}
-                          title={l("Gửi ngay khi tới lượt (vẫn giữ giãn cách an toàn)", "Send as soon as allowed (safety gap still applies)", "尽快发送（仍保持安全间隔）")}
-                          onClick={() => void act(`now:${task.id}`, `/api/comments/tasks/${task.id}/send-now`, {}, l("Sẽ gửi ngay khi tới lượt.", "Will be sent next.", "即将发送。"))}
+                          title={l("Gửi trước mọi bình luận khác, kể cả trong giờ nghỉ. Giới hạn của tài khoản vẫn giữ.", "Send before everything else, also in the quiet hours. The account's limits still hold.", "优先发送，静默时段也会发送；账号限制仍然有效。")}
+                          onClick={() => void act(`now:${task.id}`, `/api/comments/tasks/${task.id}/send-now`, {}, l("Đang gửi.", "Sending.", "正在发送。"))}
                         >
                           <Send size={14} />
                           {l("Gửi ngay", "Send now", "立即发送")}

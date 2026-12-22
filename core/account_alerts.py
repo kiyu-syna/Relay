@@ -53,7 +53,7 @@ def classify_issue(message: object) -> str:
         return "qr"
     if "captcha" in text or "xác minh bạn là người" in text:
         return "captcha"
-    if "tạm ngưng" in text or "suspended" in text or (
+    if any(word in text for word in ("tạm ngưng", "suspended", "đình chỉ", "nghi ngờ hành vi tự động")) or (
         "tài khoản" in text and any(word in text for word in ("bị khóa", "bị khoá", "đang khóa", "đang khoá", "khóa tạm", "hạn chế"))
     ):
         return "restricted"

@@ -361,10 +361,15 @@ class YouTubeUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.dir = folder.name
+        self.public_after_save = False
+        self.public_from_the_start = False
         for target in (
             patch.object(live_view, "live_dir", return_value=Path(folder.name) / "live"),
             patch.object(module, "already_shorts_ready", Mock(return_value=True)),
             patch.object(module, "AFTER_PUBLISH_SECONDS", 0.2),
+            patch.object(module, "PUBLIC_LINK_WAIT_SECONDS", 2),
+            patch.object(module, "PUBLIC_LINK_EVERY_SECONDS", 0.3),
+            patch.object(module, "_youtube_video_is_public", self.is_public),
         ):
             target.start()
             self.addCleanup(target.stop)
@@ -383,6 +388,31 @@ class YouTubeUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
                 await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=page)
 
         await harness.route("https://studio.youtube.com/**", handler)
+
+    def is_public(self, url, profile):
+        return self.public_from_the_start or (self.public_after_save and bool(self.saved))
+
+    async def upload_without_studio_confirming(self):
+        original = module._wait_for_youtube_publish_confirmation
+        with patch.object(
+            module, "_wait_for_youtube_publish_confirmation", lambda page: original(page, timeout_seconds=1)
+        ):
+            async with Harness(MODULE) as harness:
+                await self.serve(harness, confirm=False)
+                return await module.YouTubeUploader().upload(fake_video(self.dir), video_with(), self.profile)
+
+    async def test_a_video_that_became_public_is_a_success_even_if_studio_stays_on_the_same_screen(self):
+        self.public_after_save = True
+        self.assertTrue(await self.upload_without_studio_confirming())
+        self.assertEqual(len(self.saved), 1)
+
+    async def test_a_link_that_was_open_before_the_press_is_no_proof(self):
+        self.public_from_the_start = True
+        with self.assertRaises(UploadUnconfirmed):
+            await self.upload_without_studio_confirming()
+        shot, = live_view.snapshot()
+        self.assertEqual((shot["status"], shot["level"]), ("unconfirmed", "warning"))
+        self.assertEqual(shot["post_url"], "https://youtube.com/shorts/AbCdEfGhIjK")
 
     async def test_publishes_and_records_the_title_description_and_link(self):
         video = fake_video(self.dir)
@@ -429,6 +459,26 @@ class YouTubeUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(UploadUnconfirmed):
                     await module.YouTubeUploader().upload(video, video_with(), self.profile)
         self.assertEqual(len(self.saved), 1)
+
+
+class PublicLinkTests(unittest.TestCase):
+    URL = "https://youtube.com/shorts/AbCdEfGhIjK"
+
+    def test_only_an_open_link_counts_as_public(self):
+        for status, expected in ((200, True), (401, False), (403, False), (404, False)):
+            with patch.object(module.requests, "get", return_value=Mock(status_code=status)):
+                self.assertIs(module._youtube_video_is_public(self.URL, {}), expected)
+        with patch.object(module.requests, "get", side_effect=module.requests.ConnectionError):
+            self.assertFalse(module._youtube_video_is_public(self.URL, {}))
+
+    def test_goes_through_the_profiles_proxy_or_not_at_all(self):
+        proxy = {"enabled": True, "server": "10.0.0.1:8080", "username": "u", "password": "p"}
+        with patch.object(module.requests, "get", return_value=Mock(status_code=200)) as get:
+            module._youtube_video_is_public(self.URL, {"browser": {"proxy": proxy}})
+            self.assertEqual(get.call_args.kwargs["proxies"]["https"], "http://u:p@10.0.0.1:8080")
+            get.reset_mock()
+            self.assertFalse(module._youtube_video_is_public(self.URL, {"browser": {"proxy": {"enabled": True}}}))
+            get.assert_not_called()
 
 
 class PrepareTests(unittest.IsolatedAsyncioTestCase):

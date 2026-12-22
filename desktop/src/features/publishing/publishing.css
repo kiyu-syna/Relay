@@ -813,17 +813,65 @@ tr.pq-batch > td { background: color-mix(in srgb, var(--text) 4%, transparent); 
 .pc-photo-note { display: block; margin-top: 6px; color: var(--muted); }
 .pc-photo-note.missing { color: var(--danger); }
 
-/* Deleting a published post: the chip and its delete button share the platform's place. */
-.platform-marks .result-group { display: flex; align-items: center; gap: 1px; min-width: 0; }
-.platform-marks .result-group > a.result-link { flex: 1; min-width: 0; }
+/* Deleting a published post: one chip, the link on the left and the delete button behind a line on the right. */
+.platform-marks .result-group { display: flex; align-items: stretch; height: 22px; min-width: 0; box-sizing: border-box; overflow: hidden; border: 1px solid color-mix(in srgb, var(--success) 45%, var(--border)); border-radius: 4px; background: color-mix(in srgb, var(--success) 14%, var(--surface)); }
+.platform-marks .result-group > a.result-link { flex: 1; height: auto; min-width: 0; border: 0; border-radius: 0; background: transparent; }
+.platform-marks .result-remove { display: grid; flex: none; place-items: center; width: 20px; min-width: 0; min-height: 0; padding: 0; border: 0; border-left: 1px solid color-mix(in srgb, var(--success) 35%, var(--border)); border-radius: 0; color: var(--text-2); background: transparent; cursor: pointer; }
+.platform-marks .result-remove:hover, .platform-marks .result-remove:focus-visible { color: #fff; background: var(--danger); }
+.platform-marks .result-remove.failed:not(:hover, :focus-visible) { color: var(--danger); background: var(--danger-soft); }
 .pq-table .platform-marks > .result-group { padding-inline: 0; }
 .pq-table .platform-marks > .result-group > a.result-link { padding-inline: 1px; gap: 2px; overflow: hidden; font-size: 0; }
 .pq-table .platform-marks > .result-group > a.result-link svg:last-child:not(.platform-logo) { display: none; }
-.platform-marks .result-remove { display: grid; flex: none; place-items: center; width: 17px; height: 22px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 4px; color: var(--muted); background: transparent; cursor: pointer; opacity: .55; }
-.platform-marks .result-group:hover .result-remove, .platform-marks .result-remove:focus-visible { opacity: 1; }
-.platform-marks .result-remove:hover, .platform-marks .result-remove.failed { color: var(--danger); background: var(--danger-soft); opacity: 1; }
 @container queue-platforms (min-width: 505px) {
-  .pq-table .platform-marks > .result-group > a.result-link { padding-inline: 4px; gap: 4px; font-size: 10.5px; }
+  .pq-table .platform-marks { grid-template-columns: 82fr 80fr 96fr 56fr 99fr 89fr; }
+  .pq-table .platform-marks > .result-group > a.result-link { justify-content: flex-start; padding-inline: 4px 3px; gap: 4px; font-size: 10.5px; }
 }
 .platform-marks span.result-removed, .platform-marks span.result-removing { color: var(--muted); }
 .platform-marks span.result-removed small, .platform-marks span.result-removing small { font-size: 10px; }
+
+/* Publish tab with no video chosen: a tall drop area, then what is next, what went out and which profiles can post. */
+.pc-composer:has(.pc-body.empty) { display: grid; }
+.pc-body.empty .pc-drop { min-height: clamp(210px, 34vh, 380px); gap: 6px; }
+.pc-body.empty .pc-drop > svg { width: 52px; height: 52px; padding: 14px; margin-bottom: 4px; border-radius: 16px; }
+.pc-body.empty .pc-drop strong { font-size: 16px; }
+.pc-body.empty .pc-drop small { margin-top: 4px; }
+.pc-body.empty .pc-drop-sources button { padding: 14px 18px; }
+.pc-body.empty .pc-drop-sources button > svg { width: 38px; height: 38px; flex: none; padding: 10px; border-radius: 12px; background: var(--accent-soft); }
+.ps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 14px; }
+.ps-card { display: flex; flex-direction: column; min-width: 0; min-height: 260px; border: 1px solid var(--soft-line); border-radius: 18px; background: var(--surface); overflow: hidden; }
+.ps-card > header { display: flex; align-items: center; gap: 8px; padding: 13px 16px 11px; border-bottom: 1px solid var(--soft-line); }
+.ps-card > header > svg { flex: none; color: var(--accent); }
+.ps-card h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+.ps-card > header > b { padding: 1px 8px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: 11px; }
+.ps-card > header > button { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 3px 4px 3px 8px; border: 0; border-radius: 8px; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.ps-card > header > button:hover { background: var(--accent-soft); }
+.ps-card ul { display: grid; margin: 0; padding: 4px 0; list-style: none; }
+.ps-card .ps-profiles { max-height: 330px; overflow: auto; }
+.ps-card li { display: flex; align-items: center; gap: 12px; padding: 8px 16px; }
+.ps-card li + li { border-top: 1px solid var(--soft-line); }
+.ps-thumb { flex: none; width: 34px; height: 46px; border-radius: 7px; background: var(--surface-3); overflow: hidden; }
+.ps-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ps-main { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.ps-main strong, .ps-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-main strong { font-size: 12.5px; font-weight: 600; }
+.ps-main small { color: var(--warning); font-size: 11.5px; }
+.ps-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.ps-sub em { color: var(--muted); font-size: 11.5px; font-style: normal; }
+.ps-plat { position: relative; display: inline-flex; padding-right: 3px; }
+.ps-plat.ok::after, .ps-plat.bad::after { content: ""; position: absolute; right: 0; bottom: -1px; width: 6px; height: 6px; border: 1px solid var(--surface); border-radius: 50%; background: var(--success); }
+.ps-plat.bad::after { background: var(--danger); }
+.ps-when { display: grid; flex: none; justify-items: end; gap: 2px; color: var(--muted); font-size: 11.5px; text-align: right; }
+.ps-when b { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-size: 12px; font-weight: 600; }
+.ps-when.ok b { color: var(--success); }
+.ps-when.bad b { color: var(--danger); }
+.ps-when.run { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 600; }
+.ps-today { flex: none; padding: 2px 9px; border-radius: 999px; background: var(--success-soft); color: var(--success); font-size: 11px; font-weight: 600; }
+.ps-empty { margin: auto; padding: 28px 24px; max-width: 280px; color: var(--muted); font-size: 12.5px; line-height: 1.5; text-align: center; }
+@media (max-width: 1100px) { .ps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ps-grid > :last-child { grid-column: 1 / -1; min-height: 0; } }
+@media (max-width: 760px) { .ps-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* A video that waits for its time says when, and why when Relay moved it. */
+.pq-hold { display: flex; align-items: flex-start; gap: 5px; margin-top: 4px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.pq-hold svg { flex: none; margin-top: 2px; }
+.pq-hold b { color: var(--text-2); font-weight: 600; }
+.pq-hold.moved, .pq-hold.moved b { color: var(--warning); }

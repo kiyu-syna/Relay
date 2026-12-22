@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import core.config as config
+from profile_automation.uploaders.upload_cooldown import apply_pace_defaults
 from core.runtime_paths import profile_state_dir
 from application.publishing.schedule_planner import format_hours, parse_hours
 from application.tracking.sources import (
@@ -233,7 +234,7 @@ class ProfileManagementService:
             profile["default_captions"] = [single] if single else []
         elif not isinstance(profile["default_captions"], list):
             profile["default_captions"] = []
-        profile.setdefault("tiktok", {}).setdefault("min_interval_minutes", 10)
+        apply_pace_defaults(profile)
         return self._with_decrypted_browser_secret(profile)
 
     def create(self, profile_id: str, name: str = "") -> dict[str, Any]:
@@ -303,6 +304,7 @@ class ProfileManagementService:
             "filters": {},
             "save_dir": "",
         }
+        apply_pace_defaults(profile)
         self._atomic_write(path, profile)
         return profile
 
@@ -461,6 +463,7 @@ class ProfileManagementService:
             "preset_name": str(processing.get("preset_name") or "").strip()[:80],
         }
 
+        profile["posting_pace"] = 1  # load() already gave it the starting values; what is here now was seen
         for platform in ("tiktok", "facebook", "youtube", "x", "instagram", "threads"):
             section = dict(profile.get(platform) or {})
             section["enabled"] = bool(section.get("enabled", False))

@@ -1,5 +1,5 @@
-import { AlertCircle, Clock3, FileVideo, Search, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { AlertCircle, CheckCircle2, Clock3, FileVideo, Search, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { formatDateTime } from "../../shared/api/client";
 import { EmptyState, PlatformMarks, SkeletonRows } from "../../shared/components/Common";
 import {
@@ -58,6 +58,12 @@ export default function QueuePage() {
   const { l, locale } = useI18n();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // Good news goes away by itself; an error stays until the next action.
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
   const { jobs, busyJob, deletePending, deleteErrorFor, jobAction, resetQueue, removePost } = usePublishQueue({
     l,
     setMessage,
@@ -151,7 +157,8 @@ export default function QueuePage() {
         </div>
       )}
       {message && !error && (
-        <div className="pc-result pc-banner" role="status">
+        <div className="pc-result pc-banner success" role="status">
+          <CheckCircle2 size={13} />
           <span>{message}</span>
         </div>
       )}
@@ -272,6 +279,15 @@ export default function QueuePage() {
                         </td>
                         <td className="pq-c-caption">
                           <QueueCaptionCell job={job} onEdit={() => setEditing(job)} />
+                          {job.status === "scheduled" && job.scheduled_at && (
+                            <div className={`pq-hold${job.last_error ? " moved" : ""}`}>
+                              <Clock3 size={11} aria-hidden="true" />
+                              <span>
+                                <b>{l("Đăng lúc", "Posts at", "发布时间")} {formatDateTime(job.scheduled_at)}</b>
+                                {job.last_error && ` · ${friendlyJobError(job.last_error, l)}`}
+                              </span>
+                            </div>
+                          )}
                         </td>
                         <td className="pq-c-plat" title={job.last_error ? friendlyJobError(job.last_error, l) : undefined}>
                           <div

@@ -9,6 +9,7 @@ from datetime import datetime
 
 from application.publishing.upload_pipeline import UploadPipeline, _daily_cap_reached
 from profile_automation.uploaders.base_uploader import UploadLimitReached, UploadSkipped, UploadUnconfirmed
+from services.browser.profile_browser_lock import profile_browser_lock
 from services.runtime.workload_coordinator import WorkloadCancelled
 
 
@@ -95,6 +96,8 @@ _PATCHES = (
     # Never read the real pause file: a real YouTube pause for profile 3 would skip the uploader.
     patch("application.publishing.upload_pipeline.pause_status", return_value=(0.0, "")),
     patch("application.publishing.upload_pipeline.pause_platform"),
+    patch("application.publishing.upload_pipeline.rest_after_warning", return_value=1_800_000_000.0),
+    patch("application.publishing.upload_pipeline.end_rest"),
 )
 
 
@@ -293,15 +296,19 @@ class UploadPipelineTests(unittest.TestCase):
         profile["youtube"]["min_interval_minutes"] = 30
         waits, records = [], []
 
+        def wait(platform, account, seconds, **kwargs):
+            lock = profile_browser_lock("3")
+            free = lock.acquire(blocking=False)
+            if free:
+                lock.release()
+            waits.append((platform, seconds, free))
+
         with (
             patch(
                 "application.publishing.upload_pipeline.remaining_cooldown",
-                side_effect=lambda platform, account, seconds: 120.0 if platform == "youtube" else 0.0,
+                side_effect=lambda platform, account, seconds: 120.0 if platform == "youtube" and not waits else 0.0,
             ),
-            patch(
-                "application.publishing.upload_pipeline.wait_for_cooldown",
-                side_effect=lambda platform, account, seconds, **kwargs: waits.append((platform, seconds)),
-            ),
+            patch("application.publishing.upload_pipeline.wait_for_cooldown", side_effect=wait),
             patch(
                 "application.publishing.upload_pipeline.record_upload",
                 side_effect=lambda platform, account: records.append(platform),
@@ -310,11 +317,30 @@ class UploadPipelineTests(unittest.TestCase):
             results = pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), profile)
 
         self.assertEqual(results, {"tiktok": True, "facebook": True, "youtube": True})
-        self.assertEqual([platform for platform, _ in waits], ["youtube"])
+        self.assertEqual([platform for platform, *_ in waits], ["youtube"])
+        self.assertTrue(waits[0][2])  # the profile's browser stays free for everything else meanwhile
         # The configured 30 minutes is a floor: the wait only ever gets a small random extra on top.
         self.assertTrue(1800.0 <= waits[0][1] <= 1800.0 * 1.25)
         # TikTok records its own upload; the pipeline records the others.
         self.assertEqual(sorted(records), ["facebook", "youtube"])
+
+    def test_a_check_asked_for_while_posting_rests_the_account_and_an_ordinary_error_does_not(self):
+        pipeline = _fast_pipeline(
+            tiktok=_ResultUploader(error=RuntimeError("TikTok đang hiện CAPTCHA.")),
+            facebook=_ResultUploader(error=RuntimeError("Mất mạng.")),
+            youtube=_ResultUploader(True),
+        )
+        statuses = []
+        with (
+            patch("application.publishing.upload_pipeline.rest_after_warning", return_value=1_800_000_000.0) as rest,
+            patch("application.publishing.upload_pipeline.end_rest") as end,
+        ):
+            pipeline.run("video.mp4", SimpleNamespace(aweme_id="v1"), _all_platforms_profile(),
+                         on_platform_status=lambda *args: statuses.append(args))
+        self.assertEqual([call.args[:2] for call in rest.call_args_list], [("3", "tiktok")])
+        self.assertEqual([call.args[:2] for call in end.call_args_list], [("3", "youtube")])
+        message = next(s[2] for s in statuses if s[:2] == ("tiktok", "failed"))
+        self.assertIn("nghỉ đến", message)
 
     def test_daily_cap_counts_todays_posts_and_pauses_until_midnight(self):
         store = SimpleNamespace(count_platform_successes=lambda profile_id, platform, since: 3)

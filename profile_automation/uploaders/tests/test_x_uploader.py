@@ -220,6 +220,64 @@ class XUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(live_view.snapshot()[0]["error"], self.profile[UPLOAD_ERROR_KEY])
         self.assertEqual(posted, [])
 
+    async def _upload_on(self, home):
+        """Upload on a page of our own; returns (ok, bodies of what was posted)."""
+        video, bodies = fake_video(self.dir), []
+
+        async def handler(route, request):
+            if request.url.endswith("/CreateTweet"):
+                bodies.append(json.loads(request.post_data)["text"])
+                await route.fulfill(status=200, content_type="application/json", body=json.dumps(create_tweet_ok()))
+            else:
+                await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=home)
+
+        async with Harness(MODULE) as harness:
+            await harness.route("https://x.com/**", handler)
+            self.profile["_runtime_caption"] = "Tiêu đề thử #relay"
+            ok = await x_uploader.XUploader().upload(video, video_with(self.dir), self.profile)
+        return ok, bodies
+
+    async def test_the_dialog_composer_wins_over_the_inline_one_under_it(self):
+        inline = '<div id="inline"><div data-testid="tweetTextarea_0" role="textbox" contenteditable="true">x</div></div>'
+        home = FAKE_HOME.replace('<div id="composer" hidden>', inline + '<div id="composer" role="dialog" hidden style="position:fixed;inset:0;background:#fff">')
+        home = home.replace("document.querySelector('[data-testid=\"tweetTextarea_0\"]')", "document.querySelector('#composer [data-testid=\"tweetTextarea_0\"]')")
+        ok, bodies = await self._upload_on(home)
+        self.assertTrue(ok)
+        self.assertEqual([body.strip() for body in bodies], ["Tiêu đề thử #relay"])
+
+    async def test_a_composer_that_vanishes_while_typing_is_opened_again(self):
+        home = FAKE_HOME.replace("function refresh()", """let dropped = false;
+  box.addEventListener('focus', () => { if (!dropped) { dropped = true; document.getElementById('composer').hidden = true; } });
+  function refresh()""")
+        ok, bodies = await self._upload_on(home)
+        self.assertTrue(ok)
+        self.assertEqual([body.strip() for body in bodies], ["Tiêu đề thử #relay"])
+
+    async def test_a_box_that_refuses_the_text_fails_soon_and_posts_nothing(self):
+        home = FAKE_HOME.replace("box.addEventListener('input', refresh);", "box.addEventListener('beforeinput', e => e.preventDefault());")
+        ok, bodies = await self._upload_on(home)
+        self.assertFalse(ok)
+        self.assertEqual(bodies, [])
+        self.assertIn("không nhận đủ nội dung", self.profile[UPLOAD_ERROR_KEY])
+
+    async def test_a_dialog_over_the_post_button_stops_the_post(self):
+        home = FAKE_HOME.replace("</body>", """<div id="cover" hidden style="position:fixed;inset:0;background:#eee">Unlock more</div>
+<script>document.querySelector('input[type=file]').addEventListener('change', () => { document.getElementById('cover').hidden = false; });</script></body>""")
+        with patch.object(x_uploader, "COVERED_SECONDS", 1):
+            ok, bodies = await self._upload_on(home)
+        self.assertFalse(ok)
+        self.assertEqual(bodies, [])
+        self.assertIn("che nút Post", self.profile[UPLOAD_ERROR_KEY])
+
+    async def test_a_restricted_account_notice_stops_before_typing_but_a_post_about_it_does_not(self):
+        notice = "Your account has been locked."
+        ok, bodies = await self._upload_on(FAKE_HOME.replace("<nav>", f'<div role="alert">{notice}</div><nav>'))
+        self.assertFalse(ok)
+        self.assertEqual(bodies, [])
+        self.assertIn("bị khóa", self.profile[UPLOAD_ERROR_KEY])
+        ok, bodies = await self._upload_on(FAKE_HOME.replace("<nav>", f"<article>{notice}</article><nav>"))
+        self.assertTrue(ok)
+
     async def test_a_video_longer_than_the_account_limit_is_skipped(self):
         video = fake_video(self.dir)
         with self.assertRaises(UploadSkipped):

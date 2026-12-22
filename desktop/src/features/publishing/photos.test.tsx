@@ -39,12 +39,12 @@ describe("photo posts in the publish list", () => {
 describe("deleting a published post", () => {
   const link = { status: "success", post_url: "https://example.test/p" };
 
-  it("offers delete only for Facebook and Instagram, and hides it once deleted", () => {
+  it("offers delete where Relay can do it, and hides it once deleted", () => {
     const onRemove = vi.fn();
     const { rerender } = render(
-      <PlatformMarks platforms={["facebook", "tiktok"]} results={{ facebook: link, tiktok: link }} onRemove={onRemove} />,
+      <PlatformMarks platforms={["facebook", "tiktok", "x", "youtube"]} results={{ facebook: link, tiktok: link, x: link, youtube: link }} onRemove={onRemove} />,
     );
-    expect(screen.queryByRole("button", { name: /TikTok/ })).toBeNull();
+    for (const name of ["TikTok", "X", "YouTube"]) expect(screen.getByRole("button", { name: `Xoá bài trên ${name}` })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Xoá bài trên Facebook" }));
     expect(onRemove).toHaveBeenCalledWith("facebook");
     rerender(

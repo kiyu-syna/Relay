@@ -64,7 +64,9 @@ def _raise_if_checkpoint(page) -> None:
 
 
 REEL_LINK_PATTERN = re.compile(r"/reel/(\d+)")
-REEL_LOOKUP_SECONDS = 90
+# Facebook can take over a minute to put the reel up after it says "being processed".
+REEL_LOOKUP_SECONDS = 150
+REEL_CLOCK_SLACK_SECONDS = 120
 REEL_LOOKUP_RELOAD_SECONDS = 8
 
 
@@ -90,12 +92,15 @@ def reel_ids_from_hrefs(hrefs) -> list[str]:
     return ids
 
 
-def new_reel_url(before: list[str], after: list[str]) -> str:
-    """URL of the reel that appeared between two reads of the Reels tab (the first id not seen before)."""
-    for reel_id in after:
-        if reel_id not in before:
-            return f"https://www.facebook.com/reel/{reel_id}"
-    return ""
+def reel_created_at(html: str, reel_id: str) -> int:
+    """When reel ``reel_id`` was made (Unix seconds), from its own page; 0 when the page does not say.
+
+    The page also carries the next reels of the feed, so only a date right after this reel's own id counts.
+    """
+    for match in re.finditer(r'"creation_time":(\d{9,11})\b', str(html or "")):
+        if f'"id":"{reel_id}"' in html[max(0, match.start() - 3000):match.start()]:
+            return int(match.group(1))
+    return 0
 
 
 FACEBOOK_THUMBNAIL_BUTTON = r"^\s*(Chọn hình thu nhỏ|Choose thumbnail|Select thumbnail|Upload thumbnail|Add thumbnail)"
@@ -249,17 +254,41 @@ async def _snapshot_reels(session, url: str) -> list[str] | None:
         await _close_page_quietly(tab)
 
 
-async def _find_new_reel_url(session, url: str, before: list[str] | None, progress) -> str:
-    """After posting, wait for the new reel to show up on the Reels tab and return its URL."""
-    if before is None or not url:
+async def _reel_date(session, reel_id: str) -> int:
+    tab = None
+    try:
+        tab = await session.new_page()
+        response = await tab.goto(
+            f"https://www.facebook.com/reel/{reel_id}", wait_until="domcontentloaded", timeout=45000
+        )
+        return reel_created_at(await response.text(), reel_id) if response else 0
+    except Exception as exc:  # noqa: BLE001 - the link is a bonus; it must never fail the upload
+        logger.debug("Không đọc được ngày tạo của Reel %s: %s", reel_id, exc)
+        return 0
+    finally:
+        await _close_page_quietly(tab)
+
+
+async def _find_new_reel_url(session, url: str, before: list[str] | None, posted_at: float, progress) -> str:
+    """After posting, wait for the new reel to show up on the Reels tab and return its URL.
+
+    The tab loads a varying number of reels, so one missing from ``before`` may well be months old (seen live: a
+    July reel was recorded for a December upload). Only a reel made after Post was pressed is the new one.
+    """
+    if not url:
         return ""
+    older = set(before or ())
     deadline = time.monotonic() + REEL_LOOKUP_SECONDS
     while time.monotonic() < deadline:
-        after = await _snapshot_reels(session, url)
-        found = new_reel_url(before, after or [])
-        if found:
-            progress(7, "Link Reel Facebook: %s", found)
-            return found
+        after = await _snapshot_reels(session, url) or []
+        for reel_id in [item for item in after if item not in older][:3]:  # the newest come first
+            created = await _reel_date(session, reel_id)
+            if created >= posted_at - REEL_CLOCK_SLACK_SECONDS:
+                found = f"https://www.facebook.com/reel/{reel_id}"
+                progress(7, "Link Reel Facebook: %s", found)
+                return found
+            if created:
+                older.add(reel_id)
         await async_wait.sleep(REEL_LOOKUP_RELOAD_SECONDS)
     progress(7, "Chưa thấy Reel mới trong danh sách sau %s giây; bỏ qua link.", REEL_LOOKUP_SECONDS, level="warning")
     return ""
@@ -495,6 +524,7 @@ class FacebookUploader(AsyncUploader):
             reels_tab = None
             progress(7, "Đang tìm và nhấn nút Đăng Facebook Reels.")
             ctx.mark_submitted()
+            posted_at = time.time()
             await _click_aria_button(page, ("Đăng", "Post", "Publish"), timeout_ms=60000)
             progress(7, "Đã nhấn Đăng; đang xử lý hộp thoại sau đăng.")
             if await _click_visible_text_button(page, ("Lúc khác", "Not now", "Maybe later"), timeout_ms=1500, required=False):
@@ -505,14 +535,14 @@ class FacebookUploader(AsyncUploader):
             if not confirmation:
                 progress(7, "Không đọc được thông báo xác nhận sau 45 giây; kiểm tra danh sách Reels.", level="warning")
                 # Facebook does not always show a banner. A reel that appears in the Reels list is proof enough.
-                found = await _find_new_reel_url(session, reels_url, reels_before, progress)
+                found = await _find_new_reel_url(session, reels_url, reels_before, posted_at, progress)
                 if found:
                     ctx.set_post_url(found)
                     return f'reels_list="{found}"'
                 progress(7, "Không thấy Reel mới; lệnh Đăng đã được gửi nhưng chưa xác nhận được.", level="warning")
                 return ""
             progress(7, "Facebook đã xác nhận đăng (%s).", confirmation)
-            ctx.set_post_url(await _find_new_reel_url(session, reels_url, reels_before, progress))
+            ctx.set_post_url(await _find_new_reel_url(session, reels_url, reels_before, posted_at, progress))
             return confirmation
         finally:
             await _close_page_quietly(reels_tab)

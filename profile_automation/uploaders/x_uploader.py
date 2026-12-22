@@ -11,6 +11,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from playwright.async_api import Error as PlaywrightError
+
 from core.utils import logger
 from profile_automation.async_browser_utils import goto_with_diagnostics, set_media_files_background
 from profile_automation.uploaders.async_base import (
@@ -27,6 +29,7 @@ from profile_automation.uploaders.text_limits import (
     x_weighted_length,
 )
 from services.browser import async_wait
+from services.runtime.workload_coordinator import WorkloadCancelled
 
 HOME_URL = "https://x.com/home"
 COMPOSE_URL = "https://x.com/compose/post"
@@ -53,12 +56,32 @@ ACCESS_MESSAGE = (
 )
 DEFAULT_MAX_VIDEO_SECONDS = 140  # a standard account; X Premium accounts can set a longer limit
 CONFIRM_SECONDS = 60
+COMPOSER_TRIES = 3
+COVERED_SECONDS = 10
+
+# X's own notices about the account. Only read in toasts, alerts and banners, never in the posts of the timeline.
+NOTICE_NODES = '[data-testid="toast"], [data-testid="inlinePrompt"], [role="alert"], [data-testid="empty_state_header_text"]'
+ACCOUNT_NOTICE_RE = re.compile(
+    r"account (is|has been) (temporarily |permanently )?(suspended|locked|restricted|limited)|inauthentic behaviou?r"
+    r"|might be automated|read-only mode|not allowed to perform this action"
+    r"|tài khoản (của bạn )?(đã |đang )?(tạm thời )?bị (tạm )?(khóa|khoá|đình chỉ|hạn chế|giới hạn)|có vẻ (như )?(là )?tự động"
+    r"|chế độ chỉ đọc",
+    re.I,
+)
 
 # X error codes (``errors[0].code`` of CreateTweet)
 CODE_DAILY_LIMIT = 344
 CODE_DUPLICATE = 187
 CODE_AUTOMATED = 226
 CODE_LOCKED = (64, 326)
+
+
+def same_words(shown: str, wanted: str) -> bool:
+    """Whether the box holds the caption: letters and digits only, as X redraws spaces, emoji and line breaks."""
+    def words(text: str) -> str:
+        return "".join(re.findall(r"\w+", str(text or "")))
+
+    return words(shown) == words(wanted)
 
 
 class XPostRejected(RuntimeError):
@@ -170,6 +193,17 @@ class XUploader(AsyncUploader):
         }""")
         if challenge:
             raise XPostRejected(CHALLENGE_MESSAGE)
+        notices = await page.evaluate(
+            "selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length)"
+            ".map(el => (el.innerText || '').trim().slice(0, 240)).filter(Boolean)",
+            NOTICE_NODES,
+        )
+        for notice in notices:
+            if ACCOUNT_NOTICE_RE.search(notice):
+                shown = " ".join(notice.split())[:160]
+                raise XPostRejected(
+                    f"Tài khoản X bị khóa hoặc bị hạn chế, X báo: “{shown}”. Hãy mở trình duyệt của hồ sơ để xử lý."
+                )
 
     async def _publish(self, ctx: UploadContext, upload_path: str) -> str:
         page = ctx.page
@@ -211,21 +245,11 @@ class XUploader(AsyncUploader):
         await self._wait_signed_in(ctx)
         await self._open_composer(ctx)
         await self._check_access(page)
-        textbox = page.locator(TEXTBOX).first
-        await textbox.wait_for(state="visible", timeout=20000)
+        await page.locator(TEXTBOX).first.wait_for(state="visible", timeout=20000)
 
         ctx.progress(4, "Đang nhập nội dung bài (%s/%s).", x_weighted_length(text), X_PREMIUM_LIMIT if long_text else X_TWEET_LIMIT)
         if text:
-            await self._check_access(page)
-            try:
-                await textbox.click(timeout=6000)
-            except Exception:
-                await self._check_access(page)
-                # X sometimes leaves a transparent "mask" layer over the composer that swallows the click.
-                await textbox.evaluate("element => element.focus()", timeout=3000)
-            await page.keyboard.insert_text(text)  # one input event: no per-key suggestion popups mid-typing
-            await async_wait.sleep(0.6)
-            await self._close_suggestions(page)
+            await self._write_text(ctx, text)
 
         ctx.progress(5, "Đang đưa video lên X.")
         await self._check_access(page)
@@ -236,7 +260,8 @@ class XUploader(AsyncUploader):
         ctx.progress(6, "Đang bấm Đăng (Post).")
         await self._close_suggestions(page)
         button = await self._enabled_submit(page)
-        await async_wait.sleep(1.2)  # a human pause between "processed" and "Post"
+        await async_wait.sleep(1.2)  # X re-renders the button right after the video is processed
+        await self._check_before_post(page, text, button)
         ctx.mark_submitted()
         try:
             await button.click(timeout=8000)
@@ -278,6 +303,76 @@ class XUploader(AsyncUploader):
         problem = x_page_problem(page.url)
         if problem:
             raise RuntimeError(problem)
+
+    async def _composer(self, page):
+        """The open composer. The home page has a second, inline one that lies under the dialog, so the dialog wins."""
+        dialog = page.locator('[role="dialog"]').filter(has=page.locator(TEXTBOX)).last
+        try:
+            if await dialog.count() and await dialog.is_visible():
+                return dialog
+        except Exception:
+            pass
+        return page.locator("body")
+
+    async def _write_text(self, ctx: UploadContext, text: str) -> None:
+        """Put the caption in the box and read it back. X may redraw or drop the composer meanwhile, so every wait is
+        short, the box is looked up again on each try, and a composer that is gone is opened again."""
+        page = ctx.page
+        problem = ""
+        for attempt in range(COMPOSER_TRIES):
+            await self._check_access(page)
+            textbox = (await self._composer(page)).locator(TEXTBOX).first
+            try:
+                if not await textbox.count() or not await textbox.is_visible():
+                    problem = "trình soạn bài đã biến mất"
+                    await self._open_composer(ctx)
+                    await self._check_access(page)
+                    textbox = (await self._composer(page)).locator(TEXTBOX).first
+                    await textbox.wait_for(state="visible", timeout=8000)
+                try:
+                    await textbox.click(timeout=4000)
+                except Exception:
+                    # X sometimes leaves a transparent "mask" layer over the composer that swallows the click.
+                    await textbox.evaluate("element => element.focus()", timeout=3000)
+                if (await textbox.inner_text(timeout=3000)).strip():  # a restored draft, or an earlier half-done try
+                    await page.keyboard.press("Control+A")
+                    await page.keyboard.press("Backspace")
+                await page.keyboard.insert_text(text)  # one input event: no per-key suggestion popups mid-typing
+                await async_wait.sleep(0.6)
+                await self._close_suggestions(page)
+                if same_words(await textbox.inner_text(timeout=3000), text):
+                    return
+                problem = "ô nhập không nhận đủ nội dung"
+            except (XPostRejected, WorkloadCancelled):
+                raise
+            except (PlaywrightError, RuntimeError) as exc:
+                problem = problem or "không bấm được vào ô nhập"
+                logger.debug("[X] Lần nhập %s chưa được: %s", attempt + 1, exc)
+            await async_wait.sleep(1.0)
+        await self._check_access(page)
+        raise RuntimeError(f"Không nhập được nội dung lên X sau {COMPOSER_TRIES} lần: {problem}. Bài chưa được đăng.")
+
+    async def _check_before_post(self, page, text: str, button) -> None:
+        """The last look before Post: right text, video attached and finished, nothing lying over the button."""
+        await self._check_access(page)
+        composer = await self._composer(page)
+        if text and not same_words(await composer.locator(TEXTBOX).first.inner_text(timeout=5000), text):
+            raise RuntimeError("Nội dung trong ô soạn của X không khớp với mô tả; Relay không bấm Đăng.")
+        media = page.locator(ATTACHMENTS).last
+        if not await media.count() or await media.locator('[role="progressbar"]').count():
+            raise RuntimeError("Video chưa được gắn xong vào bài X; Relay không bấm Đăng.")
+        deadline = asyncio.get_running_loop().time() + COVERED_SECONDS
+        while not await button.evaluate(
+            """el => { el.scrollIntoView({block: 'nearest'}); const r = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                return !!hit && (el === hit || el.contains(hit)); }""",
+            timeout=5000,
+        ):
+            if asyncio.get_running_loop().time() >= deadline:
+                raise RuntimeError("Có hộp thoại đang che nút Post của X; Relay không bấm Đăng. Hãy mở hồ sơ để xem.")
+            await self._close_suggestions(page)
+            await self._check_access(page)
+            await async_wait.sleep(0.5)
 
     async def _close_suggestions(self, page) -> None:
         """Close a #hashtag / @mention suggestion list: it covers the Post button. Escape only when it is open,
@@ -329,8 +424,9 @@ class XUploader(AsyncUploader):
         deadline = asyncio.get_running_loop().time() + 60
         while asyncio.get_running_loop().time() < deadline:
             await self._check_access(page)
+            composer = await self._composer(page)
             for selector in SUBMIT_BUTTONS:
-                button = page.locator(selector).first
+                button = composer.locator(selector).first
                 try:
                     if await button.count() and await button.is_visible():
                         enabled = await button.evaluate(

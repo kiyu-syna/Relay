@@ -17,6 +17,7 @@ import { CoverField } from "./CoverField";
 import { InlineVideo, LocalVideoThumb } from "./LocalVideoThumb";
 import { LocalPhoto, PhotoStrip } from "./PhotoStrip";
 import { PublishDropZone } from "./PublishDropZone";
+import { PublishStart } from "./PublishStart";
 import { SchedulePicker } from "./SchedulePicker";
 import { TargetPicker } from "./TargetPicker";
 import { useFileDrop } from "./ingest/useFileDrop";
@@ -35,11 +36,12 @@ import {
   minimumScheduleValue,
   PHOTO_PLATFORMS,
 } from "./utils";
+import { useYoutubeFits } from "./youtubeFit";
 import { usePublishCenter } from "./hooks/usePublishCenter";
 import "./publishing.css";
 import type { PlatformKey } from "../../shared/types";
 
-export default function PublishCenterPage() {
+export default function PublishCenterPage({ onOpenQueue, onOpenProfiles }: { onOpenQueue?(): void; onOpenProfiles?(): void }) {
   const [ingest, setIngest] = useState<"phone" | "link" | null>(null);
   const [selectedPath, setSelectedPath] = useState("");
   // Width over height of the video in the preview; the phone takes this shape.
@@ -95,6 +97,7 @@ export default function PublishCenterPage() {
   const [tool, setTool] = useState<"ai" | "schedule" | null>(null);
   const [aiPrompt, setAiPrompt] = useState("");
   const hasPhotos = items.some((item) => item.image_paths);
+  const youtubeFits = useYoutubeFits(items.filter((item) => !item.image_paths).map((item) => item.file_path));
   const platformCount = selectedTargets.reduce((sum, target) => sum + target.platforms.length, 0);
   const publishLabel = submitting
     ? l("Đang gửi...", "Sending...", "发送中...")
@@ -538,7 +541,7 @@ export default function PublishCenterPage() {
                     <h4>{l("Đăng lên", "Publish to", "发布到")}</h4>
                     <div className="pc-card2">
                       <div className="pc-field">
-                        <TargetPicker profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} youtubeTypes={youtubeTypes} setYoutubeType={setYoutubeType} />
+                        <TargetPicker profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} youtubeTypes={youtubeTypes} setYoutubeType={setYoutubeType} youtubeFits={youtubeFits} />
                         {hasPhotos && (
                           <small className={`pc-photo-note${photosWithoutTarget ? " missing" : ""}`}>
                             {l(
@@ -601,6 +604,8 @@ export default function PublishCenterPage() {
           </div>
         )}
       </section>
+
+      {!items.length && <PublishStart profiles={profiles.data?.profiles || []} onOpenQueue={onOpenQueue} onOpenProfiles={onOpenProfiles} />}
 
       {ingest === "phone" && (
         <MobileUploadDialog onClose={() => setIngest(null)} onImport={async (record) => addFilePaths([record.path])} />

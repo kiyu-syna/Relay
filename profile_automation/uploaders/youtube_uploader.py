@@ -9,6 +9,8 @@ import re
 import time
 from pathlib import Path
 
+import requests
+
 from core.utils import logger
 from profile_automation.async_browser_utils import goto_with_diagnostics, set_video_file_background
 from profile_automation.uploaders.cover_image import apply_cover_image, cover_path_of
@@ -20,12 +22,15 @@ from profile_automation.uploaders.base_uploader import (
 )
 from profile_automation.watchers.douyin_video import DouyinVideo
 from services.browser import async_wait, live_view
+from services.browser.fingerprint_traits import proxy_url
+from services.browser.local_chromium_config import resolve_local_proxy_config
 from services.integrations.diagnostic_artifact_service import arecord_browser_diagnostic
 from services.publishing.youtube_shorts_converter import (
     DEFAULT_CRF,
     DEFAULT_PRESET,
     YouTubeShortsConversionError,
     already_shorts_ready,
+    youtube_type_for,
     convert_to_youtube_shorts,
 )
 
@@ -103,6 +108,11 @@ SAVE_BUTTON_SELECTOR = (
 )
 SAVE_RETRY_SECONDS = 10
 AFTER_PUBLISH_SECONDS = 5
+# YouTube can take over a minute to publish after the press while Studio keeps the same screen. The tab stays
+# open that long, and the public link is asked instead of the screen.
+PUBLIC_LINK_WAIT_SECONDS = 120
+PUBLIC_LINK_EVERY_SECONDS = 8
+OEMBED_URL = "https://www.youtube.com/oembed"
 
 PUBLIC_RADIO_SELECTOR = 'tp-yt-paper-radio-button[name="PUBLIC"][aria-disabled="false"]'
 NEXT_BUTTON_SELECTOR = (
@@ -272,6 +282,40 @@ async def _wait_for_youtube_publish_confirmation(page, timeout_seconds: float = 
             except Exception as exc:
                 logger.debug("Không nhấn lại được nút Lưu/Xuất bản: %s", exc)
         await async_wait.sleep(2)
+
+
+def _youtube_video_is_public(url: str, profile: dict) -> bool:
+    """Whether someone who is not signed in can open ``url``: YouTube refuses this for a private video or a draft.
+
+    Uses the profile's own proxy. If that cannot be used, the answer is "not known to be public".
+    """
+    try:
+        proxy = resolve_local_proxy_config((profile.get("browser") or {}).get("proxy"))
+        server = proxy_url(proxy) if proxy else ""
+        response = requests.get(
+            OEMBED_URL,
+            params={"format": "json", "url": url},
+            proxies={"http": server, "https": server} if server else None,
+            timeout=8,
+        )
+        return response.status_code == 200
+    except Exception as exc:  # noqa: BLE001 - an extra check must never fail the upload
+        logger.debug("Không kiểm tra được link công khai YouTube: %s", type(exc).__name__)
+        return False
+
+
+async def _wait_for_public_link(page, url: str, profile: dict) -> str:
+    """Keep the tab open until the video is public or Studio moves on; "" if neither happens in time."""
+    deadline = time.monotonic() + PUBLIC_LINK_WAIT_SECONDS
+    while True:
+        if await asyncio.to_thread(_youtube_video_is_public, url, profile):
+            return "public_link"
+        signal = await _youtube_publish_confirmation_signal(page)
+        if signal:
+            return signal
+        if time.monotonic() >= deadline:
+            return ""
+        await async_wait.sleep(PUBLIC_LINK_EVERY_SECONDS)
 
 
 async def _youtube_upload_form_visible(page) -> bool:
@@ -454,11 +498,16 @@ async def _read_youtube_video_url(page, *, regular: bool = False) -> str:
     return youtube_video_url_from_links(hrefs, regular=regular)
 
 
+# What this video really goes up as (see youtube_type_for); the profile only holds what was chosen.
+VIDEO_TYPE_KEY = "_runtime_youtube_video_type"
+
+
 async def _remember_youtube_post_url(page, profile: dict, progress) -> None:
     """Store the video link in ``profile`` for the pipeline (see ``POST_URL_KEY``)."""
     if profile.get(POST_URL_KEY):
         return
-    regular = (profile.get("youtube") or {}).get("video_type") == "regular"
+    chosen = (profile.get("youtube") or {}).get("video_type")
+    regular = (profile.get(VIDEO_TYPE_KEY) or chosen) == "regular"
     url = await _read_youtube_video_url(page, regular=regular)
     if url:
         profile[POST_URL_KEY] = url
@@ -509,7 +558,12 @@ class YouTubeUploader(AsyncUploader):
 
     async def prepare(self, ctx: UploadContext) -> str:
         """Regular videos keep their source file; Shorts use the existing 9:16 conversion."""
-        if ctx.config.get("video_type", "shorts") == "regular":
+        chosen = "regular" if ctx.config.get("video_type", "shorts") == "regular" else "shorts"
+        kind = ctx.profile[VIDEO_TYPE_KEY] = await asyncio.to_thread(youtube_type_for, ctx.video_path, chosen)
+        if kind != chosen:
+            ctx.progress(2, "Video dài hơn 3 phút nên YouTube xếp là video thường." if kind == "regular"
+                         else "Video dọc hoặc vuông tới 3 phút nên YouTube xếp là Shorts.")
+        if kind == "regular":
             ctx.progress(2, "YouTube thường: giữ nguyên khung hình và tệp video gốc.")
             return ctx.video_path
         preset = str(ctx.config.get("preset") or DEFAULT_PRESET).strip().lower()
@@ -612,6 +666,10 @@ class YouTubeUploader(AsyncUploader):
         progress(6, "Đã chọn quyền hiển thị Công khai.")
         await _remember_youtube_post_url(page, profile, progress)
 
+        # A link that already opens before the press proves nothing afterwards.
+        link = str(profile.get(POST_URL_KEY) or "")
+        link_is_proof = bool(link) and not await asyncio.to_thread(_youtube_video_is_public, link, profile)
+
         progress(7, "Đang chờ và nhấn nút Lưu/Xuất bản.")
         ctx.mark_submitted()
         try:
@@ -622,8 +680,11 @@ class YouTubeUploader(AsyncUploader):
         progress(7, "Đã nhấn Lưu/Xuất bản; đang chờ YouTube xác nhận.")
         confirmation = await _wait_for_youtube_publish_confirmation(page)
         await _remember_youtube_post_url(page, profile, progress)
+        if not confirmation and link_is_proof:
+            progress(7, "YouTube đang xuất bản lâu hơn thường lệ; đang chờ video hiện công khai.")
+            confirmation = await _wait_for_public_link(page, link, profile)
         if not confirmation:
-            progress(7, "Không đọc được thông báo xác nhận sau 45 giây; lệnh xuất bản đã được gửi.", level="warning")
+            progress(7, "Không thấy YouTube xác nhận; lệnh xuất bản đã được gửi.", level="warning")
             return ""
         progress(7, "YouTube đã xác nhận xuất bản (%s).", confirmation)
         await async_wait.sleep(AFTER_PUBLISH_SECONDS)  # let Studio finish its requests before the tab goes away

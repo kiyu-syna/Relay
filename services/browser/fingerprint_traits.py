@@ -55,7 +55,7 @@ class FingerprintTraits:
         return args
 
 
-def _proxy_url(proxy: LocalProxyConfig) -> str:
+def proxy_url(proxy: LocalProxyConfig) -> str:
     server = proxy.server if "://" in proxy.server else f"http://{proxy.server}"
     scheme, rest = server.split("://", 1)
     if proxy.username:
@@ -64,7 +64,7 @@ def _proxy_url(proxy: LocalProxyConfig) -> str:
 
 
 def _fetch_geo(proxy: LocalProxyConfig) -> dict[str, str] | None:
-    url = _proxy_url(proxy)
+    url = proxy_url(proxy)
     try:
         data = requests.get(GEO_URL, proxies={"http": url, "https": url}, timeout=8).json()
     except (requests.RequestException, ValueError):
@@ -84,7 +84,7 @@ def proxy_geo(
     """Country and time zone of the address this proxy leaves from, remembered for a while."""
     if proxy is None:
         return None
-    key = _proxy_url(proxy)
+    key = proxy_url(proxy)
     with _lock:
         cached = _cache.get(key)
         if cached and cached[0] > now():

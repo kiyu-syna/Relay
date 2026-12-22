@@ -32,8 +32,10 @@ configure_packaged_playwright_driver()
 configure_packaged_ffmpeg()
 
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import core.config as config
@@ -70,6 +72,7 @@ from application.publishing.manual_publish_service import (
     ManualPublishTarget,
 )
 from application.publishing.calendar_service import CalendarService
+from application.publishing.posting_pace import PostingPace
 from application.publishing.douyin_selection_service import DouyinSelectionService
 from application.discovery.edit_batches import EditBatchService
 from application.engagement.comment_service import CommentService
@@ -128,6 +131,7 @@ class ApiContext:
         self.extension_uploads = extension_uploads or ExtensionUploadService(
             self.jobs,
             self.profiles,
+            PostingPace(self.jobs),
         )
         self.manual_publish = manual_publish or ManualPublishService(self.extension_uploads)
         self.calendar = CalendarService(self.manual_publish)
@@ -285,6 +289,16 @@ def create_app(
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "X-Dyna-Extension-Id"],
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def explain_invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI answers with a list here, but the app shows ``detail`` only when it is text. The values that
+        # were sent stay out of the message: some requests carry tokens.
+        problems = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'][1:]) or error['loc'][0]}: {error['msg']}"
+            for error in exc.errors()[:3]
+        )
+        return JSONResponse(status_code=422, content={"detail": f"Dữ liệu gửi lên không hợp lệ ({problems})"})
 
     def authorize(x_dyna_token: str = Header(default="")) -> None:
         if not context.token or x_dyna_token != context.token:

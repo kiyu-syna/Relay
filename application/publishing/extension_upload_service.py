@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from core.utils import logger
+from application.publishing.posting_pace import PostingPace
 from application.workflows.profile_worker import ProfileWorker, get_tracking_download_path
 from application.publishing.upload_pipeline import enabled_platform_names
 from application.workflows.video_job_store import VideoJobStore
@@ -76,9 +77,11 @@ class ExtensionUploadService:
         self,
         jobs: VideoJobStore | None = None,
         profiles: ProfileManagementService | None = None,
+        pace: PostingPace | None = None,
     ) -> None:
         self.jobs = jobs or VideoJobStore()
         self.profiles = profiles or ProfileManagementService()
+        self.pace = pace  # None: every video starts at once
         self._lock = threading.RLock()
         self._threads: dict[str, threading.Thread] = {}
 
@@ -329,6 +332,12 @@ class ExtensionUploadService:
         self.jobs.set_images(profile_id, video_id, [str(item) for item in copies])
         self.jobs.set_download_path(profile_id, video_id, str(copies[0]))
 
+    def postpone(self, profile_id: str, video_id: str, hold) -> None:
+        """Put a video back on the schedule for when the account may post again, with the reason on it."""
+        self.jobs.set_schedule(profile_id, video_id, hold.scheduled_at)
+        self.jobs.set_status(profile_id, video_id, "scheduled", error=hold.reason)
+        logger.info("[Trung tâm đăng] Video %s của Profile %s dời lại. %s", video_id, profile_id, f"{hold.reason} Đăng lúc {hold.scheduled_at}.")
+
     def _start_processing(
         self,
         profile_id: str,
@@ -342,6 +351,13 @@ class ExtensionUploadService:
             running = self._threads.get(key)
             if running and running.is_alive():
                 return False
+            if self.pace is not None and str(source.get("source_key") or "") == LOCAL_SOURCE_KEY:
+                job = self.jobs.get_job(profile_id, video.aweme_id) or {}
+                hold = self.pace.claim(profile, job)
+                if hold is not None:
+                    self.postpone(profile_id, video.aweme_id, hold)
+                    return False
+                profile["_runtime_paced"] = True
             thread = threading.Thread(
                 target=self._process_managed_upload,
                 args=(profile_id, profile, video, source, source_path),
@@ -393,6 +409,8 @@ class ExtensionUploadService:
             except Exception:
                 pass
         finally:
+            if self.pace is not None:
+                self.pace.release(profile_id, video.aweme_id)
             with self._lock:
                 self._threads.pop(key, None)
 

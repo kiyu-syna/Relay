@@ -45,8 +45,9 @@ export default function CommentsPage() {
       setError("");
       setMessage("");
       try {
-        const result = await request<unknown>(path, { method: "POST", body });
-        if (done) setMessage(done);
+        const result = await request<{ notice?: string } | null>(path, { method: "POST", body });
+        // The backend knows better what happens next ("waits until 03:05 because…") than the button's own words.
+        if (result?.notice || done) setMessage(result?.notice || done);
         await refresh();
         return result ?? {};
       } catch (caught) {

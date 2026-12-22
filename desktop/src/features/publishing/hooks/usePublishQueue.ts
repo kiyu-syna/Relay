@@ -96,7 +96,11 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
   async function removePost(job: Job, platform: PlatformKey) {
     const name = PLATFORM_NAME[platform];
     const failure = job.platforms?.[platform]?.removal_error;
-    const question = l(
+    const question = platform === "youtube" ? l(
+      "Xoá vĩnh viễn video này trên YouTube? YouTube không có thùng rác: video, lượt xem và bình luận mất hẳn, không lấy lại được.",
+      "Delete this video from YouTube for good? YouTube has no trash: the video, its views and comments cannot be recovered.",
+      "永久删除此 YouTube 视频？YouTube 没有回收站：视频、观看次数和评论都无法恢复。",
+    ) : l(
       `Xoá bài này trên ${name}? Bài sẽ bị gỡ khỏi tài khoản, người xem không còn thấy nữa.`,
       `Delete this post from ${name}? It is removed from the account and viewers can no longer see it.`,
       `从 ${name} 删除此帖子？帖子将从账号中移除，观众无法再看到。`,
@@ -120,7 +124,7 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
       deleteRequests.current.size > 0 ||
       !window.confirm(
         l(
-          `Reset toàn bộ ${data.total} video trong hàng đợi Trung tâm đăng? File video gốc sẽ được giữ nguyên.`,
+          `Xóa toàn bộ ${data.total} video khỏi hàng đợi? Bài đã đăng vẫn còn trên nền tảng, file video gốc sẽ được giữ nguyên.`,
           `Reset all ${data.total} videos in the Publish Center queue? Original video files will be kept.`,
           `重置发布中心队列中的全部 ${data.total} 个视频？原始视频文件将保留。`,
         ),
@@ -136,7 +140,7 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
       await polled.refresh();
       setMessage(
         l(
-          `Đã reset ${result.reset_count} video khỏi hàng đợi.`,
+          `Đã xóa ${result.reset_count} video khỏi hàng đợi.`,
           `Reset ${result.reset_count} videos from the queue.`,
           `已从队列中重置 ${result.reset_count} 个视频。`,
         ),

@@ -115,8 +115,9 @@ class AsyncUploader(BaseUploader):
     # ── frame ──────────────────────────────────────────────────────────────────────────────────────
     async def upload(self, video_path: str, video: DouyinVideo, profile: dict) -> bool:
         profile_id = str(profile.get("id", "1"))
-        live_view.begin(self.platform, profile_id)
+        live_view.begin(self.platform, profile_id, self.total_steps)
         succeeded = False
+        unconfirmed = False
         error = ""
         profile.pop(UPLOAD_ERROR_KEY, None)
         profile.pop(POST_URL_KEY, None)
@@ -125,9 +126,11 @@ class AsyncUploader(BaseUploader):
             return succeeded
         except Exception as exc:
             error = str(exc)
+            unconfirmed = isinstance(exc, UploadUnconfirmed) and not isinstance(exc, UploadLimitReached)
             raise
         finally:
             live_view.finish(bool(succeeded), error=error or str(profile.get(UPLOAD_ERROR_KEY) or ""),
+                             unconfirmed=unconfirmed,
                              post_url=str(profile.get(POST_URL_KEY) or ""))
 
     async def _run(self, video_path: str, video: DouyinVideo, profile: dict) -> bool:

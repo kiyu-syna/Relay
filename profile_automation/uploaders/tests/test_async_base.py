@@ -110,6 +110,7 @@ class AsyncUploaderContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.run_demo(ok))
         self.assertEqual(self.profile[POST_URL_KEY], "https://demo.test/p/1")
         self.assertEqual(live_view.snapshot()[0]["post_url"], "https://demo.test/p/1")
+        self.assertEqual(live_view.snapshot()[0]["total_steps"], Demo.total_steps)
         self.assertTrue(self.session.pages[0].closed)
 
     async def test_a_failure_before_the_click_is_false_with_a_reason_and_a_diagnostic(self):

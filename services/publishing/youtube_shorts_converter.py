@@ -71,7 +71,7 @@ def _probe_video(source: Path) -> dict:
     ffprobe = shutil.which("ffprobe") or "C:/ffmpeg/bin/ffprobe.exe"
     try:
         result = subprocess.run(
-            [ffprobe, "-v", "error", "-print_format", "json", "-show_streams", str(source)],
+            [ffprobe, "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(source)],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -79,7 +79,8 @@ def _probe_video(source: Path) -> dict:
             check=False,
             timeout=60,
         )
-        streams = json.loads(result.stdout or "{}").get("streams") or []
+        answer = json.loads(result.stdout or "{}")
+        streams = answer.get("streams") or []
     except (OSError, ValueError, subprocess.SubprocessError):
         return {}
     video = next((item for item in streams if item.get("codec_type") == "video"), None)
@@ -89,13 +90,36 @@ def _probe_video(source: Path) -> dict:
     rotation = (video.get("tags") or {}).get("rotate") or next(
         (item.get("rotation") for item in video.get("side_data_list") or () if item.get("rotation")), 0
     )
-    return {**video, "audio_codec": str(audio.get("codec_name") or ""), "rotation": int(float(rotation or 0))}
+    duration = (answer.get("format") or {}).get("duration") or video.get("duration") or 0
+    return {**video, "duration": duration, "audio_codec": str(audio.get("codec_name") or ""), "rotation": int(float(rotation or 0))}
 
 
 def _is_nine_by_sixteen(info: dict) -> bool:
     width, height = int(info.get("width") or 0), int(info.get("height") or 0)
     square_pixels = str(info.get("sample_aspect_ratio") or "1:1") in {"1:1", "0:1", "N/A"}
     return bool(width and height) and square_pixels and not info.get("rotation") and abs(width * 16 - height * 9) <= height * 0.1
+
+
+SHORTS_MAX_SECONDS = 180
+
+
+def youtube_type_for(input_path: str | Path, chosen: str) -> str:
+    """"shorts" or "regular" for this file. YouTube files a video by its shape and length, not by what the person
+    picked: upright or square up to 3 minutes is a Short, anything longer never is. ``chosen`` only settles a short
+    landscape video, which can be converted to 9:16 or kept as it is."""
+    info = _probe_video(Path(input_path))
+    width, height = int(info.get("width") or 0), int(info.get("height") or 0)
+    if not width or not height:
+        return chosen
+    if info.get("rotation") and int(info["rotation"]) % 180:
+        width, height = height, width
+    try:
+        seconds = float(info.get("duration") or 0)
+    except (TypeError, ValueError):
+        seconds = 0.0
+    if seconds > SHORTS_MAX_SECONDS + 0.5:
+        return "regular"
+    return "shorts" if height >= width else chosen
 
 
 def already_shorts_ready(input_path: str | Path) -> bool:

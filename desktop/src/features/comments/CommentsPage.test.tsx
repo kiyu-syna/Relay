@@ -34,7 +34,7 @@ function overview(): CommentsOverview {
         min_length: 2,
         max_age_hours: 72,
         max_chars: 0,
-        last_result: "tìm thấy 3; tạo 1",
+        last_result: "tìm thấy 3; tạo 1; bỏ qua: đã làm 3, của chính mình 2",
       },
     ],
     tasks: [
@@ -147,7 +147,10 @@ describe("CommentsPage", () => {
     render(<CommentsPage />);
     await user.click(await screen.findByRole("tab", { name: /Quy tắc tự động/ }));
     expect(screen.getByText("Trả lời fan TikTok")).toBeInTheDocument();
-    expect(screen.getByText(/tìm thấy 3; tạo 1/)).toBeInTheDocument();
+    const result = screen.getByText("Tìm thấy").closest(".cm-tags")!;
+    expect(result).toHaveTextContent("Tìm thấy 3");
+    expect(result).toHaveTextContent("Tạo 1");
+    expect(result).toHaveTextContent("Bỏ qua 5đã làm 3, của chính mình 2");
     await user.click(screen.getByRole("button", { name: /Thêm quy tắc/ }));
     expect(screen.getByRole("dialog", { name: "Quy tắc mới" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Xem trước/ })).toBeInTheDocument();

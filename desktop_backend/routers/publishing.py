@@ -17,8 +17,12 @@ from services.browser import live_view
 
 def register_routes(app, context, protected) -> None:
     @app.get("/api/publisher/live", dependencies=protected)
-    def publisher_live() -> dict:
-        return {"shots": live_view.snapshot()}
+    def publisher_live(wall: bool = False) -> dict:
+        return {"shots": live_view.look_at_all() if wall else live_view.snapshot()}
+
+    @app.get("/api/publisher/live/{name}", dependencies=protected)
+    def publisher_live_enlarged(name: str) -> dict:
+        return {"shot": live_view.look(name)}
 
     @app.post(
         "/api/publisher/douyin-selections",

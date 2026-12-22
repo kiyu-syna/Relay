@@ -17,8 +17,19 @@ export function TargetPicker({
   togglePlatform,
   youtubeTypes,
   setYoutubeType,
+  youtubeFits,
 }: MatrixProps) {
   const { l } = useI18n();
+  const regular = l("YouTube thường", "Regular YouTube", "普通 YouTube");
+  /** How this profile's YouTube posts will show up; "" while the videos are still being looked at. */
+  const youtubeMode = (chosen: string) => {
+    if (youtubeFits === null) return "";
+    if (youtubeFits && !youtubeFits.includes("ask")) {
+      if (youtubeFits.length > 1) return `Shorts + ${regular}`;
+      return youtubeFits[0] === "regular" ? regular : youtubeFits.length ? "YouTube Shorts" : "";
+    }
+    return `${l("Video ngang", "Landscape", "横屏")}: ${chosen === "regular" ? regular : "YouTube Shorts"}`;
+  };
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const chosen = (profiles.data?.profiles ?? []).filter((profile) => (targets[profile.id] ?? []).length > 0);
@@ -32,13 +43,12 @@ export function TargetPicker({
           {(targets[profile.id] ?? []).map((platform) => (
             <PlatformLogo key={platform} platform={platform as PlatformKey} size={14} />
           ))}
-          {(targets[profile.id] ?? []).includes("youtube") && (
-            <small className="pc-picked-mode">
-              {(youtubeTypes[profile.id] || profile.youtube_video_type || "shorts") === "regular"
-                ? l("YouTube thường", "Regular YouTube", "普通 YouTube")
-                : "YouTube Shorts"}
-            </small>
-          )}
+          {(targets[profile.id] ?? []).includes("youtube") &&
+            youtubeMode(youtubeTypes[profile.id] || profile.youtube_video_type || "shorts") && (
+              <small className="pc-picked-mode">
+                {youtubeMode(youtubeTypes[profile.id] || profile.youtube_video_type || "shorts")}
+              </small>
+            )}
           <button
             type="button"
             className="pc-picked-x"
@@ -94,6 +104,7 @@ export function TargetPicker({
             togglePlatform={togglePlatform}
             youtubeTypes={youtubeTypes}
             setYoutubeType={setYoutubeType}
+            youtubeFits={youtubeFits}
             query={query}
           />
         </Modal>

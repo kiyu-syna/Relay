@@ -6,6 +6,7 @@ import type { EditBatch } from "../features/discovery/EditBatches";
 import TranslatedVideos from "../features/discovery/TranslatedVideos";
 import ProfilesPage from "../features/profiles/ProfilesPage";
 import LivePublishWidget from "../features/publishing/LivePublishWidget";
+import LiveWallPage from "../features/publishing/LiveWallPage";
 import QueuePage from "../features/publishing/QueuePage";
 import CommentsPage from "../features/comments/CommentsPage";
 import PublishWorkspace from "../features/publishing/PublishWorkspace";
@@ -25,7 +26,7 @@ interface AppShellProps {
   onLanguage(language: Language): void;
 }
 
-const SHORTCUTS: Record<string, PageKey> = { "1": "tracking", "2": "publish", "3": "profiles", "4": "settings", "5": "errors", "6": "discovery", "7": "saved", "8": "queue", "9": "comments" };
+const SHORTCUTS: Record<string, PageKey> = { "1": "tracking", "2": "publish", "3": "profiles", "4": "settings", "5": "errors", "6": "discovery", "7": "saved", "8": "queue", "9": "comments", "0": "screens" };
 
 function logsWereOpen(): boolean {
   try {
@@ -81,7 +82,7 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
       else if (nextPage === "overview") navigate("tracking");
       else if (nextPage === "calendar") navigate("publish");
       else if (nextPage === "logs") setLogs(true);
-      else if (nextPage === "tracking" || nextPage === "discovery" || nextPage === "saved" || nextPage === "publish" || nextPage === "queue" || nextPage === "comments" || nextPage === "profiles" || nextPage === "settings" || nextPage === "errors")
+      else if (nextPage === "tracking" || nextPage === "discovery" || nextPage === "saved" || nextPage === "publish" || nextPage === "queue" || nextPage === "screens" || nextPage === "comments" || nextPage === "profiles" || nextPage === "settings" || nextPage === "errors")
         navigate(nextPage);
     });
   }, []);
@@ -157,7 +158,7 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
             )}
             {visitedPages.has("publish") && (
               <div hidden={page !== "publish"}>
-                <PublishWorkspace />
+                <PublishWorkspace onOpenQueue={() => navigate("queue")} onOpenProfiles={() => navigate("profiles")} />
               </div>
             )}
             {visitedPages.has("queue") && (
@@ -165,6 +166,8 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
                 <QueuePage />
               </div>
             )}
+            {/* Not kept mounted: being on screen is what makes Relay take pictures more often. */}
+            {page === "screens" && <LiveWallPage onOpenPublish={() => navigate("publish")} />}
             {visitedPages.has("comments") && (
               <div hidden={page !== "comments"}>
                 <CommentsPage />
@@ -198,7 +201,7 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
             />
           )}
         </main>
-        <LivePublishWidget />
+        {page !== "screens" && <LivePublishWidget onOpenAll={() => navigate("screens")} />}
         <LogDock open={logsOpen} onClose={() => setLogs(false)} />
       </div>
     </>

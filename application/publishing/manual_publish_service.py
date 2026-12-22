@@ -92,9 +92,16 @@ class ManualPublishService:
     ) -> None:
         self.ingest = ingest
         self.ready_check = ready_check or PublisherReadyCheckService(ingest.profiles)
+        self.pace = getattr(ingest, "pace", None)
+        if self.pace is not None and isinstance(self.ready_check, PublisherReadyCheckService):
+            self.ready_check.on_result = self.pace.note_check
         self._scheduler_lock = threading.RLock()
         self._scheduler_stop = threading.Event()
         self._scheduler_thread: threading.Thread | None = None
+
+    def _awake(self, profile_id: str, platforms) -> tuple[str, ...]:
+        """Without the platforms resting after a warning: nothing opens those on its own."""
+        return self.pace.awake(profile_id, platforms) if self.pace is not None else tuple(platforms)
 
     def list_profiles(self) -> list[dict[str, Any]]:
         rows = self.ingest.list_profiles()
@@ -296,10 +303,8 @@ class ManualPublishService:
             # A video that goes out right now needs no pre-check: the upload itself finds out, and a check
             # opening the same browser at the same moment is exactly what breaks it.
             if scheduled_count or request.hold_unscheduled:
-                self.ready_check.start_checks(
-                    ((target.profile_id, target.platforms) for target in normalized_targets),
-                    force=False,
-                )
+                checks = [(target.profile_id, self._awake(target.profile_id, target.platforms)) for target in normalized_targets]
+                self.ready_check.start_checks((check for check in checks if check[1]), force=False)
         except Exception:  # noqa: BLE001 - a failed check must not undo the created jobs
             logger.exception("Could not start the sign-in check after creating jobs")
         return {
@@ -413,7 +418,14 @@ class ManualPublishService:
             video_id = str(job.get("video_id") or "")
             due_now = scheduled <= current
             try:
-                platforms = tuple(str(item) for item in job.get("enabled_platforms") or ())
+                if self.pace is not None:
+                    hold = self.pace.check(self.ingest.profiles.load(profile_id), job, at=scheduled.timestamp())
+                    if hold is not None:
+                        self.ingest.postpone(profile_id, video_id, hold)
+                        continue
+                platforms = self._awake(profile_id, (str(item) for item in job.get("enabled_platforms") or ()))
+                if not platforms:
+                    continue  # resting now, awake again by its time
                 readiness = self.ready_check.ensure_ready(
                     profile_id,
                     platforms,
@@ -488,6 +500,7 @@ class ManualPublishService:
             platforms = tuple(
                 platform for platform, enabled in (row.get("platforms") or {}).items() if enabled
             )
+            platforms = self._awake(profile_id, platforms)
             if profile_id and platforms and profile_id not in busy:
                 targets.append((profile_id, platforms))
         if not targets:

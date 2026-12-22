@@ -394,6 +394,7 @@ export default function VideoPreview(props: VideoPreviewProps) {
             // A kept copy is published as the file it is; otherwise the video is downloaded first.
             path={compare ? editedPath : localPath}
             videoId={video.aweme_id}
+            shape={{ width: video.width, height: video.height, seconds: video.duration_s }}
             description={video.desc_vi || video.desc}
             onOpenQueue={props.onOpenQueue}
           />

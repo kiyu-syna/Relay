@@ -39,6 +39,7 @@ export default function TopBar({ page, logsOpen, onPage, onToggleLogs, onOpenPro
       key={key}
       role="tab"
       aria-selected={page === key}
+      aria-label={label}
       className={`${page === key ? "active" : ""}${key === "errors" && hasErrors ? " has-error" : ""}`}
       onClick={() => onPage(key)}
       title={`${label} (Ctrl+${shortcut})`}

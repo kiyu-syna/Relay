@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -183,6 +184,12 @@ REELS_BEFORE = '<a href="/reel/111">a</a><a href="/reel/100">b</a>'
 REELS_AFTER = '<a href="/reel/222">new</a>' + REELS_BEFORE
 
 
+def reel_page(reel_id, created):
+    """A reel's page: its own date after its id, then the next reel of the feed with another date."""
+    return (f'<script type="application/json">{{"id":"{reel_id}","x":"{"-" * 900}","creation_time":{int(created)}}}'
+            f'{"-" * 4000}{{"id":"888","creation_time":1}}</script>')
+
+
 def video_with(desc="Xin chào #relay"):
     return DouyinVideo(
         aweme_id="999", share_url="", desc=desc, create_time=0, duration_ms=20000,
@@ -201,7 +208,7 @@ class FacebookUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
         self.profile = {"id": "1", "facebook": {"enabled": True}, "browser": {"provider": "local_chromium"}}
         self.posted = []
 
-    async def serve(self, harness, *, toast="Your reel is being published", reels_after=REELS_AFTER, me=FAKE_ME):
+    async def serve(self, harness, *, toast="Your reel is being published", reels_after=REELS_AFTER, me=FAKE_ME, reels_before=REELS_BEFORE):
         state = {"posted": False}
 
         async def handler(route, request):
@@ -211,8 +218,12 @@ class FacebookUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
                 self.posted.append(request.post_data)
                 await route.fulfill(status=200, body="{}")
             elif url.endswith("/reels"):
-                body = reels_after if state["posted"] else REELS_BEFORE
+                body = reels_after if state["posted"] else reels_before
                 await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=f"<body>{body}</body>")
+            elif "/reel/" in url:
+                reel_id = url.rsplit("/", 1)[-1]  # only 222 was made by this upload
+                created = time.time() if reel_id == "222" else time.time() - 90 * 86400
+                await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=reel_page(reel_id, created))
             else:
                 page = me.replace("window.__toast || ''", repr(toast))
                 await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=page)
@@ -230,6 +241,19 @@ class FacebookUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ok)
         self.assertEqual(self.posted, ["Mô tả thử #relay"])  # exactly one post, with the caption
         self.assertEqual(self.profile[POST_URL_KEY], "https://www.facebook.com/reel/222")
+
+    @unittest.skipUnless(browser_executable(), "needs Chrome or Edge installed")
+    async def test_an_old_reel_the_first_look_missed_is_not_taken_for_the_new_one(self):
+        # Seen live: the list before posting came up short, so an old reel looked new and its link was recorded.
+        video = fake_video(self.dir)
+        old_first = '<a href="/reel/111">a</a><a href="/reel/100">b</a>'
+        for after, link in ((old_first, None), (old_first + '<a href="/reel/222">new</a>', "https://www.facebook.com/reel/222")):
+            self.profile.pop(POST_URL_KEY, None)
+            with patch.object(fb, "REEL_LOOKUP_SECONDS", 4), patch.object(fb, "REEL_LOOKUP_RELOAD_SECONDS", 1):
+                async with Harness(MODULE) as harness:
+                    await self.serve(harness, reels_before="", reels_after=after)
+                    self.assertTrue(await fb.FacebookUploader().upload(video, video_with(), self.profile))
+            self.assertEqual(self.profile.get(POST_URL_KEY) or None, link)
 
     @unittest.skipUnless(browser_executable(), "needs Chrome or Edge installed")
     async def test_no_confirmation_after_posting_is_unconfirmed_not_failed(self):

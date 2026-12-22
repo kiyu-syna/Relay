@@ -71,6 +71,9 @@ def _close_page_quietly(page) -> None:
 class PublisherReadyCheckService:
     """Checks that selected publishing accounts can reach their upload composer."""
 
+    # Told every answer: (profile_id, platform, ready, message). Set by the app to rest an account that was warned.
+    on_result: Callable[[str, str, bool, str], None] | None = None
+
     def __init__(self, profiles: ProfileManagementService) -> None:
         self.profiles = profiles
         self._lock = threading.RLock()
@@ -318,6 +321,8 @@ class PublisherReadyCheckService:
                         str(result.get("message") or ""),
                         kind="" if status == "attention" else "login",
                     )
+                if self.on_result is not None and (ready or status in {"login_required", "attention"}):
+                    self.on_result(profile_id, platform, ready, str(result.get("message") or ""))
                 ttl = READY_TTL if ready else NOT_READY_TTL
                 self._states[self._key(profile_id, platform)] = {
                     "profile_id": profile_id,

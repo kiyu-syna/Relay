@@ -312,6 +312,47 @@ def test_hourly_and_daily_account_caps(env):
     assert len(adapter.sent) == 1
 
 
+def test_send_now_goes_out_in_the_quiet_hours(env):
+    service, clock, adapter, *_ = env
+    rule, task = approved_task(service, clock)
+    clock.now = datetime(2026, 12, 22, 2, 0, 0).timestamp()
+    assert service.tick() is False
+    assert service.send_now(task["id"])["notice"] == "Đang gửi."
+    assert service.tick() is True
+    assert len(adapter.sent) == 1
+
+
+def test_send_now_says_what_it_waits_for_and_until_when(env):
+    service, clock, adapter, *_ = env
+    adapter.comments = adapter.comments[:2]
+    rule = reply_rule(service)
+    service.run_rule(rule["id"])
+    ids = [t["id"] for t in tasks(service)]
+    first = service.send_now(ids[0])
+    assert first["notice"] == "Đang gửi."
+    service.tick()
+    waiting = service.send_now(ids[1])
+    assert "90 giây" in waiting["notice"] and "Sẽ tự gửi lúc" in waiting["notice"]
+    assert waiting["status"] == "pending" and waiting["error"]
+    service.tick()
+    assert len(adapter.sent) == 1
+    clock.now += 200
+    service.tick()
+    assert len(adapter.sent) == 2
+
+
+def test_send_now_with_a_blocked_account_or_comments_off_says_so(env):
+    service, clock, adapter, *_ = env
+    rule, task = approved_task(service, clock)
+    key = f"{task['profile_id']}:{task['platform']}"
+    service.store.update(lambda d: d["blocks"].update({key: {"kind": "login", "message": "Chưa đăng nhập.", "at": "", "until": ""}}))
+    assert "Tiếp tục" in service.send_now(task["id"])["notice"]
+    service.update_settings({"enabled": False})
+    with pytest.raises(RuntimeError, match="đang tắt"):
+        service.send_now(task["id"])
+    assert adapter.sent == []
+
+
 def test_quiet_hours_hold_sending(env):
     service, clock, adapter, *_ = env
     rule, task = approved_task(service, clock)

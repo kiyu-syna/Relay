@@ -65,7 +65,7 @@ class PhotoHelperTests(unittest.TestCase):
         self.assertEqual(key("facebook", "https://www.facebook.com/photo.php?fbid=55"), "55")
         self.assertEqual(key("instagram", "https://www.instagram.com/p/Ab_c-1/"), "Ab_c-1")
         for platform, url in (("facebook", "https://evil.test/reel/1"), ("facebook", "https://www.facebook.com/me"),
-                              ("instagram", "https://www.instagram.com/someone/"), ("x", "https://x.com/a/status/1")):
+                              ("instagram", "https://www.instagram.com/someone/"), ("youtube", "https://youtube.com/@someone")):
             self.assertEqual(key(platform, url), "")
 
 
@@ -111,9 +111,9 @@ class PostRemovalServiceTests(unittest.TestCase):
         self.assertEqual(state["removal"], "failed")
         self.assertIn("ba chấm", state["removal_error"])
 
-    def test_refuses_without_a_link_or_for_other_platforms(self):
+    def test_refuses_without_a_link(self):
         service = PostRemovalService(_Profiles(), self.jobs, runner=lambda *args: None)
-        for platform in ("instagram", "tiktok"):
+        for platform in ("instagram", "youtube"):
             with self.assertRaises(ValueError):
                 service.start("1", "v1", platform)
 

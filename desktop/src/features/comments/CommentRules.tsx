@@ -1,9 +1,10 @@
-import { Pause, Pencil, Play, Plus, Save, Trash2, Zap } from "lucide-react";
+import { Clock3, Pause, Pencil, Play, Plus, Save, Trash2, Zap } from "lucide-react";
 import { useState } from "react";
 import { formatDateTime } from "../../shared/api/client";
 import { StatusPill } from "../../shared/components/Common";
 import { PlatformLogo, PLATFORM_NAME } from "../../shared/components/PlatformLogo";
 import { useI18n } from "../../shared/i18n";
+import { RunResult, Tag } from "./CommentTags";
 import { COMPOSE_LABEL, MODE_LABEL, TARGET_LABEL } from "./commentUtils";
 import type { CommentRule, CommentSettings, CommentsOverview } from "./types";
 
@@ -68,17 +69,24 @@ export function CommentRules({ overview, profileNames, busy, act, onEdit }: Prop
                     <strong>{rule.name}</strong>
                     <StatusPill text={state.text} tone={state.tone} />
                   </div>
-                  <small>
-                    {profileNames[rule.profile_id] || `#${rule.profile_id}`} · {PLATFORM_NAME[rule.platform]} · {pick(MODE_LABEL[rule.mode])} ·{" "}
-                    {pick(TARGET_LABEL[rule.target])}
-                  </small>
+                  <div className="cm-tags">
+                    <b className="cm-who">{profileNames[rule.profile_id] || `#${rule.profile_id}`}</b>
+                    <Tag>{PLATFORM_NAME[rule.platform]}</Tag>
+                    <Tag tone={rule.mode === "auto_reply" ? "violet" : "teal"}>{pick(MODE_LABEL[rule.mode])}</Tag>
+                    <Tag>{pick(TARGET_LABEL[rule.target])}</Tag>
+                  </div>
                   {problem ? (
                     <small className="cm-error strong">{problem}</small>
                   ) : rule.last_result ? (
-                    <small className="cm-last">
-                      {rule.last_run_at && `${formatDateTime(rule.last_run_at)} · `}
-                      {rule.last_result}
-                    </small>
+                    <div className="cm-tags cm-run">
+                      {rule.last_run_at && (
+                        <span className="cm-when" title={l("Lượt chạy gần nhất", "Last run", "上次运行")}>
+                          <Clock3 size={11} aria-hidden="true" />
+                          {formatDateTime(rule.last_run_at)}
+                        </span>
+                      )}
+                      <RunResult text={rule.last_result} />
+                    </div>
                   ) : null}
                 </div>
                 <dl className="cm-rule-facts">

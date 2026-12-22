@@ -1,5 +1,6 @@
 from __future__ import annotations
 from core.account_alerts import clear_account_issue, report_account_issue
+from profile_automation.uploaders.upload_cooldown import apply_pace_defaults
 
 import json
 import os
@@ -418,7 +419,7 @@ class TrackingRuntimeService:
     def _load_profile(self, profile_id: str) -> dict:
         path = self.profile_dir / f"profile_{profile_id}.json"
         with path.open("r", encoding="utf-8") as handle:
-            return json.load(handle)
+            return apply_pace_defaults(json.load(handle))
 
     @staticmethod
     def _api_url() -> str:

@@ -53,9 +53,9 @@ async def _tick_live_view() -> None:
 async def sleep(seconds: float) -> None:
     """``asyncio.sleep`` that also honours the cancel check and keeps the live picture fresh."""
     raise_if_cancelled()
-    await _tick_live_view()
     deadline = time.monotonic() + max(0.0, float(seconds))
     while True:
+        await _tick_live_view()  # inside the loop: a long wait must not freeze a picture someone is watching
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return

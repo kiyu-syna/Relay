@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 import desktop_backend.api as desktop_api
 from application.tracking.profile_management_service import ProfileManagementService
+from application.workflows.video_job_store import PLATFORMS
 
 
 class DesktopBackendStartupTests(unittest.IsolatedAsyncioTestCase):
@@ -878,6 +879,31 @@ class DesktopApiTests(unittest.TestCase):
         self.assertEqual(publish_request.batch_name, "Lô video local")
         self.assertEqual(publish_request.targets[0].profile_id, "2")
         self.assertEqual(publish_request.targets[0].platforms, ("tiktok",))
+
+    def test_publish_center_accepts_every_platform_at_once(self):
+        self.manual_publish.submit.return_value = {"ok": True, "file_count": 1, "job_count": 1, "jobs": []}
+        response = self.client.post(
+            "/api/publisher/jobs",
+            headers=self.headers,
+            json={
+                "items": [{"file_path": r"C:\Videos\clip.mp4", "caption": "Caption"}],
+                "targets": [{"profile_id": "2", "platforms": list(PLATFORMS)}],
+            },
+        )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.manual_publish.submit.call_args.args[0].targets[0].platforms, PLATFORMS)
+
+    def test_an_invalid_request_says_what_is_wrong_in_text(self):
+        response = self.client.post(
+            "/api/publisher/jobs",
+            headers=self.headers,
+            json={"items": [{"file_path": "secret.mp4", "caption": ""}], "targets": [{"profile_id": "2", "platforms": ["x"]}]},
+        )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("items.0.caption", response.json()["detail"])
+        self.assertNotIn("secret.mp4", response.json()["detail"])
 
     def test_publish_center_accepts_caption_and_schedule_per_video(self):
         self.manual_publish.submit.return_value = {

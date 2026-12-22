@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from application.workflows.video_job_store import PLATFORMS
+
 
 class ProfilePayload(BaseModel):
     profile: dict[str, Any]
@@ -131,13 +133,13 @@ class ExtensionJobPayload(BaseModel):
     author_nickname: str = Field(default="", max_length=512)
     download_url: str = Field(default="", max_length=8192)
     download_id: int = 0
-    platforms: list[str] = Field(default_factory=list, max_length=5)
+    platforms: list[str] = Field(default_factory=list, max_length=len(PLATFORMS))
     caption: str = Field(default="", max_length=10000)
 
 
 class ManualPublishTargetPayload(BaseModel):
     profile_id: str = Field(min_length=1, pattern=r"^\d+$")
-    platforms: list[str] = Field(min_length=1, max_length=5)
+    platforms: list[str] = Field(min_length=1, max_length=len(PLATFORMS))
     youtube_video_type: Literal["shorts", "regular"] | None = None
 
 
@@ -153,7 +155,7 @@ class ManualPublishItemPayload(BaseModel):
 class PostRemovalPayload(BaseModel):
     profile_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     video_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
-    platform: str = Field(pattern=r"^(facebook|instagram|threads)$")
+    platform: str = Field(pattern=r"^(tiktok|youtube|facebook|x|instagram|threads)$")
 
 
 class ManualPublishPayload(BaseModel):

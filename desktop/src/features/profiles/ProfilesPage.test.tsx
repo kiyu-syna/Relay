@@ -205,7 +205,7 @@ describe("ProfilesPage publishing platforms", () => {
 
     const youtubeRow = document.querySelector('[data-platform="youtube"]') as HTMLElement;
     fireEvent.click(within(youtubeRow).getByRole("button", { name: /Options/ }));
-    const videoType = within(youtubeRow).getByLabelText(/YouTube video type/);
+    const videoType = within(youtubeRow).getByLabelText(/Landscape videos on YouTube/);
     expect(videoType).toHaveValue("regular");
     expect(within(youtubeRow).queryByLabelText("Encoding speed")).toBeNull();
     fireEvent.change(videoType, { target: { value: "shorts" } });

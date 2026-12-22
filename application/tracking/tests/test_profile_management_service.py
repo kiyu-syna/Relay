@@ -47,9 +47,29 @@ class ProfileManagementServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Kiểu video YouTube"):
             self.service.save("1", profile)
 
-    def test_daily_limit_per_platform_defaults_to_zero_and_is_never_negative(self):
+    def test_a_profile_from_before_the_pace_gets_it_once_and_keeps_what_was_chosen(self):
+        import json
+
         profile = self._profile("1")
-        self.assertEqual(self.service.save("1", profile)["youtube"]["daily_limit"], 0)
+        profile.pop("posting_pace")
+        profile["tiktok"].update(min_interval_minutes=10, daily_limit=0)
+        profile["youtube"].update(min_interval_minutes=20, daily_limit=10)
+        profile["x"].update(min_interval_minutes=0, daily_limit=0)
+        path = self.service._profile_path("1")
+        path.write_text(json.dumps(profile), encoding="utf-8")
+
+        loaded = self.service.load("1")
+        pace = {p: (loaded[p]["min_interval_minutes"], loaded[p]["daily_limit"]) for p in ("tiktok", "youtube", "x")}
+        self.assertEqual(pace, {"tiktok": (60, 5), "youtube": (20, 10), "x": (60, 5)})
+
+        loaded["x"].update(min_interval_minutes=0, daily_limit=0)  # "no limit", chosen by a person
+        self.service.save("1", loaded)
+        again = self.service.load("1")
+        self.assertEqual((again["x"]["min_interval_minutes"], again["x"]["daily_limit"]), (0, 0))
+
+    def test_daily_limit_per_platform_has_a_default_and_is_never_negative(self):
+        profile = self._profile("1")
+        self.assertEqual(self.service.save("1", profile)["youtube"]["daily_limit"], 5)
 
         profile["youtube"]["daily_limit"] = "3"
         profile["tiktok"]["daily_limit"] = -5
@@ -63,9 +83,8 @@ class ProfileManagementServiceTests(unittest.TestCase):
     def test_minimum_gap_between_posts_per_platform(self):
         profile = self._profile("1")
         saved = self.service.save("1", profile)
-        self.assertEqual(saved["tiktok"]["min_interval_minutes"], 10)
-        self.assertEqual(saved["youtube"]["min_interval_minutes"], 0)
-        self.assertEqual(saved["facebook"]["min_interval_minutes"], 0)
+        for platform in ("tiktok", "youtube", "facebook"):
+            self.assertEqual(saved[platform]["min_interval_minutes"], 60)
 
         profile["youtube"]["min_interval_minutes"] = "45"
         profile["facebook"]["min_interval_minutes"] = -3

@@ -51,7 +51,7 @@ export type PlatformResult = {
 };
 
 /** Platforms whose published posts Relay can delete. */
-const REMOVABLE: readonly string[] = ["facebook", "instagram", "threads"];
+const REMOVABLE: readonly string[] = ["tiktok", "youtube", "facebook", "x", "instagram", "threads"];
 
 /** A small icon after the platform name. A failure gets "!" and not "✕", which reads as a remove button. */
 function ResultIcon({ status }: { status: string }) {

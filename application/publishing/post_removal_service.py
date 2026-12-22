@@ -13,12 +13,19 @@ from services.browser.async_browser import connected_browser_profile
 from services.browser.profile_browser_lock import profile_browser_lock
 
 
-async def _run_in_browser(profile: dict, profile_id: str, platform: str, url: str) -> None:
+def _job_created(job: dict) -> float:
+    try:
+        return datetime.fromisoformat(str(job.get("created_at") or "")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+async def _run_in_browser(profile: dict, profile_id: str, platform: str, url: str, posted_after: float = 0) -> None:
     browser_id = str((profile.get(platform) or {}).get("gemlogin_profile_id") or profile_id).strip()
     async with connected_browser_profile(browser_id, config.API_URL, profile_config=profile) as session:
         page = await session.new_page()
         try:
-            await remove_post(page, platform, url)
+            await remove_post(page, platform, url, posted_after)
         finally:
             try:
                 await page.close()
@@ -39,7 +46,7 @@ class PostRemovalService:
         profile_id, video_id = str(profile_id), str(video_id)
         platform = str(platform or "").strip().lower()
         if platform not in REMOVABLE_PLATFORMS:
-            raise ValueError("Chỉ xoá được bài Facebook, Instagram và Threads.")
+            raise ValueError("Relay chưa xoá được bài trên nền tảng này.")
         job = self.jobs.get_job(profile_id, video_id)
         if job is None:
             raise KeyError(f"{profile_id}:{video_id}")
@@ -57,7 +64,7 @@ class PostRemovalService:
         profile = self.profiles.load(profile_id)
         job = self.jobs.set_platform_removal(profile_id, video_id, platform, "removing")
         threading.Thread(
-            target=self._work, args=(key, profile, url), daemon=True, name=f"remove-post-{profile_id}-{video_id}"
+            target=self._work, args=(key, profile, url, _job_created(job)), daemon=True, name=f"remove-post-{profile_id}-{video_id}"
         ).start()
         return job
 
@@ -71,13 +78,13 @@ class PostRemovalService:
                         error="Relay đã tắt khi đang xoá. Hãy mở bài kiểm tra trước khi xoá lại.",
                     )
 
-    def _work(self, key: tuple[str, str, str], profile: dict, url: str) -> None:
+    def _work(self, key: tuple[str, str, str], profile: dict, url: str, posted_after: float) -> None:
         profile_id, video_id, platform = key
         outcome, error = "removed", ""
         try:
             browser_lock = profile_browser_lock(profile_id)
             with browser_lock:
-                self._runner(profile, profile_id, platform, url)
+                self._runner(profile, profile_id, platform, url, posted_after)
             logger.info("[Xoá bài][Profile %s] Đã xoá bài %s: %s", profile_id, platform, url)
         except Exception as exc:  # noqa: BLE001 - every failure must reach the person
             outcome, error = "failed", str(exc).split("\n")[0][:300]

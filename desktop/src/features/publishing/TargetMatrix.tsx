@@ -5,6 +5,7 @@ import { useI18n } from "../../shared/i18n";
 import type { PlatformKey } from "../../shared/types";
 import type { usePublishTargets } from "./hooks/usePublishTargets";
 import { PLATFORM_LABELS } from "./utils";
+import type { YoutubeFit } from "./youtubeFit";
 
 /** The Profiles by platforms table: where a video is published to. */
 export function TargetMatrix({
@@ -14,8 +15,13 @@ export function TargetMatrix({
   togglePlatform,
   youtubeTypes,
   setYoutubeType,
+  youtubeFits,
   query = "",
-}: Omit<ReturnType<typeof usePublishTargets>, "selectedTargets"> & { query?: string }) {
+}: Omit<ReturnType<typeof usePublishTargets>, "selectedTargets"> & {
+  query?: string;
+  /** What YouTube makes of the videos being posted; null while looking, left out when unknown. */
+  youtubeFits?: YoutubeFit[] | null;
+}) {
   const { l } = useI18n();
   const visibleProfiles = (profiles.data?.profiles ?? [])
     .filter((profile) => `${profile.id} ${profile.name}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
@@ -88,17 +94,17 @@ export function TargetMatrix({
                 </small>
               )}
             </div>
-            {selected && targets[profile.id]?.includes("youtube") && (
+            {selected && targets[profile.id]?.includes("youtube") && (youtubeFits === undefined || youtubeFits?.includes("ask")) && (
               <div
                 className="pc-youtube-choice"
                 role="group"
                 aria-label={l(
-                  `Kiểu đăng YouTube của ${profile.name}`,
-                  `YouTube upload type for ${profile.name}`,
-                  `${profile.name} 的 YouTube 发布类型`,
+                  `Video ngang trên YouTube của ${profile.name}`,
+                  `Landscape videos on YouTube for ${profile.name}`,
+                  `${profile.name} 的 YouTube 横屏视频`,
                 )}
               >
-                <span>{l("Kiểu đăng YouTube", "YouTube upload type", "YouTube 发布类型")}</span>
+                <span>{l("Video ngang trên YouTube", "Landscape videos on YouTube", "YouTube 横屏视频")}</span>
                 {(["shorts", "regular"] as const).map((videoType) => (
                   <button
                     key={videoType}
@@ -107,8 +113,8 @@ export function TargetMatrix({
                     onClick={() => setYoutubeType(profile.id, videoType)}
                   >
                     {videoType === "shorts"
-                      ? "YouTube Shorts"
-                      : l("YouTube thường", "Regular YouTube", "普通 YouTube")}
+                      ? l("Chuyển thành Shorts", "Turn into Shorts", "转为 Shorts")
+                      : l("Giữ video ngang", "Keep landscape", "保持横屏")}
                   </button>
                 ))}
               </div>

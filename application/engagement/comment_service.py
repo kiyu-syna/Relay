@@ -681,18 +681,76 @@ class CommentService:
         return self.store.update(write)
 
     def send_now(self, task_id: str) -> dict[str, Any]:
+        """Send ahead of everything else, also in the quiet hours: a person pressed the button.
+
+        The account's own limits still hold. ``notice`` says what happens now: sending, or until when it waits and why.
+        """
+        notice = {}
+
         def write(data):
+            settings = {**DEFAULT_SETTINGS, **(data.get("settings") or {})}
+            if not settings["enabled"]:
+                raise RuntimeError("Phần bình luận đang tắt nên chưa gửi được. Hãy bật công tắc ở đầu tab rồi bấm Gửi ngay.")
             task = self._task(data, task_id)
             if task["status"] not in {"draft", "pending"}:
                 raise RuntimeError("Chỉ gửi ngay được bình luận đang chờ.")
             if not str(task.get("content") or "").strip():
                 raise RuntimeError("Bình luận chưa có nội dung.")
-            task.update(status="pending", scheduled_at=_iso(self._now()), updated_at=_iso(self._now()))
+            now = self._now()
+            later, note = self._wait_reason(data, {**task, "urgent": True}, settings, now)
+            task.update(status="pending", urgent=True, scheduled_at=_iso(later or now), error=note, updated_at=_iso(now))
+            if later:
+                notice["text"] = f"Chưa gửi được ngay: {note} Sẽ tự gửi lúc {_clock(later)}."
+            elif note:
+                notice["text"] = f"Chưa gửi được ngay: {note}"
+            elif self._activity:
+                notice["text"] = f"Sẽ gửi ngay khi xong việc đang chạy: {self._activity}."
+            else:
+                notice["text"] = "Đang gửi."
             return task
 
         task = self.store.update(write)
         self._wake.set()
-        return task
+        return {**task, "notice": notice["text"]}
+
+    def _wait_reason(self, data: dict, task: dict, settings: dict, now: float) -> tuple[float, str]:
+        """(when, why) a pending task has to wait; (0, "") when it may go out now, (0, why) when a person must act first."""
+        profile_id, platform, task_id = task["profile_id"], task["platform"], task["id"]
+        key = _account_key(profile_id, platform)
+        block = data["blocks"].get(key)
+        if _block_active(block, now):
+            until = _ts(block.get("until"))
+            why = str(block.get("message") or "Tài khoản đang bị chặn.").strip()
+            return (until, why) if until else (0.0, f"{why} Hãy xử lý rồi bấm Tiếp tục.")
+        rest = _ts((data.get("pace") or {}).get(key, {}).get("rest_until"))
+        if rest > now:
+            return rest, "Tài khoản đang nghỉ giữa hai lượt chạy."
+        next_day = self._day_start(now) + 86400 + settings["quiet_end"] * 3600
+        if not task.get("urgent") and in_quiet_hours(now, settings["quiet_start"], settings["quiet_end"]):
+            return (
+                quiet_end_after(now, settings["quiet_start"], settings["quiet_end"]) + self._rng.uniform(60, 900),
+                "Giờ nghỉ; sẽ gửi sau.",
+            )
+        if self._sent_since(data, profile_id, platform, self._day_start(now), task_id) >= settings["account_daily_cap"]:
+            return next_day + self._rng.uniform(60, 1800), f"Tài khoản đã đủ {settings['account_daily_cap']} bình luận hôm nay."
+        if self._sent_since(data, profile_id, platform, now - 3600, task_id) >= settings["account_hourly_cap"]:
+            return now + self._rng.uniform(900, 1800), f"Tài khoản đã đủ {settings['account_hourly_cap']} bình luận trong 1 giờ."
+        rule = data["rules"].get(task.get("rule_id") or "")
+        if rule is not None:
+            done_today = sum(
+                1
+                for other in data["tasks"].values()
+                if other.get("rule_id") == rule["id"]
+                and other.get("status") in SENT
+                and other.get("id") != task_id
+                and _ts(other.get("done_at") or other.get("updated_at")) >= self._day_start(now)
+            )
+            if done_today >= rule["daily_cap"]:
+                return next_day + self._rng.uniform(60, 1800), f"Quy tắc đã đủ {rule['daily_cap']} bình luận hôm nay."
+        last, gap = self._last_sent(data, profile_id, platform, task_id), settings["min_gap_seconds"]
+        if last and now - last < gap:
+            return last + gap * self._rng.uniform(1.0, 1.4), f"Cần cách bình luận trước ít nhất {gap} giây."
+        return 0.0, ""
 
     def delete_tasks(self, task_ids: list[str]) -> int:
         def write(data):
@@ -906,6 +964,19 @@ class CommentService:
         if not settings["enabled"]:
             return False
         now = self._now()
+        due_tasks = sorted(
+            (
+                task
+                for task in data["tasks"].values()
+                if task.get("status") == "pending"
+                and _ts(task.get("scheduled_at")) <= now
+                and not _held(data, _account_key(task["profile_id"], task["platform"]), now)
+            ),
+            key=lambda task: (not task.get("urgent"), _ts(task.get("scheduled_at"))),
+        )
+        if due_tasks and due_tasks[0].get("urgent"):  # "Gửi ngay" goes before everything else, quiet hours included
+            self.execute(due_tasks[0]["id"])
+            return True
         due_rules = sorted(
             (
                 rule
@@ -922,16 +993,6 @@ class CommentService:
             return True
         if in_quiet_hours(now, settings["quiet_start"], settings["quiet_end"]):
             return False
-        due_tasks = sorted(
-            (
-                task
-                for task in data["tasks"].values()
-                if task.get("status") == "pending"
-                and _ts(task.get("scheduled_at")) <= now
-                and not _held(data, _account_key(task["profile_id"], task["platform"]), now)
-            ),
-            key=lambda task: _ts(task.get("scheduled_at")),
-        )
         if due_tasks:
             self.execute(due_tasks[0]["id"])
             return True
@@ -1562,40 +1623,10 @@ class CommentService:
                 return task
             settings = {**DEFAULT_SETTINGS, **(data.get("settings") or {})}
             now = self._now()
-            profile_id, platform = task["profile_id"], task["platform"]
-            later = 0.0
-            note = ""
-            if _held(data, _account_key(profile_id, platform), now):
+            if _held(data, _account_key(task["profile_id"], task["platform"]), now):
                 decision["skip"] = True
                 return task
-            if in_quiet_hours(now, settings["quiet_start"], settings["quiet_end"]):
-                later = quiet_end_after(now, settings["quiet_start"], settings["quiet_end"]) + self._rng.uniform(60, 900)
-                note = "Giờ nghỉ; sẽ gửi sau."
-            elif self._sent_since(data, profile_id, platform, self._day_start(now), task_id) >= settings["account_daily_cap"]:
-                later = self._day_start(now) + 86400 + settings["quiet_end"] * 3600 + self._rng.uniform(60, 1800)
-                note = f"Tài khoản đã đủ {settings['account_daily_cap']} bình luận hôm nay."
-            elif self._sent_since(data, profile_id, platform, now - 3600, task_id) >= settings["account_hourly_cap"]:
-                later = now + self._rng.uniform(900, 1800)
-                note = f"Tài khoản đã đủ {settings['account_hourly_cap']} bình luận trong 1 giờ."
-            else:
-                last = self._last_sent(data, profile_id, platform, task_id)
-                gap = settings["min_gap_seconds"]
-                if last and now - last < gap:
-                    later = last + gap * self._rng.uniform(1.0, 1.4)
-                    note = ""
-                rule = data["rules"].get(task.get("rule_id") or "")
-                if not later and rule is not None:
-                    done_today = sum(
-                        1
-                        for other in data["tasks"].values()
-                        if other.get("rule_id") == rule["id"]
-                        and other.get("status") in SENT
-                        and other.get("id") != task_id
-                        and _ts(other.get("done_at") or other.get("updated_at")) >= self._day_start(now)
-                    )
-                    if done_today >= rule["daily_cap"]:
-                        later = self._day_start(now) + 86400 + settings["quiet_end"] * 3600 + self._rng.uniform(60, 1800)
-                        note = f"Quy tắc đã đủ {rule['daily_cap']} bình luận hôm nay."
+            later, note = self._wait_reason(data, task, settings, now)
             if later:
                 task.update(scheduled_at=_iso(later), error=note, updated_at=_iso(now))
                 decision["skip"] = True

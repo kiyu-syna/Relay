@@ -18,6 +18,9 @@ from services.runtime.workload_coordinator import WorkloadCancelled
 _LOCK = threading.RLock()
 PLATFORM_NAMES = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube", "x": "X", "instagram": "Instagram", "threads": "Threads"}
 DEFAULT_INTERVAL_MINUTES = {"tiktok": 10, "facebook": 0, "youtube": 0, "x": 0, "instagram": 0, "threads": 0}
+# What an account starts with. A person can change both, also to 0 (no limit): see ``apply_pace_defaults``.
+PACE_GAP_MINUTES = 60
+PACE_DAILY_LIMIT = 5
 # Extra wait on top of the configured gap, up to this share of it, so uploads do not run on a metronome.
 INTERVAL_JITTER = 0.25
 
@@ -52,6 +55,24 @@ def _save(platform: str, data: dict[str, Any]) -> None:
             tmp.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def apply_pace_defaults(profile: dict) -> dict:
+    """Give a profile the starting gap and daily limit, once: ``posting_pace`` marks a profile that has had them.
+
+    Values somebody chose stay. Before the mark, 0 (and TikTok's 10 minutes) only meant "never set".
+    """
+    if profile.get("posting_pace"):
+        return profile
+    for platform, old_gap in DEFAULT_INTERVAL_MINUTES.items():
+        section = dict(profile.get(platform) or {})
+        if str(section.get("min_interval_minutes") or 0) in {"0", str(old_gap)}:
+            section["min_interval_minutes"] = PACE_GAP_MINUTES
+        if not section.get("daily_limit"):
+            section["daily_limit"] = PACE_DAILY_LIMIT
+        profile[platform] = section
+    profile["posting_pace"] = 1
+    return profile
 
 
 def interval_seconds(profile: dict, platform: str) -> float:

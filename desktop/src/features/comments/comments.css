@@ -47,17 +47,34 @@
 .cm-hint { margin: 0; color: var(--muted); font-size: 12.5px; }
 .cm-meta { margin: 0; color: var(--muted); font-size: 11.5px; }
 .cm-error { color: var(--warning); font-size: 11.5px; overflow-wrap: anywhere; }
+.cm-error svg { margin-right: 4px; vertical-align: -1px; }
 .cm-error.strong { color: var(--danger); }
 
 /* Rules */
-.cm-rule { display: grid; grid-template-columns: 18px minmax(220px, 1.4fr) minmax(0, 2fr) auto; align-items: center; gap: 16px; padding: 14px 18px; }
+.cm-rule { display: grid; grid-template-columns: 18px minmax(220px, 1.6fr) minmax(0, 1.8fr) auto; align-items: center; gap: 14px; padding: 11px 18px; }
 .cm-rule.on { background: color-mix(in srgb, var(--success) 5%, transparent); }
-.cm-rule-main { display: grid; gap: 3px; min-width: 0; }
+.cm-rule-main { display: grid; gap: 6px; min-width: 0; }
 .cm-rule-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cm-rule-name strong { overflow: hidden; font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
 .cm-rule-main > small { overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .cm-rule-main > small.cm-error { white-space: normal; }
-.cm-last { color: var(--text-2) !important; }
+
+/* Labels: one colour per kind of information. Text stays dark enough on its own tint in both themes. */
+.cm-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.cm-who { font-size: 12px; font-weight: 650; }
+.cm-tag { --tag: var(--text-2); display: inline-flex; align-items: center; gap: 4px; min-height: 18px; padding: 0 7px; border-radius: 6px; background: color-mix(in srgb, var(--tag) 11%, transparent); color: var(--tag); font-size: 11px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.cm-tag b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cm-tag.blue { --tag: #1d5fc4; }
+.cm-tag.teal { --tag: #0b7285; }
+.cm-tag.violet { --tag: var(--violet); }
+.cm-tag.green { --tag: var(--success); }
+.cm-tag.amber { --tag: var(--warning); }
+.cm-tag.red { --tag: var(--danger); }
+[data-theme="dark"] .cm-tag.blue { --tag: #7db1ff; }
+[data-theme="dark"] .cm-tag.teal { --tag: #5cc8da; }
+.cm-when { display: inline-flex; align-items: center; gap: 4px; margin-right: 3px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.cm-skip { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.cm-skip small { color: var(--muted); font-size: 11px; }
 .cm-rule-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .cm-rule-facts div { min-width: 0; }
 .cm-rule-facts dt { color: var(--muted); font-size: 11px; }
@@ -74,11 +91,11 @@
 .cm-safety-save { gap: 6px !important; margin-left: auto; }
 
 /* Queue */
-.cm-task { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 14px; padding: 14px 18px; }
+.cm-task { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 14px; padding: 11px 18px; }
 .cm-task.sending { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
 .cm-task.canceled { opacity: .6; }
 .cm-task > svg, .cm-rule > svg { margin-top: 1px; }
-.cm-task-body { display: grid; gap: 8px; min-width: 0; }
+.cm-task-body { display: grid; gap: 6px; min-width: 0; }
 .cm-task-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .cm-task-where { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-2); font-size: 12.5px; }
 .cm-task-where b { color: var(--text); }

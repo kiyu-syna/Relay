@@ -58,7 +58,7 @@ class CalendarServiceTests(unittest.TestCase):
 
     @staticmethod
     def _in(days, hour=17):
-        moment = datetime.now(timezone.utc) + timedelta(days=days)
+        moment = datetime.now().astimezone() + timedelta(days=days)  # local, like the days of the calendar
         return moment.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
 
     def test_held_video_waits_unscheduled_and_nothing_starts(self):
