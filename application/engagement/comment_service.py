@@ -23,6 +23,7 @@ Keeping CAPTCHAs away (learned from how Creator Hub paces accounts):
   to normal; two accounts on the same network meeting a CAPTCHA within 15 minutes rest every account on it.
 """
 from __future__ import annotations
+from core.account_alerts import clear_account_issue, report_account_issue
 
 import asyncio
 import random
@@ -522,6 +523,43 @@ class CommentService:
         self._wake.set()
         return saved
 
+    def queue_first_comment(self, *, profile_id: str, platform: str, post_url: str, content: str, delay_seconds: float) -> dict | None:
+        """The profile's first comment under a post Relay just published, due ``delay_seconds`` from now.
+
+        None when the account already commented that post (a retried upload that found its earlier post).
+        """
+        profile_id = self._check_profile(profile_id)
+        if platform not in PLATFORMS:
+            raise ValueError(f"Nền tảng không được hỗ trợ: {platform}")
+        post_url = normalize_post_url(platform, post_url)
+        try:
+            text = finalize_comment(content, platform, allow_links=True, trim=False)
+        except CommentTextError as exc:
+            raise ValueError(str(exc)) from None
+        task = self._new_task(
+            rule_id="",
+            profile_id=profile_id,
+            platform=platform,
+            post={"url": post_url, "id": ""},
+            target=None,
+            content=text,
+            source="first_comment",
+            status="pending",
+            scheduled_at=self._now() + max(0.0, float(delay_seconds or 0)),
+        )
+        key = dedup_key(task)
+
+        def write(data):
+            for other in data["tasks"].values():
+                if other.get("status") in RESERVED - {"draft"} and dedup_key(other) == key:
+                    return None
+            data["tasks"][task["id"]] = task
+            return task
+
+        saved = self.store.update(write)
+        self._wake.set()
+        return saved
+
     @staticmethod
     def _clean_target(target: dict, post_url: str) -> dict:
         comment_id = clean_inline(target.get("id") or "")[:80]
@@ -690,6 +728,7 @@ class CommentService:
                     rule.update(paused_reason="", failures=0, next_run_at=now)
 
         self.store.update(write)
+        clear_account_issue(profile_id, platform, areas=("comments",))
         self._wake.set()
 
     # -- overview -------------------------------------------------------------------------------------------------
@@ -1358,6 +1397,15 @@ class CommentService:
         block = self.store.update(write)
         what = {"captcha": "gặp CAPTCHA", "verification": "cần xác minh", "login": "hết phiên đăng nhập", "restricted": "bị giới hạn"}
         self._tell(f"{label} · {self._profile_name(profile_id)}: {what.get(exc.kind, 'bị dừng')}", block["message"])
+        # Listed with the other account problems; the notice above already told the person.
+        report_account_issue(
+            profile_id,
+            platform,
+            "comments",
+            block["message"],
+            kind={"restricted": "restricted", "captcha": "captcha", "verification": "verification"}.get(exc.kind, "login"),
+            notify=False,
+        )
         return block
 
     def _after_browser(self, profile_id: str, platform: str, *, loads: int) -> None:
@@ -1383,6 +1431,7 @@ class CommentService:
                 data["blocks"].pop(key, None)  # the rest is over and the account worked again
 
         self.store.update(write)
+        clear_account_issue(profile_id, platform, areas=("comments",))
 
     # -- browser, CAPTCHA and notices -----------------------------------------------------------------------------
     def _run_browser(self, profile_id: str, platform: str, operation, *, pages: int = 2):

@@ -174,6 +174,32 @@ class UploadPipelineTests(unittest.TestCase):
         self.assertEqual(len(success), 1)
         self.assertEqual(success[0][1], {"post_url": "https://youtube.com/shorts/abcdefghijk"})
 
+    def test_a_confirmed_post_queues_the_first_comment(self):
+        from unittest import mock
+        from application.engagement import first_comment
+
+        sink = mock.Mock(return_value={"id": "t"})
+        first_comment.set_first_comment_sink(sink)
+        self.addCleanup(first_comment.set_first_comment_sink, None)
+        settings = {"enabled": True, "texts": ["Link: https://s.shopee.vn/a"], "delay_minutes": 1}
+        profile = {
+            "id": "3",
+            "tiktok": {"enabled": False},
+            "facebook": {"enabled": False},
+            "youtube": {"enabled": True},
+            "first_comment": settings,
+        }
+        _fast_pipeline(youtube=_UrlUploader("https://youtube.com/shorts/abcdefghijk")).run(
+            "video.mp4", SimpleNamespace(aweme_id="v1"), profile
+        )
+        sink.assert_called_once()
+        self.assertEqual(sink.call_args.kwargs["post_url"], "https://youtube.com/shorts/abcdefghijk")
+        self.assertEqual(sink.call_args.kwargs["delay_seconds"], 60)
+
+        sink.reset_mock()
+        _fast_pipeline(youtube=_ResultUploader(False)).run("video.mp4", SimpleNamespace(aweme_id="v2"), dict(profile))
+        sink.assert_not_called()
+
     def test_a_platform_without_a_url_reports_success_the_old_way(self):
         pipeline = _fast_pipeline(youtube=_ResultUploader(True))
         calls = []

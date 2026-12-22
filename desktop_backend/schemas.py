@@ -146,6 +146,14 @@ class ManualPublishItemPayload(BaseModel):
     caption: str = Field(min_length=1, max_length=10000)
     scheduled_at: str = Field(default="", max_length=64)
     cover_path: str = Field(default="", max_length=4096)
+    youtube_title: str = Field(default="", max_length=100)
+    image_paths: list[str] = Field(default_factory=list, max_length=10)
+
+
+class PostRemovalPayload(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    video_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    platform: str = Field(pattern=r"^(facebook|instagram|threads)$")
 
 
 class ManualPublishPayload(BaseModel):
@@ -197,6 +205,8 @@ class DouyinSelectionPublishItemPayload(BaseModel):
     video_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     caption: str = Field(min_length=1, max_length=10000)
     scheduled_at: str = Field(default="", max_length=64)
+    cover_path: str = Field(default="", max_length=4096)
+    youtube_title: str = Field(default="", max_length=100)
 
 
 class DouyinSelectionPublishPayload(BaseModel):

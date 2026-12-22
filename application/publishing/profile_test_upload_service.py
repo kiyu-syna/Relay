@@ -9,7 +9,7 @@ from typing import Any
 import core.config as config
 from core.utils import logger
 from application.publishing.upload_pipeline import enabled_platform_names
-from application.tracking.sources import get_tracking_sources
+from application.tracking.sources import SOURCE_PLATFORM_NAMES, get_tracking_sources
 from application.tracking.profile_management_service import ProfileManagementService
 from services.runtime.workload_coordinator import workload_slot
 
@@ -76,45 +76,24 @@ class ProfileTestUploadService:
         video_path = ""
         try:
             from application.workflows.profile_worker import (
-                download_douyin_video_direct,
-                download_tiktok_video_direct,
+                ProfileWorker,
                 resolve_runtime_caption,
+                source_downloader,
             )
             from profile_automation.uploaders.facebook_uploader import FacebookUploader
             from profile_automation.uploaders.tiktok_uploader import TikTokUploader
             from profile_automation.uploaders.youtube_uploader import YouTubeUploader
             from profile_automation.uploaders.x_uploader import XUploader
             from profile_automation.uploaders.instagram_uploader import InstagramUploader
+            from profile_automation.uploaders.threads_uploader import ThreadsUploader
             from application.publishing.upload_pipeline import _call_uploader
-            from profile_automation.watchers.douyin_profile_monitor import DouyinProfileMonitor
-            from profile_automation.watchers.tiktok_profile_monitor import TikTokProfileMonitor
 
             douyin = profile.get("douyin") or {}
             gemlogin_id = str(douyin.get("gemlogin_profile_id") or profile_id)
             source_platform = str(source.get("platform") or "douyin")
-            source_name = source_platform.title()
+            source_name = SOURCE_PLATFORM_NAMES.get(source_platform, source_platform.title())
             self._update(profile_id, status="fetching", message=f"Đang lấy video đầu tiên từ {source_name}.")
-            if source_platform == "tiktok":
-                monitor = TikTokProfileMonitor(
-                    profile_id=profile_id,
-                    unique_id=source["unique_id"],
-                    sec_uid=source.get("sec_uid", ""),
-                    gemlogin_profile_id=gemlogin_id,
-                    api_url=config.API_URL,
-                    max_duration_sec=99999,
-                    source_key=source["source_key"],
-                    profile_config=profile,
-                )
-            else:
-                monitor = DouyinProfileMonitor(
-                    profile_id=profile_id,
-                    sec_uid=source["target_sec_uid"],
-                    gemlogin_profile_id=gemlogin_id,
-                    api_url=config.API_URL,
-                    max_duration_sec=99999,
-                    source_key=source["source_key"],
-                    profile_config=profile,
-                )
+            monitor = ProfileWorker(profile)._create_monitor(source)
             videos = monitor.fetch_latest_videos(pages_to_fetch=1)
             if not videos:
                 raise RuntimeError(f"Không lấy được video nào từ nguồn {source_name} đầu tiên.")
@@ -130,7 +109,7 @@ class ProfileTestUploadService:
             caption = resolve_runtime_caption(profile_for_upload, profile_id, video)
             profile_for_upload["_runtime_caption"] = caption
             self._update(profile_id, status="downloading", message=f"Đang tải video trực tiếp từ {source_name}.")
-            downloader = download_tiktok_video_direct if source_platform == "tiktok" else download_douyin_video_direct
+            downloader = source_downloader(source_platform)
             video_path = downloader(
                 video=video,
                 profile_id=profile_id,
@@ -148,6 +127,7 @@ class ProfileTestUploadService:
                 "youtube": ("YouTube", YouTubeUploader),
                 "x": ("X", XUploader),
                 "instagram": ("Instagram Reels", InstagramUploader),
+                "threads": ("Threads", ThreadsUploader),
             }
             results: dict[str, dict[str, Any]] = {}
             for key, (label, uploader_class) in uploaders.items():

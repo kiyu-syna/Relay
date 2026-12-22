@@ -1,9 +1,10 @@
-import { Cpu, KeyRound, MemoryStick, PanelBottom } from "lucide-react";
+import { Cpu, MemoryStick, PanelBottom } from "lucide-react";
 import { usePolling } from "../shared/hooks/usePolling";
 import { useI18n } from "../shared/i18n";
-import type { BrowserDiagnosticHistory, PublisherReadiness, RuntimeSnapshot } from "../shared/types";
+import type { BrowserDiagnosticHistory, RuntimeSnapshot } from "../shared/types";
 import { createWorkspaces } from "./navigation";
 import type { PageKey } from "./types";
+import AccountAlerts from "./AccountAlerts";
 import CommentAlert from "./CommentAlert";
 import UpdateNotice from "./UpdateNotice";
 
@@ -12,7 +13,7 @@ interface TopBarProps {
   logsOpen: boolean;
   onPage(page: PageKey): void;
   onToggleLogs(): void;
-  onSignInNeeded?(): void;
+  onOpenProfile?(profileId: string): void;
 }
 
 function load(value: number) {
@@ -24,14 +25,11 @@ function load(value: number) {
 /** Settings and error history are system pages: they sit apart from the daily work tabs. */
 const SYSTEM_PAGES: PageKey[] = ["settings", "errors"];
 
-export default function TopBar({ page, logsOpen, onPage, onToggleLogs, onSignInNeeded }: TopBarProps) {
+export default function TopBar({ page, logsOpen, onPage, onToggleLogs, onOpenProfile }: TopBarProps) {
   const { l } = useI18n();
   const workspaces = createWorkspaces(l);
   const runtime = usePolling<RuntimeSnapshot>("/api/runtime", 3000);
   const errorHistory = usePolling<BrowserDiagnosticHistory>("/api/diagnostics/history?limit=1", 10_000);
-  // Accounts whose publishing session has run out; the backend re-checks them in the background.
-  const readiness = usePolling<PublisherReadiness>("/api/publisher/readiness", 60_000);
-  const signedOut = (readiness.data?.checks ?? []).filter((check) => check.status === "login_required");
   const hasErrors = (errorHistory.data?.items?.length ?? 0) > 0;
 
   const cpu = Math.round(Number(runtime.data?.resources?.system.cpu_percent || 0));
@@ -58,20 +56,11 @@ export default function TopBar({ page, logsOpen, onPage, onToggleLogs, onSignInN
         {workspaces.filter((item) => !SYSTEM_PAGES.includes(item.key)).map(renderTab)}
       </nav>
       <div className="topbar-stats">
-        {/* Both show only when there is something to act on. */}
+        {/* These show only when there is something to act on. */}
         {runtime.error && (
           <span className="stat critical">{l("Mất kết nối backend", "Backend unreachable", "后端无法连接")}</span>
         )}
-        {signedOut.length > 0 && (
-          <button
-            className="stat critical stat-button"
-            onClick={() => onSignInNeeded ? onSignInNeeded() : onPage("profiles")}
-            title={signedOut.map((check) => `P${check.profile_id} · ${check.platform}: ${check.message}`).join("\n")}
-          >
-            <KeyRound size={12} />
-            {l("Cần đăng nhập", "Sign-in needed", "需要登录")} <b>{signedOut.length}</b>
-          </button>
-        )}
+        <AccountAlerts onOpenProfile={(id) => (onOpenProfile ? onOpenProfile(id) : onPage("profiles"))} />
         <CommentAlert onOpen={() => onPage("comments")} />
         <UpdateNotice />
         <nav className="topbar-tabs topbar-system" role="tablist">

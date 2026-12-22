@@ -1,4 +1,5 @@
 from __future__ import annotations
+from core.account_alerts import clear_account_issue, report_account_issue
 
 import json
 import os
@@ -15,6 +16,7 @@ from core.utils import logger
 from application.tracking.sources import (
     MAX_NEW_VIDEOS_PER_SOURCE,
     get_tracking_sources,
+    source_needs_browser,
     tracking_source_label,
 )
 from services.browser import shared_browser_pump
@@ -472,7 +474,9 @@ class TrackingRuntimeService:
                 if stop_event.is_set():
                     return
                 if not result.get("ok"):
-                    raise RuntimeError(str(result.get("message") or "Preflight thất bại."))
+                    message = str(result.get("message") or "Preflight thất bại.")
+                    report_account_issue(profile_id, "douyin", "tracking", message)
+                    raise RuntimeError(message)
             self._set_state(
                 profile_id,
                 status="starting",
@@ -531,6 +535,11 @@ class TrackingRuntimeService:
     ) -> dict:
         """Persist runtime health for one source and derive the Profile status."""
         profile_id = str(profile_id)
+        platform = str(source.get("platform") or "")
+        if succeeded:
+            clear_account_issue(profile_id, platform, areas=("tracking",))
+        elif error:
+            report_account_issue(profile_id, platform, "tracking", error)
         source_key = str(source.get("source_key") or "")
         timestamp = _now()
         with self._lock:
@@ -647,7 +656,7 @@ class TrackingRuntimeService:
         eligible_videos = [
             video
             for video in initial_videos
-            if video.duration_seconds <= worker.max_duration
+            if not worker.max_duration or video.duration_seconds <= worker.max_duration
         ]
         selected_video = max(
             eligible_videos,
@@ -776,7 +785,7 @@ class TrackingRuntimeService:
                     source_platform = str(source.get("platform") or "douyin").strip().casefold()
                     watcher_page = (
                         watcher_session.acquire_page(platform=source_platform)
-                        if watcher_session is not None
+                        if watcher_session is not None and source_needs_browser(source_platform)
                         else None
                     )
                     try:
@@ -810,7 +819,9 @@ class TrackingRuntimeService:
                             source,
                             len(sources),
                             succeeded=scan_succeeded,
-                            error="" if scan_succeeded else "Không lấy được dữ liệu hợp lệ từ nguồn.",
+                            error=""
+                            if scan_succeeded
+                            else str(getattr(monitor, "last_scan_problem", "") or "Không lấy được dữ liệu hợp lệ từ nguồn."),
                             source_label=source_label,
                         )
                         if not scan_succeeded and not pending_videos:
@@ -919,7 +930,7 @@ class TrackingRuntimeService:
                     str((profile.get("douyin") or {}).get("gemlogin_profile_id") or profile_id)
                 }
             else:
-                for section in ("douyin", "tiktok", "facebook", "youtube", "x", "instagram"):
+                for section in ("douyin", "tiktok", "facebook", "youtube", "x", "instagram", "threads"):
                     configured_id = str(
                         (profile.get(section, {}) or {}).get("gemlogin_profile_id") or ""
                     ).strip()

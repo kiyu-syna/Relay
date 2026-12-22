@@ -148,6 +148,19 @@ def parse_studio_comments(payload: dict, own_handle: str = "") -> list[tuple[Pos
     return rows
 
 
+async def _written_by(box, handle: str, nickname: str) -> bool:
+    """Whether the comment block ``box`` is by ``handle``. The page shows the nickname; the handle is only in the
+    profile link (seen live: "Tại sao vậy?" over a link to ``/@kiyora_dyna``)."""
+    if not handle:
+        return True
+    hrefs = await box.evaluate("e => [...e.querySelectorAll('a[href]')].map(a => a.getAttribute('href') || '')")
+    names = {href.split("?")[0].rstrip("/").rsplit("/@", 1)[-1].casefold() for href in hrefs if "/@" in href}
+    if names:
+        return handle in names
+    text = (await box.inner_text()).casefold()  # no link at all: fall back on what is written
+    return handle in text or bool(nickname and nickname.casefold() in text)
+
+
 def _answer_for(item: dict, vid: str) -> bool:
     """Whether a captured ``/api/comment/list`` answer belongs to video ``vid``."""
     if not vid:
@@ -392,7 +405,7 @@ class TikTokCommenter(CommentAdapter):
                     if not same_text(await item.inner_text(), snippet):
                         continue
                     box = item.locator(f"xpath=ancestor::div[.//*[{REPLY_BUTTON_XPATH}]][1]")
-                    if author and author not in (await box.inner_text()).casefold():
+                    if not await _written_by(box, author, reply_to.author):
                         continue  # same words from someone else
                     target, container = item, box
                     break

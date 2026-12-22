@@ -52,6 +52,7 @@ LOGIN_URLS = (
     "https://studio.youtube.com/",
     "https://x.com/",
     "https://www.instagram.com/",
+    "https://www.threads.com/login",
 )
 BROWSER_SCAN_URLS = {
     "vi": "https://www.browserscan.net/vi",
@@ -423,6 +424,7 @@ class LocalProfileSetupService:
         google = names_for("google.com") | names_for("youtube.com")
         x_site = names_for("x.com") | names_for("twitter.com")
         instagram = names_for("instagram.com")
+        threads = names_for("threads.com") | names_for("threads.net")
         return {
             "facebook": "c_user" in facebook,
             "tiktok": bool({"sessionid", "sessionid_ss", "sid_tt"} & tiktok),
@@ -430,6 +432,7 @@ class LocalProfileSetupService:
             "youtube": bool({"SID", "HSID", "SAPISID", "__Secure-1PSID"} & google),
             "x": "auth_token" in x_site,
             "instagram": bool({"sessionid", "ds_user_id"} & instagram),
+            "threads": "sessionid" in threads,
         }
 
     @staticmethod

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from application.engagement.first_comment import first_comment_problem, normalize_first_comment
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from application.tracking.sources import (
     DEFAULT_SOURCE_INTERVAL_MINUTES,
     get_tracking_sources,
     serialize_tracking_sources,
+    source_identity,
     tracking_source_label,
 )
 from services.browser.windows_secret_service import (
@@ -293,6 +295,11 @@ class ProfileManagementService:
                 "enabled": False,
                 "use_original_desc": False,
             },
+            "threads": {
+                "gemlogin_profile_id": profile_id,
+                "enabled": False,
+                "use_original_desc": False,
+            },
             "filters": {},
             "save_dir": "",
         }
@@ -311,8 +318,7 @@ class ProfileManagementService:
                 if other_id == profile_id:
                     continue
                 for source in get_tracking_sources(profile, include_disabled=True):
-                    identity = source.get("sec_uid") or source.get("unique_id")
-                    owners[f"{source['platform']}:{identity}"] = other_id
+                    owners[source_identity(source)] = other_id
             except Exception:
                 continue
         return owners
@@ -387,15 +393,14 @@ class ProfileManagementService:
         seen_identities: set[str] = set()
         owners = self._other_source_owners(profile_id)
         for index, source in enumerate(serialized_tracking, start=1):
-            identity_value = source.get("sec_uid") or source.get("unique_id")
-            identity = f"{source['platform']}:{identity_value}"
+            identity = source_identity(source)
             if identity in seen_identities:
                 raise ValueError(f"Nguồn theo dõi dòng {index} bị trùng trong Profile này.")
             seen_identities.add(identity)
 
         for source in normalized_sources:
             identity_value = source.get("sec_uid") or source.get("unique_id")
-            identity = f"{source['platform']}:{identity_value}"
+            identity = source_identity(source)
             if identity in owners:
                 raise ValueError(
                     f"Nguồn {identity_value} đã thuộc Profile {owners[identity]}; "
@@ -443,6 +448,12 @@ class ProfileManagementService:
             profile["caption_options"]["tiktok_use_original_desc"] = False
             profile["caption_options"]["douyin_use_original_desc"] = False
 
+        first_comment = normalize_first_comment(profile.get("first_comment"))
+        problem = first_comment_problem(first_comment)
+        if problem:
+            raise ValueError(problem)
+        profile["first_comment"] = first_comment
+
         processing = dict(profile.get("processing") or {})
         profile["processing"] = {
             "enabled": bool(processing.get("enabled", False)),
@@ -450,7 +461,7 @@ class ProfileManagementService:
             "preset_name": str(processing.get("preset_name") or "").strip()[:80],
         }
 
-        for platform in ("tiktok", "facebook", "youtube", "x", "instagram"):
+        for platform in ("tiktok", "facebook", "youtube", "x", "instagram", "threads"):
             section = dict(profile.get(platform) or {})
             section["enabled"] = bool(section.get("enabled", False))
             section["use_original_desc"] = bool(section.get("use_original_desc", False))
@@ -474,7 +485,7 @@ class ProfileManagementService:
             tiktok["min_interval_minutes"] = max(1, int(tiktok.get("min_interval_minutes") or 10))
         except (TypeError, ValueError):
             tiktok["min_interval_minutes"] = 10
-        for platform in ("facebook", "youtube", "x", "instagram"):  # no gap unless the user sets one
+        for platform in ("facebook", "youtube", "x", "instagram", "threads"):  # no gap unless the user sets one
             try:
                 profile[platform]["min_interval_minutes"] = max(
                     0, int(profile[platform].get("min_interval_minutes") or 0)

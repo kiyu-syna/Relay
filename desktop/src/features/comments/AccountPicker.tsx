@@ -6,7 +6,7 @@ import { ProfileAvatar } from "../../shared/components/ProfileAvatar";
 import { useI18n } from "../../shared/i18n";
 import type { PlatformKey, PublisherProfile } from "../../shared/types";
 
-const PLATFORMS: PlatformKey[] = ["tiktok", "youtube", "facebook", "instagram", "x"];
+const PLATFORMS: PlatformKey[] = ["tiktok", "youtube", "facebook", "instagram", "x", "threads"];
 
 type Props = {
   profiles: PublisherProfile[];

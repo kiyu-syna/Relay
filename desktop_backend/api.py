@@ -194,12 +194,12 @@ def _profile_summary(
         "enabled_source_count": sum(bool(source.get("enabled", True)) for source in sources),
         "source_platforms": {
             platform: sum(source.get("platform") == platform for source in sources)
-            for platform in ("douyin", "tiktok")
+            for platform in ("douyin", "tiktok", "youtube", "facebook", "instagram")
         },
         "check_interval_minutes": DEFAULT_SOURCE_INTERVAL_MINUTES,
         "platforms": {
             platform: bool((profile.get(platform, {}) or {}).get("enabled", False))
-            for platform in ("tiktok", "youtube", "facebook", "x", "instagram")
+            for platform in ("tiktok", "youtube", "facebook", "x", "instagram", "threads")
         },
         "running": active_job is not None or profile_id in (active_profile_ids or set()),
         "current_video": str((active_job or {}).get("video_id") or ""),
@@ -316,6 +316,7 @@ def create_app(
     extension_protected = [Depends(authorize_extension)]
 
     from desktop_backend.routers import (
+        account_alerts as account_alert_routes,
         assistant,
         browser,
         calendar as calendar_routes,
@@ -348,6 +349,7 @@ def create_app(
     discovery_routes.register_routes(app, context, protected)
     edit_batches.register_routes(app, context, protected)
     comment_routes.register_routes(app, context, protected)
+    account_alert_routes.register_routes(app, context, protected)
     calendar_routes.register_routes(app, context, protected, calendar=context.calendar)
     system.register_routes(app, protected, APP_VERSION=APP_VERSION)
     assistant.register_routes(app, context, protected)

@@ -6,7 +6,35 @@ export const PLATFORM_LABELS: Record<PlatformKey, string> = {
   facebook: "Facebook Reels",
   x: "X",
   instagram: "Instagram Reels",
+  threads: "Threads",
 };
+
+export const MAX_PHOTOS = 10;
+export const PHOTO_PLATFORMS: readonly string[] = ["facebook", "instagram", "threads"];
+
+/** Adds picked files to the publish list: each video is its own post, pictures picked together make one post. */
+export function addToDraft(current: PublishItemDraft[], selected: string[]): PublishItemDraft[] {
+  const known = new Set(current.flatMap((item) => [item.file_path, ...(item.image_paths ?? [])]));
+  const fresh = selected.filter((path) => {
+    if (known.has(path)) return false;
+    known.add(path);
+    return true;
+  });
+  const blank = (file_path: string) => ({ file_path, caption: "", scheduled_at: "", source_type: "local" as const });
+  const photos = fresh.filter((path) => /\.(jpe?g|png)$/i.test(path));
+  const added: PublishItemDraft[] = fresh.filter((path) => !photos.includes(path)).map(blank);
+  for (let start = 0; start < photos.length; start += MAX_PHOTOS) {
+    const group = photos.slice(start, start + MAX_PHOTOS);
+    added.push({ ...blank(group[0]), image_paths: group });
+  }
+  return [...current, ...added];
+}
+
+/** The pictures of one post changed (added, removed, reordered); null when none is left. */
+export function withImages(item: PublishItemDraft, images: string[]): PublishItemDraft | null {
+  const next = Array.from(new Set(images)).slice(0, MAX_PHOTOS);
+  return next.length ? { ...item, file_path: next[0], image_paths: next } : null;
+}
 
 export type PublishItemDraft = {
   file_path: string;
@@ -15,6 +43,10 @@ export type PublishItemDraft = {
   scheduled_at: string;
   /** Optional cover image (a local .jpg/.png/.webp path). */
   cover_path?: string;
+  /** Set for a photo post: its pictures in order. ``file_path`` is the first and names the post. */
+  image_paths?: string[];
+  /** Empty: YouTube takes its title from the description. */
+  youtube_title?: string;
   source_type?: "local" | "douyin";
   selection_id?: string;
   video_id?: string;
@@ -136,7 +168,7 @@ export function publishedAt(job: Pick<Job, "status" | "platforms" | "updated_at"
 }
 
 /** What each platform allows in a caption; X counts CJK and emoji double and every link as 23. */
-export const CAPTION_LIMITS: Partial<Record<string, number>> = { tiktok: 2200, youtube: 5000, x: 280, instagram: 2200 };
+export const CAPTION_LIMITS: Partial<Record<string, number>> = { tiktok: 2200, youtube: 5000, x: 280, instagram: 2200, threads: 500 };
 
 export function captionLength(platform: string, text: string): number {
   if (platform !== "x") return Array.from(text).length;

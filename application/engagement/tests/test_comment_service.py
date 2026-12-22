@@ -586,3 +586,31 @@ def test_captcha_on_the_one_page_list_stops_the_account(env):
     with pytest.raises(CommentBlocked):
         service.run_rule(rule["id"])
     assert adapter.reads == 0 and "5:tiktok" in service.store.read(lambda d: d["blocks"])
+
+
+# -- first comment after posting -------------------------------------------------------------------------------------
+def test_first_comment_waits_its_delay_then_goes_out(env):
+    service, clock, adapter, *_ = env
+    url = "https://www.youtube.com/shorts/abcdefghijk"
+    task = service.queue_first_comment(
+        profile_id="5", platform="youtube", post_url=url, content="🛒 Link: https://s.shopee.vn/abc", delay_seconds=120
+    )
+    assert task["source"] == "first_comment" and task["status"] == "pending" and task["target_comment"] is None
+    assert service.tick() is False  # not due yet
+    clock.now += 121
+    assert service.tick() is True
+    assert adapter.sent == [(task["post_url"], "🛒 Link: https://s.shopee.vn/abc", None)]
+
+
+def test_first_comment_once_per_post(env):
+    service, *_ = env
+    url = "https://x.com/someone/status/1234567890"
+    assert service.queue_first_comment(profile_id="5", platform="x", post_url=url, content="Xem thêm nha", delay_seconds=0)
+    assert service.queue_first_comment(profile_id="5", platform="x", post_url=url, content="Câu khác nha", delay_seconds=0) is None
+    assert len(tasks(service)) == 1
+
+
+def test_first_comment_too_long_is_refused(env):
+    service, *_ = env
+    with pytest.raises(ValueError):
+        service.queue_first_comment(profile_id="5", platform="x", post_url="https://x.com/a/status/1", content="a" * 400, delay_seconds=0)

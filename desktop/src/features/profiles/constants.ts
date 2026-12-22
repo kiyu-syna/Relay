@@ -6,4 +6,5 @@ export const profilePlatforms: Array<[PlatformKey, string]> = [
   ["facebook", "Facebook Reels"],
   ["x", "X"],
   ["instagram", "Instagram Reels"],
+  ["threads", "Threads"],
 ];

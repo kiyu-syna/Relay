@@ -52,7 +52,8 @@ tr.detail-row > td { height: auto; padding: 0; white-space: normal; background: 
 .platform-toggle.on.facebook { color: #5aa0ff; border-color: color-mix(in srgb, #1877f2 50%, var(--border)); background: color-mix(in srgb, #1877f2 14%, var(--surface)); }
 .platform-toggle.on.x { border-color: var(--border-strong); background: var(--surface-3); }
 .platform-toggle.on.instagram { color: #f06292; border-color: color-mix(in srgb, #e1306c 45%, var(--border)); background: color-mix(in srgb, #e1306c 12%, var(--surface)); }
-.platform-toggle.off .platform-logo.x, .platform-toggle.off .platform-logo.instagram, .platform-toggle.off .platform-logo.youtube, .platform-toggle.off .platform-logo.facebook, .platform-toggle.off .platform-logo.tiktok { color: var(--muted); }
+.platform-toggle.on.threads { border-color: var(--border-strong); background: var(--surface-3); }
+.platform-toggle.off .platform-logo.x, .platform-toggle.off .platform-logo.threads, .platform-toggle.off .platform-logo.instagram, .platform-toggle.off .platform-logo.youtube, .platform-toggle.off .platform-logo.facebook, .platform-toggle.off .platform-logo.tiktok { color: var(--muted); }
 .diagnostic-act { width: 40px; text-align: center; }
 .row-delete { width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--muted); cursor: pointer; opacity: .6; }
 .diagnostic-table tr:hover .row-delete { opacity: 1; }
@@ -67,3 +68,9 @@ tr.detail-row > td { height: auto; padding: 0; white-space: normal; background: 
 .grid-table th { height: 30px; padding: 0 8px; }
 .grid-table td { height: 34px; padding: 3px 8px; }
 .grid-table .mono { font-family: inherit; font-variant-numeric: tabular-nums; font-size: 12px; }
+
+/* Sources column: one chip per platform with its count. */
+.source-chips { display: flex; flex-wrap: nowrap; gap: 4px; }
+.source-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.source-chip b { color: var(--text); font-weight: 650; }
+.source-label { display: inline-flex; align-items: center; gap: 6px; }

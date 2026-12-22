@@ -118,6 +118,16 @@ def get_tiktok_tracking_download_path(profile_id: str, video_id: str, save_dir: 
     return _download_path("Tracking TikTok", profile_id, video_id, save_dir)
 
 
+def get_social_tracking_download_path(
+    platform: str, profile_id: str, video_id: str, save_dir: str | None = None
+) -> str:
+    """Where a tracked YouTube, Facebook or Instagram video is saved."""
+    label = {"youtube": "YouTube", "facebook": "Facebook", "instagram": "Instagram"}.get(
+        str(platform or "").casefold(), "Social"
+    )
+    return _download_path(f"Tracking {label}", profile_id, video_id, save_dir)
+
+
 def use_auto_translate(profile: dict) -> bool:
     return bool((profile.get("caption_options") or {}).get("auto_translate", False))
 
@@ -152,8 +162,12 @@ def use_source_original_caption(profile: dict, source_platform: str) -> bool:
     # A translated or AI-written caption replaces the raw source text in the uploaders.
     if use_auto_translate(profile) or use_ai_generated_caption(profile):
         return False
-    key = f"{str(source_platform or 'douyin').strip().casefold()}_use_original_desc"
-    return bool((profile.get("caption_options") or {}).get(key, False))
+    options = profile.get("caption_options") or {}
+    platform = str(source_platform or "douyin").strip().casefold()
+    if platform not in ("douyin", "tiktok"):
+        # The profile page sets "keep the original caption" once for every source.
+        return bool(options.get("tiktok_use_original_desc") or options.get("douyin_use_original_desc"))
+    return bool(options.get(f"{platform}_use_original_desc", False))
 
 
 def resolve_runtime_caption(

@@ -107,6 +107,10 @@ export function useProfileEditor(l: Localize) {
           ...(profile.instagram || {}),
           gemlogin_profile_id: latest.profile.instagram?.gemlogin_profile_id || profile.id,
         },
+        threads: {
+          ...(profile.threads || {}),
+          gemlogin_profile_id: latest.profile.threads?.gemlogin_profile_id || profile.id,
+        },
       };
       const result = await request<{ profile: ProfileConfig }>(`/api/profiles/${profile.id}`, {
         method: "PUT",

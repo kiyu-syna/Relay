@@ -1,4 +1,5 @@
 from __future__ import annotations
+from core.account_alerts import SIGN_IN_KINDS, clear_account_issue, report_account_issue
 
 import threading
 import time
@@ -16,10 +17,14 @@ from services.browser.browser_profile_service import (
 from application.tracking.profile_management_service import ProfileManagementService
 from services.browser.profile_browser_lock import try_hold_profile_browser
 from profile_automation.uploaders.instagram_uploader import instagram_page_problem
+from profile_automation.uploaders.threads_uploader import COMPOSE_URL as THREADS_COMPOSE_URL
+from profile_automation.uploaders.threads_uploader import DIALOG as THREADS_DIALOG
+from profile_automation.uploaders.threads_uploader import EDITOR as THREADS_EDITOR
+from profile_automation.uploaders.threads_uploader import threads_page_problem
 from profile_automation.uploaders.x_uploader import x_page_problem
 
 
-SUPPORTED_PLATFORMS = ("tiktok", "youtube", "facebook", "x", "instagram")
+SUPPORTED_PLATFORMS = ("tiktok", "youtube", "facebook", "x", "instagram", "threads")
 READY_TTL = timedelta(minutes=15)
 NOT_READY_TTL = timedelta(minutes=2)
 PAGE_CHECK_TIMEOUT_SECONDS = 18
@@ -298,6 +303,21 @@ class PublisherReadyCheckService:
         with self._lock:
             for platform, result in results.items():
                 ready = bool(result.get("ready"))
+                status = str(result.get("status") or "")
+                if ready:
+                    # A confirmed sign-in fixes what a sign-in fixes, wherever it was seen.
+                    clear_account_issue(
+                        profile_id, platform, areas=("publish", "login_check", "tracking"), kinds=SIGN_IN_KINDS
+                    )
+                    clear_account_issue(profile_id, platform, areas=("login_check",))
+                elif status in {"login_required", "attention"}:
+                    report_account_issue(
+                        profile_id,
+                        platform,
+                        "login_check",
+                        str(result.get("message") or ""),
+                        kind="" if status == "attention" else "login",
+                    )
                 ttl = READY_TTL if ready else NOT_READY_TTL
                 self._states[self._key(profile_id, platform)] = {
                     "profile_id": profile_id,
@@ -386,6 +406,8 @@ class PublisherReadyCheckService:
             return "https://x.com/home"
         if platform == "instagram":
             return "https://www.instagram.com/"
+        if platform == "threads":
+            return THREADS_COMPOSE_URL
         return "https://www.facebook.com/me"
 
     @staticmethod
@@ -464,6 +486,13 @@ class PublisherReadyCheckService:
                     return {"status": "login_required", "ready": False, "message": "Instagram đã hết phiên đăng nhập."}
                 if self._visible(page, INSTAGRAM_SIGNED_IN_MARKERS):
                     return {"status": "ready", "ready": True, "message": "Instagram sẵn sàng."}
+            elif platform == "threads":
+                # The home page looks alike signed in and out; the composer only opens for a signed-in account.
+                problem = threads_page_problem(current_url)
+                if problem:
+                    return {"status": "login_required", "ready": False, "message": problem}
+                if self._visible(page, (f"{THREADS_DIALOG} {THREADS_EDITOR}",)):
+                    return {"status": "ready", "ready": True, "message": "Threads sẵn sàng."}
             else:
                 if any(marker in current_url for marker in ("/login", "/checkpoint", "/recover")) or self._visible(
                     page,
@@ -480,7 +509,7 @@ class PublisherReadyCheckService:
                     return {"status": "ready", "ready": True, "message": "Facebook Reels sẵn sàng."}
             time.sleep(0.5)
 
-        labels = {"tiktok": "TikTok Studio", "youtube": "YouTube Studio", "facebook": "Facebook", "x": "X", "instagram": "Instagram"}
+        labels = {"tiktok": "TikTok Studio", "youtube": "YouTube Studio", "facebook": "Facebook", "x": "X", "instagram": "Instagram", "threads": "Threads"}
         return {
             "status": "attention",
             "ready": False,

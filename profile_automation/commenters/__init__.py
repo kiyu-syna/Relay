@@ -7,6 +7,7 @@ from profile_automation.commenters.base import CommentAdapter
 def adapter_for(platform: str) -> CommentAdapter:
     from profile_automation.commenters.facebook import FacebookCommenter
     from profile_automation.commenters.instagram import InstagramCommenter
+    from profile_automation.commenters.threads import ThreadsCommenter
     from profile_automation.commenters.tiktok import TikTokCommenter
     from profile_automation.commenters.x import XCommenter
     from profile_automation.commenters.youtube import YouTubeCommenter
@@ -17,6 +18,7 @@ def adapter_for(platform: str) -> CommentAdapter:
         "facebook": FacebookCommenter,
         "instagram": InstagramCommenter,
         "x": XCommenter,
+        "threads": ThreadsCommenter,
     }
     try:
         return adapters[platform]()

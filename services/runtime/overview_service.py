@@ -17,6 +17,7 @@ PLATFORM_LABELS = {
     "youtube": "YouTube Shorts",
     "x": "X",
     "instagram": "Instagram Reels",
+    "threads": "Threads",
 }
 RESTRICTION_TERMS = ("hạn chế", "han che", "bản quyền", "ban quyen", "copyright", "restricted", "restriction")
 

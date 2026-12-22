@@ -216,3 +216,25 @@ def test_tiktok_comment_answers_of_another_video_are_ignored():
     assert not _answer_for({"url": base + "&aweme_id=222", "json": {}}, "111")
     assert not _answer_for({"url": base, "json": {"comments": [{"aweme_id": "222"}]}}, "111")
     assert _answer_for({"url": base, "json": {"comments": [{"aweme_id": "111"}]}}, "111")
+
+
+class _Box:
+    def __init__(self, hrefs, text):
+        self.hrefs, self.text = hrefs, text
+
+    async def evaluate(self, script):
+        return self.hrefs
+
+    async def inner_text(self):
+        return self.text
+
+
+def test_tiktok_reply_target_is_matched_by_the_profile_link_not_the_nickname():
+    from profile_automation.commenters.tiktok import _written_by
+
+    shown = "Tại sao vậy? | Muse chân thật phết | Trả lời"
+    assert asyncio.run(_written_by(_Box(["/@kiyora_dyna"], shown), "kiyora_dyna", "Tại sao vậy?"))
+    assert not asyncio.run(_written_by(_Box(["/@someone_else"], shown), "kiyora_dyna", "Tại sao vậy?"))
+    assert asyncio.run(_written_by(_Box(["https://www.tiktok.com/@Kiyora_Dyna?lang=vi"], shown), "kiyora_dyna", ""))
+    assert asyncio.run(_written_by(_Box([], shown), "kiyora_dyna", "Tại sao vậy?"))  # no link: the nickname
+    assert asyncio.run(_written_by(_Box([], shown), "", ""))

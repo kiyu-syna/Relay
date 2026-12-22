@@ -58,7 +58,7 @@ export default function QueuePage() {
   const { l, locale } = useI18n();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const { jobs, busyJob, deletePending, deleteErrorFor, jobAction, resetQueue } = usePublishQueue({
+  const { jobs, busyJob, deletePending, deleteErrorFor, jobAction, resetQueue, removePost } = usePublishQueue({
     l,
     setMessage,
     setError,
@@ -286,6 +286,7 @@ export default function QueuePage() {
                               failedPlatforms={failedPlatforms(job)}
                               results={job.platforms || {}}
                               onlyEnabled
+                              onRemove={(platform) => void removePost(job, platform)}
                             />
                           </div>
                         </td>

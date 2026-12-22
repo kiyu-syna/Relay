@@ -15,6 +15,7 @@ from application.workflows.profile_worker import ProfileWorker, get_tracking_dow
 from application.publishing.upload_pipeline import enabled_platform_names
 from application.workflows.video_job_store import VideoJobStore
 from profile_automation.watchers.douyin_video import DouyinVideo
+from profile_automation.uploaders.photo_post import PHOTO_PLATFORMS, validate_photos
 from application.tracking.profile_management_service import ProfileManagementService
 
 
@@ -24,7 +25,7 @@ EXTENSION_SOURCE_LABEL = "Trình duyệt Douyin"
 LOCAL_SOURCE_KEY = "dyna_local_publish"
 LOCAL_SOURCE_LABEL = "Publish Center"
 INGEST_SOURCE_KEYS = {EXTENSION_SOURCE_KEY, LOCAL_SOURCE_KEY}
-SUPPORTED_PLATFORMS = ("tiktok", "youtube", "facebook", "x", "instagram")
+SUPPORTED_PLATFORMS = ("tiktok", "youtube", "facebook", "x", "instagram", "threads")
 
 
 @dataclass(frozen=True)
@@ -48,10 +49,12 @@ class ExtensionUploadRequest:
     use_supplied_caption: bool = False
     scheduled_at: str = ""
     cover_path: str = ""
+    youtube_title: str = ""
     batch_id: str = ""
     batch_name: str = ""
     youtube_video_type: str = ""
     hold: bool = False  # keep the video in the queue without a time; nothing is published
+    image_paths: tuple[str, ...] = ()  # a photo post: its pictures in order (file_path is the first)
 
 
 class _ExtensionMonitor:
@@ -146,7 +149,7 @@ class ExtensionUploadService:
                 continue
             platforms = {
                 key: bool((profile.get(key) or {}).get("enabled", False))
-                for key in ("tiktok", "youtube", "facebook", "x", "instagram")
+                for key in SUPPORTED_PLATFORMS
             }
             enabled = bool(profile.get("enabled", True))
             available = enabled and any(platforms.values())
@@ -209,7 +212,8 @@ class ExtensionUploadService:
         video_id = str(request.video_id or "").strip()
         if not video_id:
             raise ValueError("Thiếu ID video Douyin.")
-        source_path = self._validate_file_path(request.file_path)
+        images = validate_photos(request.image_paths) if request.image_paths else []
+        source_path = images[0] if images else self._validate_file_path(request.file_path)
         profile = self.profiles.load(profile_id)
         if not bool(profile.get("enabled", True)):
             raise ValueError(f"Profile {profile_id} đang bị tắt.")
@@ -217,6 +221,8 @@ class ExtensionUploadService:
         profile = self._with_youtube_video_type(profile, request.youtube_video_type)
         if not enabled_platform_names(profile):
             raise ValueError(f"Profile {profile_id} chưa bật nền tảng đăng video nào.")
+        if images and set(enabled_platform_names(profile)) - set(PHOTO_PLATFORMS):
+            raise ValueError("Bài ảnh chỉ đăng được lên Facebook, Instagram và Threads.")
 
         video = self._video_from_request(request)
         source = {
@@ -244,6 +250,8 @@ class ExtensionUploadService:
             )
         if request.cover_path:
             self.jobs.set_cover(profile_id, video_id, request.cover_path)
+        if request.youtube_title:
+            self.jobs.set_youtube_title(profile_id, video_id, request.youtube_title)
         if request.youtube_video_type:
             self.jobs.set_youtube_video_type(profile_id, video_id, request.youtube_video_type)
         if request.use_supplied_caption:
@@ -257,9 +265,12 @@ class ExtensionUploadService:
                 return {"accepted": False, "duplicate": True, "job": self.jobs.get_job(profile_id, video_id)}
             self.jobs.set_status(profile_id, video_id, "importing")
             try:
-                self._copy_into_managed_storage(
-                    profile_id, video_id, source_path, profile.get("save_dir")
-                )
+                if images:
+                    self._copy_images(profile_id, video_id, images, profile.get("save_dir"))
+                else:
+                    self._copy_into_managed_storage(
+                        profile_id, video_id, source_path, profile.get("save_dir")
+                    )
             except Exception as exc:
                 self.jobs.set_status(
                     profile_id,
@@ -285,8 +296,11 @@ class ExtensionUploadService:
         video_id: str,
         source_path: Path,
         save_dir: str | None = None,
+        suffix_tag: str = "",
     ) -> Path:
         managed_path = Path(get_tracking_download_path(profile_id, video_id, save_dir))
+        if suffix_tag:
+            managed_path = managed_path.with_name(f"{managed_path.stem}{suffix_tag}{managed_path.suffix}")
         if source_path.suffix.lower() != managed_path.suffix.lower():
             managed_path = managed_path.with_suffix(source_path.suffix.lower())
         temporary_path = managed_path.with_suffix(managed_path.suffix + ".part")
@@ -306,6 +320,14 @@ class ExtensionUploadService:
                     temporary_path.unlink()
             except OSError:
                 pass
+
+    def _copy_images(self, profile_id: str, video_id: str, images: list[Path], save_dir: str | None) -> None:
+        copies = [
+            self._copy_into_managed_storage(profile_id, video_id, image, save_dir, suffix_tag=f"_{number}")
+            for number, image in enumerate(images, start=1)
+        ]
+        self.jobs.set_images(profile_id, video_id, [str(item) for item in copies])
+        self.jobs.set_download_path(profile_id, video_id, str(copies[0]))
 
     def _start_processing(
         self,

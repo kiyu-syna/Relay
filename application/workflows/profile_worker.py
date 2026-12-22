@@ -22,7 +22,9 @@ from application.tracking.sources import (
 )
 from application.workflows.video_job_store import TERMINAL_STATUSES, VideoJobStore
 from core.utils import logger
+from profile_automation.uploaders.photo_post import IMAGES_KEY, images_of, validate_photos
 from profile_automation.pipeline.downloads.captions import (
+    get_social_tracking_download_path,
     get_tiktok_tracking_download_path,
     get_tracking_download_path,
     resolve_runtime_caption,
@@ -43,6 +45,9 @@ from profile_automation.pipeline.job_recovery import (
 from profile_automation.watchers.douyin_profile_monitor import DouyinProfileMonitor
 from profile_automation.watchers.douyin_video import DouyinVideo
 from profile_automation.watchers.tiktok_profile_monitor import TikTokProfileMonitor
+from profile_automation.watchers.social_profile_monitor import SocialProfileMonitor
+from profile_automation.pipeline.downloads.social import SocialDownloadError, download_social_video
+from application.tracking.sources import SOCIAL_SOURCE_PLATFORMS, SOURCE_PLATFORM_NAMES
 from services.browser.browser_profile_service import reuse_browser_connections
 from services.publishing.video_validation_service import (
     FFprobeNotFoundError,
@@ -50,6 +55,15 @@ from services.publishing.video_validation_service import (
     validate_video_file,
 )
 from services.runtime.workload_coordinator import WorkloadCancelled, priority_for_job
+
+
+def source_downloader(source_platform: str):
+    """The direct downloader for videos of one source platform."""
+    if source_platform in SOCIAL_SOURCE_PLATFORMS:
+        return download_social_video
+    if source_platform == "tiktok":
+        return download_tiktok_video_direct
+    return download_douyin_video_direct
 
 
 class ProfileWorker:
@@ -75,6 +89,18 @@ class ProfileWorker:
         )
 
     def _create_monitor(self, source: dict):
+        if source.get("platform") in SOCIAL_SOURCE_PLATFORMS:
+            return SocialProfileMonitor(
+                profile_id=self.profile_id,
+                platform=source["platform"],
+                unique_id=source["unique_id"],
+                gemlogin_profile_id=self.gemlogin_id,
+                api_url=config.API_URL,
+                max_duration_sec=self.max_duration,
+                source_key=source["source_key"],
+                profile_config=self.profile,
+                shorts_only=source.get("shorts_only", True),
+            )
         if source.get("platform") == "tiktok":
             return TikTokProfileMonitor(
                 profile_id=self.profile_id,
@@ -245,6 +271,8 @@ class ProfileWorker:
         profile_for_upload = copy.deepcopy(self.profile)
         profile_for_upload["_runtime_caption"] = selected_caption
         profile_for_upload["_runtime_cover_path"] = str(job.get("cover_path") or "")
+        profile_for_upload[IMAGES_KEY] = list(job.get("image_paths") or [])
+        profile_for_upload["_runtime_youtube_title"] = str(job.get("youtube_title") or "")
         profile_for_upload["_runtime_use_original_desc"] = use_source_original_caption(
             self.profile,
             source_platform,
@@ -260,15 +288,18 @@ class ProfileWorker:
     ) -> tuple[str, dict | None]:
         job = self.job_store.get_job(self.profile_id, video.aweme_id) or {}
         saved_path = str(job.get("download_path") or "")
-        deterministic_path = (
-            get_tiktok_tracking_download_path(
+        if source_platform in SOCIAL_SOURCE_PLATFORMS:
+            deterministic_path = get_social_tracking_download_path(
+                source_platform, self.profile_id, video.aweme_id, self.profile.get("save_dir")
+            )
+        elif source_platform == "tiktok":
+            deterministic_path = get_tiktok_tracking_download_path(
                 self.profile_id, video.aweme_id, self.profile.get("save_dir")
             )
-            if source_platform == "tiktok"
-            else get_tracking_download_path(
+        else:
+            deterministic_path = get_tracking_download_path(
                 self.profile_id, video.aweme_id, self.profile.get("save_dir")
             )
-        )
         for candidate in (saved_path, deterministic_path):
             if candidate and os.path.isfile(candidate):
                 self.job_store.set_download_path(
@@ -284,21 +315,26 @@ class ProfileWorker:
             "downloading",
             increment_attempt="download",
         )
-        downloader = (
-            download_tiktok_video_direct
-            if source_platform == "tiktok"
-            else download_douyin_video_direct
-        )
-        video_path = downloader(
-            video,
-            self.profile_id,
-            self.gemlogin_id,
-            priority=work_priority,
-            cancel_event=stop_event,
-            profile_config=self.profile,
-        ) or ""
+        downloader = source_downloader(source_platform)
+        download_error = ""
+        try:
+            video_path = downloader(
+                video,
+                self.profile_id,
+                self.gemlogin_id,
+                priority=work_priority,
+                cancel_event=stop_event,
+                profile_config=self.profile,
+            ) or ""
+        except SocialDownloadError as exc:
+            video_path, download_error = "", str(exc)
         if not video_path or not os.path.isfile(video_path):
-            error = f"Không thể tải trực tiếp video {source_platform.title()}."
+            platform_name = SOURCE_PLATFORM_NAMES.get(source_platform, source_platform.title())
+            error = (
+                f"Không tải được video {platform_name}: {download_error}"
+                if download_error
+                else f"Không thể tải trực tiếp video {platform_name}."
+            )
             self.job_store.set_status(
                 self.profile_id,
                 video.aweme_id,
@@ -354,6 +390,15 @@ class ProfileWorker:
                 "results": {},
                 "error": error,
             }
+
+    def validate_images(self, video: DouyinVideo, images: list[str]) -> dict | None:
+        try:
+            validate_photos(images)
+            return None
+        except (FileNotFoundError, ValueError) as exc:
+            error = str(exc)
+            self.job_store.set_status(self.profile_id, video.aweme_id, "failed_download", error=error)
+            return {"status": "failed_download", "results": {}, "error": error}
 
     def process_externally(
         self,
@@ -463,6 +508,9 @@ class ProfileWorker:
         if succeeded:
             self.job_store.set_status(self.profile_id, video.aweme_id, "completed")
             monitor.mark_processed(video)
+            for extra in images_of(profile_for_upload):
+                if extra != video_path:
+                    cleanup_completed_download(extra)
             if cleanup_completed_download(video_path):
                 self.job_store.set_download_path(self.profile_id, video.aweme_id, "")
             else:
@@ -537,12 +585,15 @@ class ProfileWorker:
             if download_error is not None:
                 return download_error
 
-            validation_error = self.validate_video(video, video_path)
+            images = images_of(profile_for_upload)
+            validation_error = (
+                self.validate_images(video, images) if images else self.validate_video(video, video_path)
+            )
             if validation_error is not None:
                 return validation_error
 
             original_path = video_path
-            video_path, processing_error = self.process_externally(
+            video_path, processing_error = (original_path, None) if images else self.process_externally(
                 video,
                 original_path,
                 stop_event,

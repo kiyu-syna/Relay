@@ -7,9 +7,11 @@ from desktop_backend.schemas import (
     JobActionPayload,
     JobSchedulePayload,
     ManualPublishPayload,
+    PostRemovalPayload,
     PublisherReadyCheckPayload,
 )
 from application.publishing.manual_publish_service import ManualPublishItem, ManualPublishRequest, ManualPublishTarget
+from application.publishing.post_removal_service import PostRemovalService
 from services.browser import live_view
 
 
@@ -164,6 +166,8 @@ def register_routes(app, context, protected) -> None:
                             caption=item.caption,
                             scheduled_at=item.scheduled_at,
                             cover_path=item.cover_path,
+                            youtube_title=item.youtube_title,
+                            image_paths=tuple(item.image_paths),
                         )
                         for item in payload.items
                     ),
@@ -183,6 +187,21 @@ def register_routes(app, context, protected) -> None:
             raise HTTPException(status_code=400, detail=str(exc))
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
+
+    post_removal = PostRemovalService(context.manual_publish.ingest.profiles, context.jobs)
+    post_removal.recover()
+
+    @app.post("/api/publisher/posts/delete", dependencies=protected, status_code=202)
+    def publisher_delete_post(payload: PostRemovalPayload) -> dict:
+        try:
+            job = post_removal.start(payload.profile_id, payload.video_id, payload.platform)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bài trong hàng đợi.")
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        return {"ok": True, "job": job}
 
     @app.post("/api/publisher/jobs/retry", dependencies=protected)
     def publisher_retry(payload: JobActionPayload) -> dict:

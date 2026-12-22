@@ -15,6 +15,7 @@ import CaptionBox from "../discovery/CaptionBox";
 import "../discovery/discovery.css";
 import { CoverField } from "./CoverField";
 import { InlineVideo, LocalVideoThumb } from "./LocalVideoThumb";
+import { LocalPhoto, PhotoStrip } from "./PhotoStrip";
 import { PublishDropZone } from "./PublishDropZone";
 import { SchedulePicker } from "./SchedulePicker";
 import { TargetPicker } from "./TargetPicker";
@@ -32,6 +33,7 @@ import {
   hashtagCount,
   localDateValue,
   minimumScheduleValue,
+  PHOTO_PLATFORMS,
 } from "./utils";
 import { usePublishCenter } from "./hooks/usePublishCenter";
 import "./publishing.css";
@@ -77,6 +79,9 @@ export default function PublishCenterPage() {
     addDroppedFiles,
     upload,
     updateItem,
+    setImages,
+    addPhotos,
+    photosWithoutTarget,
     generateAiCaptions,
     applyAutoSchedule,
     clearAllSchedules,
@@ -89,11 +94,14 @@ export default function PublishCenterPage() {
   const { dragging, handlers: dropHandlers } = useFileDrop((files) => void addDroppedFiles(files));
   const [tool, setTool] = useState<"ai" | "schedule" | null>(null);
   const [aiPrompt, setAiPrompt] = useState("");
+  const hasPhotos = items.some((item) => item.image_paths);
   const platformCount = selectedTargets.reduce((sum, target) => sum + target.platforms.length, 0);
   const publishLabel = submitting
     ? l("Đang gửi...", "Sending...", "发送中...")
     : items.length
-      ? l(`Đăng ${items.length} video`, `Publish ${items.length} videos`, `发布 ${items.length} 个视频`)
+      ? hasPhotos
+        ? l(`Đăng ${items.length} bài`, `Publish ${items.length} posts`, `发布 ${items.length} 条`)
+        : l(`Đăng ${items.length} video`, `Publish ${items.length} videos`, `发布 ${items.length} 个视频`)
       : l("Đăng", "Publish", "发布");
   const publishHint = selectedTargets.length
     ? l(
@@ -104,7 +112,7 @@ export default function PublishCenterPage() {
     : "";
   const current = items.find((item) => item.file_path === selectedPath) ?? items[0];
   const limitPlatforms = Array.from(new Set(selectedTargets.flatMap((target) => target.platforms))).filter(
-    (platform) => CAPTION_LIMITS[platform],
+    (platform) => CAPTION_LIMITS[platform] && (!current?.image_paths || PHOTO_PLATFORMS.includes(platform)),
   );
   const jobCount = items.length * selectedTargets.length;
   const checks: Array<{ ok: boolean; text: string }> = [
@@ -329,7 +337,7 @@ export default function PublishCenterPage() {
                   <div className="pc-list-tools">
                     <button className="pc-add" disabled={Boolean(upload)} onClick={() => void chooseFiles()}>
                       <Plus size={14} />
-                      {l("Thêm video", "Add videos", "添加视频")}
+                      {l("Thêm video, ảnh", "Add files", "添加文件")}
                     </button>
                     <button
                       className="pc-add secondary"
@@ -389,9 +397,20 @@ export default function PublishCenterPage() {
                         }}
                       >
                         <span className="pc-li-index mono">{index + 1}</span>
-                        <LocalVideoThumb path={item.file_path} plain />
+                        {item.image_paths ? (
+                          <span className="pc-thumb pc-thumb-photo">
+                            <LocalPhoto path={item.file_path} />
+                            {item.image_paths.length > 1 && <b>{item.image_paths.length}</b>}
+                          </span>
+                        ) : (
+                          <LocalVideoThumb path={item.file_path} plain />
+                        )}
                         <span className="pc-li-text" title={item.source_url || item.file_path}>
-                          <strong>{fileName(item.file_path)}</strong>
+                          <strong>
+                            {item.image_paths && item.image_paths.length > 1
+                              ? l(`${item.image_paths.length} ảnh`, `${item.image_paths.length} photos`, `${item.image_paths.length} 张图片`)
+                              : fileName(item.file_path)}
+                          </strong>
                           <small className={item.caption.trim() ? "" : "missing"}>
                             {item.caption.trim() || l("Chưa có mô tả", "No caption yet", "尚无文案")}
                           </small>
@@ -422,6 +441,35 @@ export default function PublishCenterPage() {
                       <small title={current.source_url || current.file_path}>{fileName(current.file_path)}</small>
                     </h4>
                     <div className="pc-card2">
+                      {current.image_paths && (
+                        <div className="pc-field">
+                          <span>{l("Ảnh trong bài", "Photos", "图片")}</span>
+                          <PhotoStrip
+                            images={current.image_paths}
+                            onChange={(images) => {
+                              setImages(current.file_path, images);
+                              setSelectedPath(images[0] ?? "");
+                            }}
+                            onAdd={() => void addPhotos(current.file_path)}
+                          />
+                        </div>
+                      )}
+                      {limitPlatforms.includes("youtube") && (
+                        <label className="pc-field">
+                          <span>{l("Tiêu đề YouTube", "YouTube title", "YouTube 标题")}</span>
+                          <input
+                            className="pc-title-input"
+                            value={current.youtube_title || ""}
+                            maxLength={100}
+                            placeholder={l(
+                              "Để trống: lấy phần chữ của mô tả",
+                              "Empty: the text of the description",
+                              "留空：使用文案中的文字",
+                            )}
+                            onChange={(event) => updateItem(current.file_path, { youtube_title: event.target.value })}
+                          />
+                        </label>
+                      )}
                       <div className="pc-field">
                         <span>{l("Mô tả", "Description", "文案")}</span>
                         <div className="pc-capbox">
@@ -474,13 +522,15 @@ export default function PublishCenterPage() {
                           />
                         </div>
                       </div>
-                      <div className="pc-field">
-                        <span>{l("Ảnh bìa", "Cover", "封面")}</span>
-                        <CoverField
-                          value={current.cover_path || ""}
-                          onChange={(next) => updateItem(current.file_path, { cover_path: next })}
-                        />
-                      </div>
+                      {!current.image_paths && (
+                        <div className="pc-field">
+                          <span>{l("Ảnh bìa", "Cover", "封面")}</span>
+                          <CoverField
+                            value={current.cover_path || ""}
+                            onChange={(next) => updateItem(current.file_path, { cover_path: next })}
+                          />
+                        </div>
+                      )}
                     </div>
                   </section>
 
@@ -489,6 +539,15 @@ export default function PublishCenterPage() {
                     <div className="pc-card2">
                       <div className="pc-field">
                         <TargetPicker profiles={profiles} targets={targets} toggleProfile={toggleProfile} togglePlatform={togglePlatform} youtubeTypes={youtubeTypes} setYoutubeType={setYoutubeType} />
+                        {hasPhotos && (
+                          <small className={`pc-photo-note${photosWithoutTarget ? " missing" : ""}`}>
+                            {l(
+                              "Bài ảnh chỉ đăng lên Facebook, Instagram và Threads.",
+                              "Photo posts only go to Facebook, Instagram and Threads.",
+                              "图片帖子仅发布到 Facebook、Instagram 和 Threads。",
+                            )}
+                          </small>
+                        )}
                       </div>
                       <div className="pc-field">
                         <span>{l("Khi nào đăng", "When to post", "发布时间")}</span>
@@ -508,7 +567,7 @@ export default function PublishCenterPage() {
                       <kbd>Ctrl+↵</kbd>
                     </button>
                     <span className="pc-count">
-                      {items.length} video{publishHint ? ` · ${publishHint}` : ""}
+                      {items.length} {hasPhotos ? l("bài", "posts", "条") : "video"}{publishHint ? ` · ${publishHint}` : ""}
                     </span>
                   </div>
                 </div>
@@ -516,7 +575,11 @@ export default function PublishCenterPage() {
                 <aside className="pc-phone-col">
                   <div className="pc-phone">
                     <div className="pc-phone-screen" style={{ "--ratio": previewRatio } as CSSProperties}>
-                      <InlineVideo key={current.file_path} path={current.file_path} onRatio={setPreviewRatio} />
+                      {current.image_paths ? (
+                        <LocalPhoto key={current.file_path} path={current.file_path} onRatio={setPreviewRatio} />
+                      ) : (
+                        <InlineVideo key={current.file_path} path={current.file_path} onRatio={setPreviewRatio} />
+                      )}
                     </div>
                   </div>
                   <small className="pc-phone-note">

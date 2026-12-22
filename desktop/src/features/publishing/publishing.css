@@ -392,7 +392,7 @@ tr.pq-batch > td { background: color-mix(in srgb, var(--text) 4%, transparent); 
 .pq-video-placeholder { display: grid; place-items: center; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); }
 .pq-table .profile-open { white-space: nowrap; }
 .pq-table .queue-platform-status { container: queue-platforms / inline-size; }
-.pq-table .platform-marks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pq-table .platform-marks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .pq-table .platform-marks > [data-platform] {
   grid-row: 1;
   width: 100%;
@@ -407,8 +407,9 @@ tr.pq-batch > td { background: color-mix(in srgb, var(--text) 4%, transparent); 
 .pq-table .platform-marks > [data-platform="facebook"] { grid-column: 3; }
 .pq-table .platform-marks > [data-platform="x"] { grid-column: 4; }
 .pq-table .platform-marks > [data-platform="instagram"] { grid-column: 5; }
-@container queue-platforms (min-width: 420px) {
-  .pq-table .platform-marks { grid-template-columns: 74fr 88fr 91fr 53fr 94fr; }
+.pq-table .platform-marks > [data-platform="threads"] { grid-column: 6; }
+@container queue-platforms (min-width: 505px) {
+  .pq-table .platform-marks { grid-template-columns: 74fr 88fr 91fr 53fr 94fr 84fr; }
   .pq-table .platform-marks > [data-platform] {
     justify-content: flex-start;
     padding-inline: 4px;
@@ -526,6 +527,7 @@ tr.pq-batch > td { background: color-mix(in srgb, var(--text) 4%, transparent); 
 .pc-editor-form h3 { margin: 0; overflow: hidden; font-size: 15px; font-weight: 650; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
 .pc-field { display: grid; gap: 7px; }
 .pc-field > span { color: var(--text); font-size: 12.5px; font-weight: 600; }
+.pc-field .pc-title-input { height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13px; }
 .pc-editor .pc-caption { height: auto; min-height: 150px; resize: vertical; padding: 10px 12px; font-size: 13px; line-height: 1.55; }
 .pc-counters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -6px; }
 .pc-counters span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); font-size: 11.5px; }
@@ -791,3 +793,37 @@ tr.pq-batch > td { background: color-mix(in srgb, var(--text) 4%, transparent); 
 .pc-picked-item { position: relative; }
 .pc-picked-x { position: absolute; top: -6px; left: -6px; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--muted); box-shadow: 0 1px 3px rgb(0 0 0 / .12); cursor: pointer; }
 .pc-picked-x:hover { border-color: var(--danger); color: var(--danger); }
+
+/* Photo posts */
+.pc-thumb-photo > b, .queue-thumb-photo > b { position: absolute; right: 3px; bottom: 3px; padding: 0 5px; border-radius: 8px; font-size: 10px; line-height: 15px; color: #fff; background: rgba(0, 0, 0, .7); }
+.queue-thumb-photo { position: relative; display: inline-block; overflow: hidden; cursor: default; }
+.pc-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pc-photos li { position: relative; width: 84px; height: 84px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 8px; background: #000; color: var(--muted); }
+.pc-photos li img { width: 100%; height: 100%; object-fit: cover; }
+.pc-photos button { display: grid; place-items: center; cursor: pointer; }
+.pc-photo-number { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; border-radius: 8px; font-size: 10px; line-height: 15px; color: #fff; background: rgba(0, 0, 0, .7); }
+.pc-photo-remove, .pc-photo-left { position: absolute; top: 4px; width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: 50%; color: #fff; background: rgba(0, 0, 0, .7); }
+.pc-photo-remove { right: 4px; }
+.pc-photo-left { left: 4px; }
+.pc-photo-remove:hover { background: var(--danger); }
+.pc-photos li.pc-photo-add { border-style: dashed; background: transparent; }
+.pc-photo-add button { width: 100%; height: 100%; gap: 4px; align-content: center; border: 0; font-size: 11px; color: var(--muted); background: transparent; }
+.pc-photo-add button:hover { color: var(--accent); }
+.pc-phone-screen > img { width: 100%; height: 100%; object-fit: contain; }
+.pc-photo-note { display: block; margin-top: 6px; color: var(--muted); }
+.pc-photo-note.missing { color: var(--danger); }
+
+/* Deleting a published post: the chip and its delete button share the platform's place. */
+.platform-marks .result-group { display: flex; align-items: center; gap: 1px; min-width: 0; }
+.platform-marks .result-group > a.result-link { flex: 1; min-width: 0; }
+.pq-table .platform-marks > .result-group { padding-inline: 0; }
+.pq-table .platform-marks > .result-group > a.result-link { padding-inline: 1px; gap: 2px; overflow: hidden; font-size: 0; }
+.pq-table .platform-marks > .result-group > a.result-link svg:last-child:not(.platform-logo) { display: none; }
+.platform-marks .result-remove { display: grid; flex: none; place-items: center; width: 17px; height: 22px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 4px; color: var(--muted); background: transparent; cursor: pointer; opacity: .55; }
+.platform-marks .result-group:hover .result-remove, .platform-marks .result-remove:focus-visible { opacity: 1; }
+.platform-marks .result-remove:hover, .platform-marks .result-remove.failed { color: var(--danger); background: var(--danger-soft); opacity: 1; }
+@container queue-platforms (min-width: 505px) {
+  .pq-table .platform-marks > .result-group > a.result-link { padding-inline: 4px; gap: 4px; font-size: 10.5px; }
+}
+.platform-marks span.result-removed, .platform-marks span.result-removing { color: var(--muted); }
+.platform-marks span.result-removed small, .platform-marks span.result-removing small { font-size: 10px; }

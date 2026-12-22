@@ -60,7 +60,7 @@ export function PublishDropZone({ dragging, upload, onPick, onPhone, onLink }: P
                 : l("Kéo thả video vào đây", "Drag videos here", "将视频拖到此处")}
             </strong>
             <span>{l("hoặc bấm để chọn file trên máy", "or click to choose files on this computer", "或点击选择本机文件")}</span>
-            <small>mp4 · m4v · mov · webm</small>
+            <small>mp4 · m4v · mov · webm · jpg · png</small>
             <kbd className="pc-drop-kbd">Ctrl + I</kbd>
           </>
         )}

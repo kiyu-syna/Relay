@@ -59,10 +59,10 @@ tbody tr:hover td { background: var(--surface-2); }
 .platform-marks span { width: 27px; height: 22px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); background: var(--surface-2); font-size: 11px; font-weight: 700; }
 .platform-marks span.active.tiktok { color: var(--text); border-color: var(--border-strong); background: var(--surface-3); }
 .platform-marks span.active.youtube { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); background: var(--danger-soft); }
-.platform-marks span.active.x { color: var(--text); border-color: var(--border-strong); background: var(--surface-3); }
+.platform-marks span.active.x, .platform-marks span.active.threads { color: var(--text); border-color: var(--border-strong); background: var(--surface-3); }
 .platform-marks span.active.instagram { color: #e1306c; border-color: color-mix(in srgb, #e1306c 35%, var(--border)); background: color-mix(in srgb, #e1306c 12%, var(--surface)); }
 .platform-marks span.active.facebook { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); background: var(--accent-soft); }
-.queue-platform-status.uploading-tiktok .platform-marks span[data-platform="tiktok"], .queue-platform-status.uploading-youtube .platform-marks span[data-platform="youtube"], .queue-platform-status.uploading-facebook .platform-marks span[data-platform="facebook"], .queue-platform-status.uploading-x .platform-marks span[data-platform="x"], .queue-platform-status.uploading-instagram .platform-marks span[data-platform="instagram"] { animation: platform-upload-blink 900ms ease-in-out infinite; }
+.queue-platform-status.uploading-tiktok .platform-marks span[data-platform="tiktok"], .queue-platform-status.uploading-youtube .platform-marks span[data-platform="youtube"], .queue-platform-status.uploading-facebook .platform-marks span[data-platform="facebook"], .queue-platform-status.uploading-x .platform-marks span[data-platform="x"], .queue-platform-status.uploading-instagram .platform-marks span[data-platform="instagram"], .queue-platform-status.uploading-threads .platform-marks span[data-platform="threads"] { animation: platform-upload-blink 900ms ease-in-out infinite; }
 .platform-marks span.failed { color: #fff !important; border-color: var(--danger) !important; background: var(--danger) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 18%, transparent); }
 /* A soft pulse: a chip that is being published must not look switched off. */
 @keyframes platform-upload-blink { 50% { opacity: .7; } }
@@ -217,8 +217,9 @@ textarea { min-height: 52px; }
 .platform-logo { flex: none; }
 .platform-logo.youtube { color: #ff0033; }
 .platform-logo.facebook { color: #1877f2; }
-.platform-logo.x { color: var(--text); }
+.platform-logo.x, .platform-logo.threads { color: var(--text); }
 .platform-logo.instagram { color: #e1306c; }
+.platform-logo.douyin { color: #fe2c55; }
 .platform-logo.tiktok { color: var(--text); filter: drop-shadow(1px 0 0 #25f4ee) drop-shadow(-1px 0 0 #fe2c55); }
 /* A platform this video is not published to, or has no result yet: logo and name dimmed. */
 .platform-marks span:not(.active):not(.result-success):not(.result-failed):not(.result-uploading) .platform-logo { opacity: .75; filter: grayscale(.3); }

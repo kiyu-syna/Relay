@@ -5,7 +5,7 @@ import { formatDateTime, request } from "../api/client";
 import { useI18n } from "../i18n";
 import type { Job, PlatformKey } from "../types";
 
-export const PLATFORM_KEYS: PlatformKey[] = ["tiktok", "youtube", "facebook", "x", "instagram"];
+export const PLATFORM_KEYS: PlatformKey[] = ["tiktok", "youtube", "facebook", "x", "instagram", "threads"];
 export const TERMINAL_STATUSES = new Set(["completed", "cancelled", "ignored"]);
 export const RUNNING_STATUSES = new Set(["uploading", "downloading", "processing"]);
 
@@ -47,6 +47,7 @@ export const PLATFORM_NAMES: Record<PlatformKey, string> = {
   facebook: "Facebook",
   x: "X",
   instagram: "Instagram",
+  threads: "Threads",
 };
 
 /** A failed upload where some platform did publish: only the others need attention. */
@@ -240,10 +241,19 @@ export function uploadingPlatforms(job: Job): PlatformKey[] {
   return PLATFORM_KEYS.filter((platform) => job.platforms?.[platform]?.status === "uploading");
 }
 
+/** Sites whose saved share link is opened as it is. */
+const SOURCE_HOSTS: Record<string, RegExp> = {
+  youtube: /^https:\/\/(www\.)?youtube\.com\//i,
+  facebook: /^https:\/\/(www\.)?facebook\.com\//i,
+  instagram: /^https:\/\/(www\.)?instagram\.com\//i,
+};
+
 export function videoUrl(job: Job): string {
   const videoId = String(job.video_id || "").trim();
   const value = String(job.video?.share_url || "").trim();
   if (/^https?:\/\//i.test(value)) {
+    const host = SOURCE_HOSTS[String(job.source_platform || "")];
+    if (host && host.test(value)) return value;
     if (job.source_platform === "tiktok" && /tiktok\.com/i.test(value)) return value;
     if (
       job.source_platform !== "tiktok" &&
@@ -251,7 +261,7 @@ export function videoUrl(job: Job): string {
     )
       return value;
   }
-  if (!/^\d{8,}$/.test(videoId)) return "";
+  if (SOURCE_HOSTS[String(job.source_platform || "")] || !/^\d{8,}$/.test(videoId)) return "";
   return job.source_platform === "tiktok"
     ? `https://www.tiktok.com/video/${encodeURIComponent(videoId)}`
     : `https://www.douyin.com/video/${encodeURIComponent(videoId)}`;
@@ -497,6 +507,16 @@ export function CaptionEditDialog({ job, onClose, onSaved }: { job: Job; onClose
 export function QueueVideoCell({ job, onPlay, onOpenLink }: { job: Job; onPlay(): void; onOpenLink(): void }) {
   const { l } = useI18n();
   const cover = useMediaUrl(job, "thumbnail", true);
+  const photos = job.image_paths?.length || 0;
+  if (photos && job.media_available && window.dyna?.jobMediaUrl) {
+    return (
+      <span className="queue-thumb queue-thumb-photo" title={l(`Bài ${photos} ảnh`, `${photos} photos`, `${photos} 张图片`)}>
+        {cover ? <img src={cover} alt="" loading="lazy" /> : <span className="queue-thumb-empty" />}
+        {photos > 1 && <b>{photos}</b>}
+      </span>
+    );
+  }
+  if (photos) return <span className="queue-video-link">{l(`${photos} ảnh`, `${photos} photos`, `${photos} 张图片`)}</span>;
   if (!job.media_available || !window.dyna?.jobMediaUrl) {
     return (
       <button className="queue-video-link" onClick={onOpenLink}>

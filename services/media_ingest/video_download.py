@@ -152,6 +152,24 @@ def _load_yt_dlp():
     return yt_dlp
 
 
+def extractor_patterns(keys: list[str]) -> list[str]:
+    """yt-dlp's ``allowed_extractors`` patterns for extractor class keys.
+
+    yt-dlp matches the whole lower-case extractor *name*, which is not always the class key
+    (``FacebookReel`` is ``facebook:reel``, ``TikTokVM`` is ``vm.tiktok``).
+    """
+    from yt_dlp.extractor import get_info_extractor
+
+    patterns = []
+    for key in keys:
+        try:
+            name = str(get_info_extractor(key).IE_NAME)
+        except Exception:  # noqa: BLE001 - an extractor this yt-dlp version does not have
+            continue
+        patterns.append(re.escape(name.lower()))
+    return patterns
+
+
 def _ffmpeg_location() -> str | None:
     try:
         from .ffmpeg_utils import find_ffmpeg_binary
@@ -180,7 +198,7 @@ def _options(*, impersonate: bool = False) -> dict[str, Any]:
         "file_access_retries": 3,
         "windowsfilenames": True,
         "logger": _QuietLogger(),
-        "allowed_extractors": [f"(?i){name}" for name in ALLOWED_EXTRACTORS],
+        "allowed_extractors": extractor_patterns(ALLOWED_EXTRACTORS),
         # TikTok's page markup is intermittently unavailable; an empty app profile
         # makes the extractor try its app API first.
         "extractor_args": {"tiktok": {"app_info": [""]}},
@@ -364,6 +382,34 @@ def inspect_link(value: str, cancel: threading.Event | None = None) -> dict[str,
             "thumbnail": _safe_thumbnail(info),
             "is_live": bool(info.get("is_live")),
         }
+    raise VideoDownloadError(friendly_error(last_error or RuntimeError()))
+
+
+def read_video_details(value: str, cancel: threading.Event | None = None) -> dict[str, Any]:
+    """Publish time, length, caption and live state of one yt-dlp video, without the media.
+
+    Channel tracking uses it to date the videos it finds; the link goes through the same host
+    and extractor checks as a pasted one.
+    """
+    link = _expand_short_link(validate_link(value), cancel)
+    yt_dlp = _load_yt_dlp()
+    last_error: BaseException | None = None
+    for attempt in range(MAX_ATTEMPTS):
+        _check(cancel)
+        try:
+            with yt_dlp.YoutubeDL(_options(impersonate=attempt > 0)) as reader:
+                info = reader.extract_info(link.url, download=False)
+        except yt_dlp.utils.DownloadError as exc:
+            last_error = exc
+            if attempt + 1 >= MAX_ATTEMPTS or not _is_retryable(exc):
+                raise VideoDownloadError(friendly_error(exc)) from exc
+            _wait(cancel, 1.2 * (attempt + 1))
+            continue
+        if not isinstance(info, dict) or info.get("entries"):
+            raise VideoDownloadError("Link này không phải là một video đơn lẻ.")
+        keys = ("id", "title", "description", "timestamp", "duration", "uploader", "channel",
+                "view_count", "like_count", "live_status")
+        return {key: info.get(key) for key in keys}
     raise VideoDownloadError(friendly_error(last_error or RuntimeError()))
 
 

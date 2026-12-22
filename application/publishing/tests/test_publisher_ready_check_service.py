@@ -82,6 +82,17 @@ class PublisherReadyCheckServiceTests(unittest.TestCase):
             self.assertEqual(ig_page.visited, "https://www.instagram.com/")
             self.assertEqual(result["status"], "login_required")
 
+            # Threads' home page looks the same signed out, so the check opens the composer's own address.
+            threads_page = Page("https://www.threads.com/login?next=%2Fintent%2Fpost")
+            result = self.service._inspect_platform_page(threads_page, "threads", profile)
+            self.assertEqual(threads_page.visited, "https://www.threads.com/intent/post")
+            self.assertEqual(result["status"], "login_required")
+
+            threads_page.url = "https://www.threads.com/intent/post"
+            with patch.object(self.service, "_visible", return_value=True):
+                result = self.service._inspect_platform_page(threads_page, "threads", profile)
+            self.assertTrue(result["ready"])
+
     def test_sign_in_check_uses_the_common_browser_configuration(self):
         profile = self.profiles.load("2")
         profile["browser"] = {**(profile.get("browser") or {}), "headless": False}

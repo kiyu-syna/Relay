@@ -39,7 +39,7 @@ class ProfileResourceMonitor:
     @staticmethod
     def _gemlogin_ids(profile_id: str, profile: dict) -> list[str]:
         ids = {str(profile_id)}
-        for section in ("douyin", "tiktok", "facebook", "youtube", "x", "instagram"):
+        for section in ("douyin", "tiktok", "facebook", "youtube", "x", "instagram", "threads"):
             configured = str(
                 ((profile.get(section) or {}).get("gemlogin_profile_id") or "")
             ).strip()

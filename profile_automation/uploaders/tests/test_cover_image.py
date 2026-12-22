@@ -1,7 +1,7 @@
 import asyncio
 from pathlib import Path
 
-from profile_automation.uploaders.cover_image import apply_cover_image, cover_path_of
+from profile_automation.uploaders.cover_image import IMAGE_INPUT, apply_cover_image, cover_path_of
 
 
 class _Field:
@@ -56,3 +56,18 @@ def test_no_cover_does_nothing():
     page = _Page()
     assert _run(apply_cover_image(page, "", platform="TikTok", progress=lambda *a, **k: None, step=6)) is False
     assert page.sent == []
+
+
+def test_default_inputs_never_include_one_that_takes_video():
+    # Facebook's composer input takes images and video: a cover handed to it was posted with the reel.
+    assert all(':not([accept*="video"])' in part for part in IMAGE_INPUT.split(", "))
+
+
+def test_webp_cover_is_sent_as_jpeg(tmp_path):
+    from PIL import Image
+
+    image = tmp_path / "c.webp"
+    Image.new("RGB", (8, 8), "red").save(image)
+    page = _Page()
+    assert _run(apply_cover_image(page, str(image), platform="YouTube", progress=lambda *a, **k: None, step=5))
+    assert page.sent[0]["name"] == "c.jpg" and page.sent[0]["buffer"].startswith(b"\xff\xd8\xff")

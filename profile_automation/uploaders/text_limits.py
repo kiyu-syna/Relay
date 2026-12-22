@@ -8,6 +8,7 @@ X_PREMIUM_LIMIT = 4000
 X_URL_WEIGHT = 23  # every http(s) link counts as 23 after t.co shortening
 IG_CAPTION_LIMIT = 2200
 IG_MAX_HASHTAGS = 30
+THREADS_TEXT_LIMIT = 500
 
 _URL_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 _URL_TRAILING = ".,;:!?)】》'\""
@@ -100,3 +101,15 @@ def build_instagram_caption(caption: str, *, limit: int = IG_CAPTION_LIMIT, max_
     if len(text) > limit:
         text = text[: limit - 1].rstrip() + _ELLIPSIS
     return text
+
+
+def build_threads_text(caption: str, *, limit: int = THREADS_TEXT_LIMIT) -> str:
+    """Post text within Threads' 500 characters, cut on a word with an ellipsis."""
+    text = re.sub(r"[ \t]{2,}", " ", str(caption or "")).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1].rstrip()
+    space = max(cut.rfind(" "), cut.rfind("\n"))
+    if space > 0 and len(cut) - space <= max(12, len(cut) // 4):
+        cut = cut[:space].rstrip()
+    return cut + _ELLIPSIS

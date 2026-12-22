@@ -182,7 +182,7 @@ class LocalProfileSetupServiceTests(unittest.TestCase):
             LocalProfileSetupService._open_login_pages(context, browser_scan)
 
         self.assertEqual(context.pages[0].urls, ["https://www.facebook.com/"])
-        self.assertEqual(context.pages[-2].urls, ["https://www.instagram.com/"])
+        self.assertEqual(context.pages[-2].urls, ["https://www.threads.com/login"])
 
     def test_existing_local_profile_is_not_overwritten(self):
         profile = self.profiles.load("9")

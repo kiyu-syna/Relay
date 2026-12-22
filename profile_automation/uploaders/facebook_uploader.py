@@ -6,6 +6,7 @@ from the profile's Reels tab, read in a second tab before and after posting.
 from __future__ import annotations
 
 import re
+import sys
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -13,6 +14,8 @@ from core.utils import logger
 from profile_automation.async_browser_utils import goto_with_diagnostics, set_video_file_background
 from profile_automation.uploaders.cover_image import apply_cover_image, cover_path_of
 from profile_automation.uploaders.async_base import AsyncUploader, UploadContext
+from profile_automation.uploaders.facebook_photos import publish_photos
+from profile_automation.uploaders.photo_post import images_of, validate_photos
 from services.browser import async_wait
 
 
@@ -93,6 +96,10 @@ def new_reel_url(before: list[str], after: list[str]) -> str:
         if reel_id not in before:
             return f"https://www.facebook.com/reel/{reel_id}"
     return ""
+
+
+FACEBOOK_THUMBNAIL_BUTTON = r"^\s*(Chọn hình thu nhỏ|Choose thumbnail|Select thumbnail|Upload thumbnail|Add thumbnail)"
+FACEBOOK_THUMBNAIL_INPUT = 'div[role="dialog"] input[type="file"][accept=".png,.jpg,.jpeg"]'
 
 
 async def _close_page_quietly(page) -> None:
@@ -406,10 +413,16 @@ class FacebookUploader(AsyncUploader):
     entry_url = DEFAULT_PROFILE_URL
     total_steps = 7
 
+    def validate(self, ctx: UploadContext) -> None:
+        if images_of(ctx.profile):
+            validate_photos(images_of(ctx.profile))
+
     async def publish(self, ctx: UploadContext, upload_path: str) -> str:
         page = ctx.page
         session = ctx.session
         progress = ctx.progress
+        if images_of(ctx.profile):
+            return await publish_photos(sys.modules[__name__], ctx, images_of(ctx.profile))
         reels_tab = None
         try:
             progress(3, "Đang mở trang Facebook: %s", DEFAULT_PROFILE_URL)
@@ -466,7 +479,17 @@ class FacebookUploader(AsyncUploader):
             use_original = bool(ctx.profile.get("_runtime_use_original_desc", False) or ctx.config.get("use_original_desc", False))
             progress(6, "Đã nhập mô tả (%s ký tự, nguồn=%s).", len(caption), "mô tả gốc" if use_original else "mô tả cấu hình")
 
-            await apply_cover_image(page, cover_path_of(ctx.profile), platform="Facebook", progress=progress, step=6)
+            # Only the thumbnail dialog's own input: the others here belong to the post's media, the comment
+            # boxes or the account's profile cover.
+            await apply_cover_image(
+                page,
+                cover_path_of(ctx.profile),
+                platform="Facebook",
+                progress=progress,
+                step=6,
+                open_pattern=FACEBOOK_THUMBNAIL_BUTTON,
+                input_selector=FACEBOOK_THUMBNAIL_INPUT,
+            )
 
             reels_before = await _read_opened_reels_tab(reels_tab)  # must be read before posting
             reels_tab = None

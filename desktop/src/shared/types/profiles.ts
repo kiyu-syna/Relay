@@ -1,7 +1,7 @@
 // Shared contracts exchanged between the desktop UI and the local backend.
 import type { BrowserFingerprintMode } from "./browser";
 
-export type PlatformKey = "tiktok" | "youtube" | "facebook" | "x" | "instagram";
+export type PlatformKey = "tiktok" | "youtube" | "facebook" | "x" | "instagram" | "threads";
 
 export type ProfileSummary = {
   id: string;
@@ -10,7 +10,7 @@ export type ProfileSummary = {
   enabled: boolean;
   source_count: number;
   enabled_source_count: number;
-  source_platforms?: Record<"douyin" | "tiktok", number>;
+  source_platforms?: Partial<Record<"douyin" | "tiktok" | "youtube" | "facebook" | "instagram", number>>;
   check_interval_minutes: number;
   platforms: Record<PlatformKey, boolean>;
   running: boolean;
@@ -115,6 +115,13 @@ export type ProfileConfig = {
   enabled: boolean;
   default_caption?: string;
   default_captions?: string[];
+  /** Comment under each new post (a shop link…); TikTok is not offered. */
+  first_comment?: {
+    enabled?: boolean;
+    texts?: string[];
+    platforms?: Array<"youtube" | "facebook" | "instagram" | "x" | "threads">;
+    delay_minutes?: number;
+  };
   check_interval_minutes?: number;
   processing_priority?: number;
   initial_scan_mode?: "skip_existing" | "process_latest";
@@ -145,13 +152,15 @@ export type ProfileConfig = {
     [key: string]: unknown;
   };
   tracking_sources?: Array<{
-    platform: "douyin" | "tiktok";
+    platform: "douyin" | "tiktok" | "youtube" | "facebook" | "instagram";
     display_name?: string;
     profile_url?: string;
     sec_uid?: string;
     unique_id?: string;
     enabled?: boolean;
     check_interval_minutes?: number;
+    /** YouTube only: track Shorts alone (default) or long videos too. */
+    shorts_only?: boolean;
     [key: string]: unknown;
   }>;
   /** Default times of day (HH:MM) the Publish calendar uses for this profile. */
@@ -209,6 +218,14 @@ export type ProfileConfig = {
     [key: string]: unknown;
   };
   instagram?: {
+    enabled?: boolean;
+    gemlogin_profile_id?: string;
+    use_original_desc?: boolean;
+    daily_limit?: number;
+    min_interval_minutes?: number;
+    [key: string]: unknown;
+  };
+  threads?: {
     enabled?: boolean;
     gemlogin_profile_id?: string;
     use_original_desc?: boolean;

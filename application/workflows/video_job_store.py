@@ -14,12 +14,13 @@ import core.config as config
 from core.runtime_paths import profile_state_dir
 from core.utils import logger
 from profile_automation.watchers.douyin_video import DouyinVideo
+from profile_automation.watchers.social_profile_monitor import SocialVideo
 from profile_automation.watchers.tiktok_profile_monitor import TikTokVideo
 from services.runtime.activity_history_service import ActivityHistoryStore
 
 
 SCHEMA_VERSION = 1
-PLATFORMS = ("tiktok", "facebook", "youtube", "x", "instagram")
+PLATFORMS = ("tiktok", "facebook", "youtube", "x", "instagram", "threads")
 TERMINAL_STATUSES = {"completed", "cancelled", "ignored"}
 TERMINAL_JOB_RETENTION_DAYS = 30
 MAX_RETAINED_TERMINAL_JOBS = 500
@@ -213,6 +214,8 @@ class VideoJobStore:
             enabled.append("x")
         if profile.get("instagram", {}).get("enabled", False):
             enabled.append("instagram")
+        if profile.get("threads", {}).get("enabled", False):
+            enabled.append("threads")
         normalized_source = str(source_platform or "").strip().casefold()
         return [platform for platform in enabled if platform != normalized_source]
 
@@ -252,6 +255,7 @@ class VideoJobStore:
                     "caption": "",
                     "caption_resolved": False,
                     "download_path": "",
+                    "image_paths": [],
                     "media_info": {},
                     "platforms": {},
                     "attempts": {"caption": 0, "download": 0},
@@ -373,9 +377,12 @@ class VideoJobStore:
         for job in jobs:
             video_data = job.get("video", {})
             try:
+                job_platform = str(job.get("source_platform") or "douyin")
                 video_type = (
                     TikTokVideo
-                    if str(job.get("source_platform") or "douyin") == "tiktok"
+                    if job_platform == "tiktok"
+                    else SocialVideo
+                    if job_platform in ("youtube", "facebook", "instagram")
                     else DouyinVideo
                 )
                 videos.append(video_type(**video_data))
@@ -565,6 +572,18 @@ class VideoJobStore:
             job["updated_at"] = _now()
             self._save_unlocked(data)
 
+    def set_youtube_title(self, profile_id: str, video_id: str, title: str) -> None:
+        """The YouTube title typed for this job."""
+        key = self.job_key(profile_id, video_id)
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            job = data["jobs"].get(key)
+            if not job:
+                raise KeyError(key)
+            job["youtube_title"] = str(title or "")
+            job["updated_at"] = _now()
+            self._save_unlocked(data)
+
     def set_youtube_video_type(self, profile_id: str, video_id: str, video_type: str) -> None:
         """Keep a Publish Center job's YouTube format stable across scheduling and retries."""
         if video_type not in {"shorts", "regular"}:
@@ -655,6 +674,16 @@ class VideoJobStore:
             result = copy.deepcopy(job)
         self._record_history(profile_id, video_id, "status", status="unscheduled")
         return result
+
+    def set_images(self, profile_id: str, video_id: str, image_paths: list[str]) -> None:
+        """The pictures of a photo post, in order. ``download_path`` stays the first of them."""
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            job = data["jobs"].get(self.job_key(profile_id, video_id))
+            if job:
+                job["image_paths"] = [str(item) for item in image_paths]
+                job["updated_at"] = _now()
+                self._save_unlocked(data)
 
     def set_download_path(self, profile_id: str, video_id: str, download_path: str) -> None:
         key = self.job_key(profile_id, video_id)
@@ -850,6 +879,23 @@ class VideoJobStore:
             platform=platform,
             error=str(error or ""),
         )
+
+    def set_platform_removal(
+        self, profile_id: str, video_id: str, platform: str, removal: str, *, error: str = "", removed_at: str = "",
+    ) -> Optional[dict]:
+        """Record deleting a published post. The platform stays "success" so a retry never posts it again."""
+        with _STORE_LOCK:
+            data = self._load_unlocked()
+            job = data["jobs"].get(self.job_key(profile_id, video_id))
+            state = (job or {}).get("platforms", {}).get(platform)
+            if state is None:
+                return None
+            state["removal"] = removal
+            state["removal_error"] = str(error or "")
+            state["removed_at"] = str(removed_at or "")
+            job["updated_at"] = _now()
+            self._save_unlocked(data)
+            return copy.deepcopy(job)
 
     def retry_job(self, profile_id: str, video_id: str, *, include_cancelled: bool = False) -> Optional[dict]:
         """Requeue a failed job while preserving completed platform uploads.

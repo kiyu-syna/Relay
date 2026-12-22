@@ -110,3 +110,60 @@ class TrackingSourcesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SocialSourceTests(unittest.TestCase):
+    def sources(self, *rows):
+        return get_tracking_sources({"tracking_sources": list(rows)}, include_disabled=True)
+
+    def test_youtube_channels_from_links_handles_and_ids(self):
+        from application.tracking.sources import serialize_tracking_sources
+
+        rows = [
+            {"platform": "youtube", "unique_id": "https://www.youtube.com/@MrBeast/shorts"},
+            {"platform": "youtube", "profile_url": "youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA"},
+            {"platform": "youtube", "unique_id": "user/oldname"},
+            {"platform": "youtube", "unique_id": "@mrbeast"},  # same channel, other case
+        ]
+        sources = self.sources(*rows)
+
+        self.assertEqual([s["unique_id"] for s in sources], ["@MrBeast", "UCX6OQ3DkcsbYNE6H8uQQuVA", "user/oldname"])
+        self.assertEqual(sources[0]["profile_url"], "https://www.youtube.com/@MrBeast")
+        self.assertEqual(sources[1]["profile_url"], "https://www.youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA")
+        self.assertTrue(sources[0]["shorts_only"])
+        saved = serialize_tracking_sources([{**rows[0], "shorts_only": False}])
+        self.assertIs(saved[0]["shorts_only"], False)
+
+    def test_facebook_pages_by_name_or_number(self):
+        sources = self.sources(
+            {"platform": "facebook", "profile_url": "https://www.facebook.com/MrBeast6000/reels/"},
+            {"platform": "facebook", "unique_id": "https://www.facebook.com/profile.php?id=100089&sk=reels_tab"},
+            {"platform": "facebook", "unique_id": "https://www.facebook.com/reel/123"},
+        )
+
+        self.assertEqual([s["unique_id"] for s in sources], ["MrBeast6000", "100089"])
+        self.assertEqual(sources[1]["profile_url"], "https://www.facebook.com/profile.php?id=100089")
+
+    def test_instagram_usernames(self):
+        sources = self.sources(
+            {"platform": "instagram", "unique_id": "https://www.instagram.com/natgeo/reels/"},
+            {"platform": "instagram", "unique_id": "@NatGeo"},
+            {"platform": "instagram", "unique_id": "https://www.instagram.com/reel/DhKqTTSPAg8/"},
+        )
+
+        self.assertEqual([s["unique_id"] for s in sources], ["natgeo"])
+        self.assertEqual(tracking_source_label(sources[0]), "@natgeo")
+        self.assertTrue(sources[0]["source_key"].startswith("instagram_"))
+
+    def test_only_youtube_is_read_without_a_browser(self):
+        from application.tracking.sources import source_needs_browser
+
+        self.assertFalse(source_needs_browser("youtube"))
+        for platform in ("douyin", "tiktok", "facebook", "instagram"):
+            self.assertTrue(source_needs_browser(platform))
+
+    def test_identity_ignores_case_except_douyin(self):
+        from application.tracking.sources import source_identity
+
+        self.assertEqual(source_identity({"platform": "youtube", "unique_id": "@MrBeast"}), "youtube:@mrbeast")
+        self.assertEqual(source_identity({"platform": "douyin", "sec_uid": "MS4wAB"}), "douyin:MS4wAB")

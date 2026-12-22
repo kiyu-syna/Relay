@@ -15,7 +15,7 @@ from application.publishing.schedule_planner import (
     plan_schedule,
 )
 
-PLATFORMS = ("tiktok", "facebook", "youtube", "x", "instagram")
+PLATFORMS = ("tiktok", "facebook", "youtube", "x", "instagram", "threads")
 MOVABLE_STATUSES = {"scheduled", "unscheduled"}
 
 

@@ -1,5 +1,7 @@
+import type { PlatformKey } from "../../../shared/types";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { request } from "../../../shared/api/client";
+import { PLATFORM_NAME } from "../../../shared/components/PlatformLogo";
 import { usePolling } from "../../../shared/hooks/usePolling";
 import type { Job } from "../../../shared/types";
 
@@ -90,6 +92,28 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
     }
   }
 
+  /** Deletes the post on the platform itself; the queue row then shows how it went. */
+  async function removePost(job: Job, platform: PlatformKey) {
+    const name = PLATFORM_NAME[platform];
+    const failure = job.platforms?.[platform]?.removal_error;
+    const question = l(
+      `Xoá bài này trên ${name}? Bài sẽ bị gỡ khỏi tài khoản, người xem không còn thấy nữa.`,
+      `Delete this post from ${name}? It is removed from the account and viewers can no longer see it.`,
+      `从 ${name} 删除此帖子？帖子将从账号中移除，观众无法再看到。`,
+    );
+    if (!window.confirm(failure ? `${failure}\n\n${question}` : question)) return;
+    setError("");
+    try {
+      await request("/api/publisher/posts/delete", {
+        method: "POST",
+        body: { profile_id: job.profile_id, video_id: job.video_id, platform },
+      });
+      await polled.refresh();
+    } catch (error) {
+      setError(errorText(error));
+    }
+  }
+
   async function resetQueue() {
     if (
       !data?.total ||
@@ -124,5 +148,5 @@ export function usePublishQueue({ l, setMessage, setError }: PublishQueueOptions
     }
   }
 
-  return { jobs: { ...polled, data }, busyJob, deletePending, deleteErrorFor, jobAction, resetQueue };
+  return { jobs: { ...polled, data }, busyJob, deletePending, deleteErrorFor, jobAction, resetQueue, removePost };
 }

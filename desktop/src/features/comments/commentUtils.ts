@@ -41,6 +41,8 @@ export function sourceLabel(source: string, l: L): string {
           ? l("Mẫu câu (AI lỗi)", "Template (AI failed)", "模板（AI 失败）")
           : base === "manual"
             ? l("Tự viết", "Written by you", "手写")
+            : base === "first_comment"
+              ? l("Sau khi đăng", "After posting", "发布后")
             : l("Cần viết", "Needs text", "待填写");
   return edited ? `${name} · ${l("đã sửa", "edited", "已编辑")}` : name;
 }

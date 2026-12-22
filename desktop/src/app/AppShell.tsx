@@ -39,7 +39,7 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
   const [page, setPage] = useState<PageKey>("profiles");
   const [visitedPages, setVisitedPages] = useState<Set<PageKey>>(() => new Set(["profiles"]));
   const [logsOpen, setLogsOpen] = useState(logsWereOpen);
-  const [signInRequest, setSignInRequest] = useState(0);
+  const [focusRequest, setFocusRequest] = useState<{ id: string; seq: number }>();
   const dynaCut = useDynaCut();
 
   // The small list of translated videos in the corner, and the run picked in it to be started again.
@@ -121,9 +121,9 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
     <>
       <DynaCutRunners />
       <WindowTitleBar>
-        <TopBar page={page} logsOpen={logsOpen} onPage={navigate} onToggleLogs={() => setLogs(!logsOpen)} onSignInNeeded={() => {
+        <TopBar page={page} logsOpen={logsOpen} onPage={navigate} onToggleLogs={() => setLogs(!logsOpen)} onOpenProfile={(id) => {
           navigate("profiles");
-          setSignInRequest((current) => current + 1);
+          setFocusRequest((current) => ({ id, seq: (current?.seq ?? 0) + 1 }));
         }} />
       </WindowTitleBar>
       <div className="app-shell">
@@ -172,7 +172,7 @@ export default function AppShell({ theme, language, onTheme, onLanguage }: AppSh
             )}
             {visitedPages.has("profiles") && (
               <div className="page-fill" hidden={page !== "profiles"}>
-                <ProfilesPage signInRequest={signInRequest} />
+                <ProfilesPage focusRequest={focusRequest} />
               </div>
             )}
             {visitedPages.has("settings") && (

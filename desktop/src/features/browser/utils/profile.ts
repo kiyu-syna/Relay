@@ -64,5 +64,9 @@ export function mergeBrowserSettings(latest: ProfileConfig, draft: ProfileConfig
       ...(latest.instagram || {}),
       gemlogin_profile_id: draft.instagram?.gemlogin_profile_id || latest.instagram?.gemlogin_profile_id || latest.id,
     },
+    threads: {
+      ...(latest.threads || {}),
+      gemlogin_profile_id: draft.threads?.gemlogin_profile_id || latest.threads?.gemlogin_profile_id || latest.id,
+    },
   };
 }

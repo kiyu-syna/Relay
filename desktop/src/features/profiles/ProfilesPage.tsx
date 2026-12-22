@@ -17,6 +17,7 @@ import { PlatformLogo } from "../../shared/components/PlatformLogo";
 import { ProfileAvatar } from "../../shared/components/ProfileAvatar";
 import AvatarPicker from "./AvatarPicker";
 import CaptionPromptTest from "./CaptionPromptTest";
+import FirstCommentCard from "./FirstCommentCard";
 import {
   BrowserMessage,
   LoginCheckStatus,
@@ -27,13 +28,49 @@ import {
 } from "../browser/components/ProfileSignIn";
 import { useBrowserAutomation } from "../browser/hooks/useBrowserAutomation";
 import { useProfilesController } from "./hooks/useProfilesController";
-import { tiktokInputValue } from "./utils";
+import { SourceLogo } from "../../shared/components/PlatformLogo";
+import {
+  SOURCE_PLATFORM_NAME,
+  SOURCE_PLATFORMS,
+  sourceAccount,
+  sourceInputValue,
+  type SourcePlatform,
+  type TrackingSource,
+} from "./utils";
 import "./profiles.css";
 import "./profile-page.css";
 
 type CaptionMode = "default" | "original" | "translate" | "generate";
 
-export default function ProfilesPage({ signInRequest = 0 }: { signInRequest?: number }) {
+function accountPlaceholder(platform: SourcePlatform) {
+  switch (platform) {
+    case "douyin":
+      return "sec_uid / douyin.com/user/...";
+    case "youtube":
+      return "@kenh / youtube.com/@...";
+    case "facebook":
+      return "facebook.com/...";
+    default:
+      return "@username";
+  }
+}
+
+/** How a detected channel is named in the preview: @name, or the end of a long Douyin id. */
+function sourceChipLabel(source: TrackingSource) {
+  const account = sourceAccount(source);
+  if (source.platform === "douyin") return account.length > 14 ? `…${account.slice(-10)}` : account;
+  if (source.platform === "tiktok" || source.platform === "instagram") return `@${account}`;
+  return account;
+}
+
+export default function ProfilesPage({
+  signInRequest = 0,
+  focusRequest,
+}: {
+  signInRequest?: number;
+  /** A profile another part of the app asked to show (the account alerts); ``seq`` repeats the same one. */
+  focusRequest?: { id: string; seq: number };
+}) {
   const {
     l,
     summaries,
@@ -50,6 +87,9 @@ export default function ProfilesPage({ signInRequest = 0 }: { signInRequest?: nu
     setDeleteOpen,
     bulkSources,
     setBulkSources,
+    bulkPlatform,
+    setBulkPlatform,
+    bulkPreview,
     testingSource,
     sourceTestMessage,
     sourceTestError,
@@ -61,12 +101,12 @@ export default function ProfilesPage({ signInRequest = 0 }: { signInRequest?: nu
     deleteProfile,
     selectProfile,
     updateSource,
-    updateTikTokUsername,
-    addSource,
+    updateSourceAccount,
     removeSource,
     addBulkSources,
     testSource,
   } = useProfilesController();
+  const addableCount = bulkPreview.filter((item) => item.source && !item.duplicate).length;
   const browser = useBrowserAutomation();
   const [proxyOpen, setProxyOpen] = useState(false);
   const [openRows, setOpenRows] = useState<string[]>([]);
@@ -96,6 +136,12 @@ export default function ProfilesPage({ signInRequest = 0 }: { signInRequest?: nu
   const signInChecks = Array.from(browser.readinessByKey?.values() ?? []).filter((check) => check.status === "login_required");
   const signInProfileIds = [...new Set(signInChecks.map((check) => check.profile_id))];
   const signInProfileKey = signInProfileIds.join(",");
+  useEffect(() => {
+    if (!focusRequest?.id) return;
+    setQuery("");
+    setOnlySignInNeeded(false);
+    if (focusRequest.id !== selectedId) void selectProfile(focusRequest.id);
+  }, [focusRequest?.seq]);
   useEffect(() => {
     if (!signInRequest) return;
     setQuery("");
@@ -746,6 +792,8 @@ export default function ProfilesPage({ signInRequest = 0 }: { signInRequest?: nu
               </section>
             )}
 
+            <FirstCommentCard profile={profile} update={update} l={l} />
+
             <section className="rp-card">
               <div className="rp-card-head">
                 <div>
@@ -753,112 +801,182 @@ export default function ProfilesPage({ signInRequest = 0 }: { signInRequest?: nu
                     {l("Nguồn theo dõi", "Tracking sources", "跟踪来源")}
                     {sources.length > 0 && <em className="rp-count">{sources.length}</em>}
                   </h3>
+                  <p>
+                    {l(
+                      "Kênh mà Relay canh video mới để tự tải về và đăng lại.",
+                      "Channels Relay watches for new videos to download and repost.",
+                      "Relay 监控新视频并自动下载、转发的频道。",
+                    )}
+                  </p>
                 </div>
-                <div className="rp-inline">
-                  {sources.length > 0 && (
-                    <button
-                      className="rp-button"
-                      onClick={() => setSourcesCollapsed(!sourcesCollapsed)}
-                      aria-expanded={!sourcesCollapsed}
-                    >
-                      {sourcesCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-                      {sourcesCollapsed ? l("Mở", "Expand", "展开") : l("Thu gọn", "Collapse", "收起")}
-                    </button>
-                  )}
-                  <button className="rp-button" onClick={() => addSource("tiktok")}>
-                    <Plus size={14} />
-                    TikTok
+                {sources.length > 0 && (
+                  <button
+                    className="rp-button"
+                    onClick={() => setSourcesCollapsed(!sourcesCollapsed)}
+                    aria-expanded={!sourcesCollapsed}
+                  >
+                    {sourcesCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                    {sourcesCollapsed ? l("Mở", "Expand", "展开") : l("Thu gọn", "Collapse", "收起")}
                   </button>
-                  <button className="rp-button" onClick={() => addSource("douyin")}>
-                    <Plus size={14} />
-                    Douyin
-                  </button>
-                </div>
+                )}
               </div>
-              {sources.length > 0 && !sourcesCollapsed && (
+              {!sourcesCollapsed && (
                 <div className="rp-body">
-                  <div className="rp-bulk">
-                    <textarea
-                      rows={2}
-                      value={bulkSources}
-                      onChange={(event) => setBulkSources(event.target.value)}
-                      placeholder={l(
-                        "Dán nhiều nguồn, mỗi dòng một cái: @username hoặc sec_uid. Có thể ghi Tên | định danh.",
-                        "Paste many, one per line: @username or sec_uid. You can write Name | identifier.",
-                        "批量粘贴，每行一个：@username 或 sec_uid。可写 名称 | 标识。",
-                      )}
-                    />
-                    <button className="rp-button" disabled={!bulkSources.trim()} onClick={addBulkSources}>
-                      <Plus size={14} />
-                      {l("Thêm", "Add", "添加")}
-                    </button>
+                  <div className="rp-add-source">
+                    <div className="rp-add-row">
+                      <select
+                        value={bulkPlatform}
+                        aria-label={l("Nền tảng của kênh", "Channel platform", "频道平台")}
+                        onChange={(event) => setBulkPlatform(event.target.value as SourcePlatform | "auto")}
+                      >
+                        <option value="auto">{l("Tự nhận", "Auto-detect", "自动识别")}</option>
+                        {SOURCE_PLATFORMS.map((platform) => (
+                          <option key={platform} value={platform}>
+                            {SOURCE_PLATFORM_NAME[platform]}
+                          </option>
+                        ))}
+                      </select>
+                      <textarea
+                        rows={bulkSources.includes("\n") ? 3 : 1}
+                        value={bulkSources}
+                        onChange={(event) => setBulkSources(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && (event.ctrlKey || !bulkSources.includes("\n")) && !event.shiftKey) {
+                            event.preventDefault();
+                            addBulkSources();
+                          }
+                        }}
+                        aria-label={l("Link hoặc tên kênh", "Channel link or name", "频道链接或名称")}
+                        placeholder={l(
+                          "Dán link kênh hoặc @tên. Nhiều kênh: mỗi dòng một kênh (Shift+Enter xuống dòng).",
+                          "Paste a channel link or @name. Several: one per line (Shift+Enter for a new line).",
+                          "粘贴频道链接或 @名称。多个频道每行一个（Shift+Enter 换行）。",
+                        )}
+                      />
+                      <button className="rp-button primary" disabled={!addableCount} onClick={addBulkSources}>
+                        <Plus size={14} />
+                        {addableCount > 1
+                          ? l(`Thêm ${addableCount}`, `Add ${addableCount}`, `添加 ${addableCount}`)
+                          : l("Thêm", "Add", "添加")}
+                      </button>
+                    </div>
+                    {bulkPreview.length > 0 ? (
+                      <div className="rp-detect" aria-live="polite">
+                        {bulkPreview.map((item, index) =>
+                          item.source ? (
+                            <span
+                              key={index}
+                              className={`rp-detect-chip ${item.duplicate ? "muted" : ""}`}
+                              title={item.line}
+                            >
+                              <SourceLogo platform={item.source.platform} size={12} />
+                              {sourceChipLabel(item.source)}
+                              {item.duplicate && <small>{l("đã có", "already added", "已存在")}</small>}
+                            </span>
+                          ) : (
+                            <span key={index} className="rp-detect-chip bad" title={item.line}>
+                              {l("Không nhận ra", "Not a channel", "无法识别")}: {item.line.slice(0, 40)}
+                            </span>
+                          ),
+                        )}
+                      </div>
+                    ) : (
+                      <div className="rp-detect">
+                        <span className="rp-hint">{l("Hỗ trợ", "Supported", "支持")}</span>
+                        {SOURCE_PLATFORMS.map((platform) => (
+                          <span key={platform} className="rp-detect-chip plain">
+                            <SourceLogo platform={platform} size={12} />
+                            {SOURCE_PLATFORM_NAME[platform]}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   {sourceTestMessage && (
                     <div className={`rp-alert ${sourceTestError ? "" : "ok"}`}>{sourceTestMessage}</div>
                   )}
-                  <div className="rp-sources">
-                    {sources.map((source, index) => (
-                      <div className="rp-source" key={index}>
-                        <select
-                          value={source.platform}
-                          aria-label={l("Nền tảng nguồn", "Source platform", "来源平台")}
-                          onChange={(event) => updateSource(index, "platform", event.target.value)}
-                        >
-                          <option value="tiktok">TikTok</option>
-                          <option value="douyin">Douyin</option>
-                        </select>
-                        <input
-                          placeholder={l("Tên gợi nhớ", "Display name", "备注名称")}
-                          value={source.display_name || ""}
-                          onChange={(event) => updateSource(index, "display_name", event.target.value)}
-                        />
-                        {source.platform === "tiktok" ? (
+                  {sources.length > 0 && (
+                    <div className="rp-sources">
+                      {sources.map((source, index) => (
+                        <div className="rp-source" key={index}>
+                          <label className="rp-source-platform">
+                            <SourceLogo platform={source.platform} />
+                            <select
+                              value={source.platform}
+                              aria-label={l("Nền tảng nguồn", "Source platform", "来源平台")}
+                              onChange={(event) => updateSource(index, "platform", event.target.value)}
+                            >
+                              {SOURCE_PLATFORMS.map((platform) => (
+                                <option key={platform} value={platform}>
+                                  {SOURCE_PLATFORM_NAME[platform]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                           <input
-                            className="mono"
-                            placeholder="@username"
-                            value={tiktokInputValue(source)}
-                            onChange={(event) => updateTikTokUsername(index, event.target.value)}
+                            placeholder={l("Tên gợi nhớ", "Display name", "备注名称")}
+                            value={source.display_name || ""}
+                            onChange={(event) => updateSource(index, "display_name", event.target.value)}
                           />
-                        ) : (
-                          <input
-                            className="mono"
-                            placeholder="sec_uid"
-                            value={source.sec_uid || ""}
-                            onChange={(event) => updateSource(index, "sec_uid", event.target.value)}
-                          />
-                        )}
-                        <label
-                          className="rp-switch"
-                          title={l("Bật/tắt nguồn này", "Turn this source on or off", "开关此来源")}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={source.enabled !== false}
-                            onChange={(event) => updateSource(index, "enabled", event.target.checked)}
-                            aria-label={l("Bật nguồn", "Source on", "启用来源")}
-                          />
-                          <i aria-hidden="true" />
-                        </label>
-                        <button
-                          className="rp-button"
-                          disabled={testingSource >= 0}
-                          onClick={() => void testSource(index)}
-                        >
-                          {testingSource === index
-                            ? l("Đang thử...", "Testing...", "测试中...")
-                            : l("Thử", "Test", "测试")}
-                        </button>
-                        <button
-                          className="rp-icon danger"
-                          onClick={() => removeSource(index)}
-                          title={l("Xóa nguồn", "Delete source", "删除来源")}
-                          aria-label={l("Xóa nguồn", "Delete source", "删除来源")}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+                          <div className="rp-source-account">
+                            <input
+                              className="mono"
+                              placeholder={accountPlaceholder(source.platform)}
+                              aria-label={l("Kênh", "Channel", "频道")}
+                              value={sourceInputValue(source)}
+                              onChange={(event) => updateSourceAccount(index, event.target.value)}
+                            />
+                            {source.platform === "youtube" && (
+                              <label
+                                className="rp-source-option"
+                                title={l(
+                                  "Bỏ chọn để lấy cả video dài, không chỉ Shorts.",
+                                  "Clear to take long videos too, not only Shorts.",
+                                  "取消勾选则同时获取长视频。",
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={source.shorts_only !== false}
+                                  onChange={(event) => updateSource(index, "shorts_only", event.target.checked)}
+                                />
+                                {l("Chỉ Shorts", "Shorts only", "仅 Shorts")}
+                              </label>
+                            )}
+                          </div>
+                          <label
+                            className="rp-switch"
+                            title={l("Bật/tắt nguồn này", "Turn this source on or off", "开关此来源")}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={source.enabled !== false}
+                              onChange={(event) => updateSource(index, "enabled", event.target.checked)}
+                              aria-label={l("Bật nguồn", "Source on", "启用来源")}
+                            />
+                            <i aria-hidden="true" />
+                          </label>
+                          <button
+                            className="rp-button"
+                            disabled={testingSource >= 0}
+                            onClick={() => void testSource(index)}
+                          >
+                            {testingSource === index
+                              ? l("Đang thử...", "Testing...", "测试中...")
+                              : l("Thử", "Test", "测试")}
+                          </button>
+                          <button
+                            className="rp-icon danger"
+                            onClick={() => removeSource(index)}
+                            title={l("Xóa nguồn", "Delete source", "删除来源")}
+                            aria-label={l("Xóa nguồn", "Delete source", "删除来源")}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </section>

@@ -969,7 +969,7 @@ class DesktopApiTests(unittest.TestCase):
         self.assertEqual(profile["check_interval_minutes"], 15)
         self.assertEqual(
             profile["platforms"],
-            {"tiktok": True, "youtube": False, "facebook": True, "x": False, "instagram": False},
+            {"tiktok": True, "youtube": False, "facebook": True, "x": False, "instagram": False, "threads": False},
         )
 
     def test_profile_save_is_atomic_and_preserves_nested_config(self):

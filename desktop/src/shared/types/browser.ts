@@ -26,7 +26,7 @@ export type BrowserProfileSetupState = {
   login_mode?: "native" | "playwright";
   fingerprint_mode?: BrowserFingerprintMode;
   browser_name?: string;
-  sessions: Partial<Record<"facebook" | "tiktok" | "youtube" | "x" | "instagram" | "douyin", boolean>>;
+  sessions: Partial<Record<"facebook" | "tiktok" | "youtube" | "x" | "instagram" | "threads" | "douyin", boolean>>;
   last_error: string;
   started_at: string;
   updated_at: string;

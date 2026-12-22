@@ -233,6 +233,62 @@ class TrackingRuntimeServiceTests(unittest.TestCase):
         self.assertEqual(videos, [latest])
         state.replace_seen.assert_called_once_with(["older"], 200)
 
+    def test_process_latest_takes_the_newest_video_when_length_is_not_limited(self):
+        state = SimpleNamespace(path=self.profile_dir / "nolimit_seen.json", touch=Mock(), replace_seen=Mock())
+        older = SimpleNamespace(aweme_id="older", create_time=100, duration_seconds=40)
+        latest = SimpleNamespace(aweme_id="latest", create_time=200, duration_seconds=50)
+        monitor = SimpleNamespace(
+            state=state,
+            last_scan_succeeded=True,
+            fetch_latest_videos=Mock(return_value=[latest, older]),
+        )
+
+        videos, succeeded = self.runtime._collect_source_videos(
+            {"initial_scan_mode": "process_latest"},
+            SimpleNamespace(max_duration=0),
+            monitor,
+        )
+
+        self.assertTrue(succeeded)
+        self.assertEqual(videos, [latest])
+
+    def test_youtube_sources_are_scanned_without_opening_the_browser(self):
+        stop_event = threading.Event()
+        state_path = self.profile_dir / "yt_seen.json"
+        state_path.write_text("{}", encoding="utf-8")
+
+        def get_new_videos(page=None):
+            self.assertIsNone(page)
+            stop_event.set()
+            return []
+
+        monitor = SimpleNamespace(
+            state=SimpleNamespace(path=state_path, touch=Mock()),
+            last_scan_succeeded=True,
+            get_new_videos=Mock(side_effect=get_new_videos),
+        )
+        worker = Mock()
+        worker._source_label.return_value = "Source 1"
+        worker._create_monitor.return_value = monitor
+        worker.get_pending_videos.return_value = []
+        watcher = Mock()
+        source = {
+            "platform": "youtube",
+            "source_key": "youtube_1",
+            "unique_id": "@kenh",
+            "check_interval_minutes": 15,
+        }
+
+        with (
+            patch.object(self.runtime, "_load_profile", return_value={"id": "1"}),
+            patch.object(runtime_module, "get_tracking_sources", return_value=[source]),
+            patch("application.workflows.profile_worker.ProfileWorker", return_value=worker),
+        ):
+            self.runtime._monitor_loop("1", stop_event, watcher_session=watcher)
+
+        watcher.acquire_page.assert_not_called()
+        monitor.get_new_videos.assert_called_once()
+
     def test_source_health_moves_from_starting_to_degraded_to_running(self):
         self.runtime._states["1"] = {
             "status": "starting",

@@ -40,6 +40,16 @@ class ProfileState:
         with self.path.open("w", encoding="utf-8") as file_handle:
             json.dump(self._data, file_handle, ensure_ascii=False, indent=2)
 
+    def recall(self, key: str, default=None):
+        """A value a monitor keeps beside the seen videos, such as a resolved channel id."""
+        with self._lock:
+            return self._data.get(key, default)
+
+    def remember(self, key: str, value) -> None:
+        """Keep a value with the next save. Not saved now: the file existing marks the baseline as made."""
+        with self._lock:
+            self._data[key] = value
+
     @property
     def seen_ids(self) -> set[str]:
         with self._lock:

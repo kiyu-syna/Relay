@@ -16,8 +16,8 @@ from services.browser import shared_browser_pump
 from services.runtime.workload_coordinator import WorkloadCancelled
 
 _LOCK = threading.RLock()
-PLATFORM_NAMES = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube", "x": "X", "instagram": "Instagram"}
-DEFAULT_INTERVAL_MINUTES = {"tiktok": 10, "facebook": 0, "youtube": 0, "x": 0, "instagram": 0}
+PLATFORM_NAMES = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube", "x": "X", "instagram": "Instagram", "threads": "Threads"}
+DEFAULT_INTERVAL_MINUTES = {"tiktok": 10, "facebook": 0, "youtube": 0, "x": 0, "instagram": 0, "threads": 0}
 # Extra wait on top of the configured gap, up to this share of it, so uploads do not run on a metronome.
 INTERVAL_JITTER = 0.25
 

@@ -14,6 +14,7 @@ const COVER_PLATFORMS: Array<{ platform: PlatformKey; supported: boolean }> = [
   { platform: "facebook", supported: true },
   { platform: "instagram", supported: true },
   { platform: "x", supported: false },
+  { platform: "threads", supported: false },
 ];
 
 /** Optional cover image for one video. Leave it empty to use each platform's own default cover. */
@@ -73,6 +74,13 @@ export function CoverField({ value, onChange }: { value: string; onChange(next: 
                 "Optional: leave empty to use each platform's default cover. Drop an image here or click Choose image.",
                 "可选：留空则各平台使用默认封面。将图片拖到此处，或点击选择图片。",
               )}
+        </small>
+        <small>
+          {l(
+            "YouTube chỉ nhận ảnh bìa khi kênh đã xác minh số điện thoại.",
+            "YouTube keeps a custom cover only on channels with a verified phone number.",
+            "仅当频道已验证手机号时，YouTube 才会保留自定义封面。",
+          )}
         </small>
         <span className="pc-cover-platforms">
           {COVER_PLATFORMS.map(({ platform, supported }) => (

@@ -1,6 +1,11 @@
 /** Videos the app can publish; the same ones the file picker offers. */
 export const VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "webm"] as const;
 
+/** Pictures that can be published as a photo post (Facebook, Instagram and Threads). */
+export function isPhotoPath(name: string): boolean {
+  return /\.(jpe?g|png)$/i.test(name);
+}
+
 export function isVideoFile(file: Pick<File, "name">): boolean {
   const dot = file.name.lastIndexOf(".");
   return dot > 0 && (VIDEO_EXTENSIONS as readonly string[]).includes(file.name.slice(dot + 1).toLowerCase());

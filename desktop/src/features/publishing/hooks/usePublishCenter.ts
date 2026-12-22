@@ -6,6 +6,7 @@ import { usePublishDraft } from "./usePublishDraft";
 import { useDouyinSelection } from "./useDouyinSelection";
 import { usePublishQueue } from "./usePublishQueue";
 import { usePublishTargets } from "./usePublishTargets";
+import { PHOTO_PLATFORMS } from "../utils";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -32,8 +33,13 @@ export function usePublishCenter() {
   const targetSelection = usePublishTargets();
   const queue = usePublishQueue({ l, setMessage, setError });
   const itemsReady = parkUnscheduled ? draft.items.length > 0 && draft.missingCaptionCount === 0 : draft.validItems;
+  // Photo posts only go to Facebook, Instagram and Threads.
+  const photosWithoutTarget =
+    draft.items.some((item) => item.image_paths) &&
+    !targetSelection.selectedTargets.some((target) => target.platforms.some((name) => PHOTO_PLATFORMS.includes(name)));
   const canSubmit =
     itemsReady &&
+    !photosWithoutTarget &&
     targetSelection.selectedTargets.length > 0 &&
     Boolean(draft.batchName.trim()) &&
     !aiGenerating &&
@@ -151,6 +157,8 @@ export function usePublishCenter() {
               video_id: item.video_id,
               caption: item.caption.trim(),
               scheduled_at: !parkUnscheduled && item.scheduled_at ? new Date(item.scheduled_at).toISOString() : "",
+              cover_path: item.cover_path || "",
+              youtube_title: item.youtube_title?.trim() || "",
             })),
             targets: targetSelection.selectedTargets,
           },
@@ -177,6 +185,8 @@ export function usePublishCenter() {
             caption: item.caption.trim(),
             scheduled_at: !parkUnscheduled && item.scheduled_at ? new Date(item.scheduled_at).toISOString() : "",
             cover_path: item.cover_path || "",
+            youtube_title: item.youtube_title?.trim() || "",
+            ...(item.image_paths ? { image_paths: item.image_paths } : {}),
           })),
           targets: targetSelection.selectedTargets,
         },
@@ -232,6 +242,7 @@ export function usePublishCenter() {
     message,
     error,
     canSubmit,
+    photosWithoutTarget,
     generateAiCaptions,
     publish,
   };

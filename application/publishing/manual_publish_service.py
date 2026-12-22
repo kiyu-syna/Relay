@@ -10,6 +10,7 @@ from uuid import uuid4
 import core.config as app_config
 
 from application.publishing.cover_validation import validate_cover_image
+from profile_automation.uploaders.photo_post import PHOTO_PLATFORMS, validate_photos
 from core.utils import logger
 from application.publishing.extension_upload_service import (
     LOCAL_SOURCE_KEY,
@@ -53,6 +54,7 @@ class ManualPublishItem:
     scheduled_at: str = ""
     cover_path: str = ""  # optional cover image; platforms that support one use it
     video_id: str = ""
+    youtube_title: str = ""  # empty: YouTube takes its title from the caption
     source_url: str = ""
     source_label: str = ""
     create_time: int = 0
@@ -62,6 +64,7 @@ class ManualPublishItem:
     author_uid: str = ""
     author_nickname: str = ""
     download_url: str = ""
+    image_paths: tuple[str, ...] = ()  # set for a photo post
 
 
 @dataclass(frozen=True)
@@ -174,7 +177,10 @@ class ManualPublishService:
 
         normalized_items: list[tuple[Path, ManualPublishItem, str, str, str]] = []
         for index, item in enumerate(requested_items, start=1):
-            resolved_path = self.ingest._validate_file_path(item.file_path)
+            resolved_path = (
+                validate_photos(item.image_paths)[0]
+                if item.image_paths else self.ingest._validate_file_path(item.file_path)
+            )
             caption = str(item.caption or "").strip()
             if not caption:
                 raise ValueError(f"Video {index} chưa có caption.")
@@ -222,6 +228,11 @@ class ManualPublishService:
                 raise ValueError("Kiểu video YouTube không hợp lệ.")
             normalized_targets.append(ManualPublishTarget(profile_id, platforms, video_type if "youtube" in platforms else ""))
 
+        if any(item.image_paths for _path, item, *_rest in normalized_items) and not any(
+            set(target.platforms) & set(PHOTO_PLATFORMS) for target in normalized_targets
+        ):
+            raise ValueError("Bài ảnh chỉ đăng được lên Facebook, Instagram và Threads. Hãy chọn ít nhất một nền tảng trong số này.")
+
         batch_id = uuid4().hex[:12]
         batch_name = str(request.batch_name or "").strip()[:160]
         if not batch_name:
@@ -234,6 +245,11 @@ class ManualPublishService:
             if scheduled_at:
                 scheduled_count += 1
             for target in normalized_targets:
+                platforms = target.platforms
+                if item.image_paths:
+                    platforms = tuple(name for name in platforms if name in PHOTO_PLATFORMS)
+                    if not platforms:
+                        continue
                 result = self.ingest.submit(
                     ExtensionUploadRequest(
                         profile_id=target.profile_id,
@@ -250,14 +266,16 @@ class ManualPublishService:
                         download_url=str(item.download_url or ""),
                         source_key=LOCAL_SOURCE_KEY,
                         source_label=source_label,
-                        platforms=target.platforms,
+                        platforms=platforms,
                         use_supplied_caption=True,
                         scheduled_at=scheduled_at,
                         cover_path=cover_path,
+                        youtube_title=str(item.youtube_title or "").strip()[:100],
                         batch_id=batch_id,
                         batch_name=batch_name,
                         youtube_video_type=target.youtube_video_type,
                         hold=bool(request.hold_unscheduled and not scheduled_at),
+                        image_paths=tuple(item.image_paths),
                     )
                 )
                 accepted.append(
@@ -266,7 +284,7 @@ class ManualPublishService:
                         "video_id": video_id,
                         "file_name": file_path.name,
                         "file_path": str(file_path),
-                        "platforms": list(target.platforms),
+                        "platforms": list(platforms),
                         "scheduled_at": scheduled_at,
                         "accepted": bool(result.get("accepted")),
                         "job": result.get("job"),

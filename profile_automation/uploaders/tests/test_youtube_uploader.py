@@ -294,6 +294,10 @@ class TextTests(unittest.TestCase):
         profile["youtube"] = {"use_original_desc": True}
         self.assertEqual(module._build_youtube_text("c.mp4", self.video("gốc"), profile)[0], "gốc")
 
+    def test_a_typed_title_wins_and_the_whole_caption_becomes_the_description(self):
+        profile = {"_runtime_youtube_title": "  My <own>\n title ", "_runtime_caption": "Xin chào #a"}
+        self.assertEqual(module._build_youtube_text("c.mp4", self.video("x"), profile), ("My own title", "Xin chào #a"))
+
 
 FAKE_STUDIO = """<!doctype html><html><body>
 <div id="banner"></div>

@@ -1,4 +1,6 @@
 from datetime import datetime, timedelta
+from core.account_alerts import clear_account_issue, report_account_issue
+from application.engagement.first_comment import queue_first_comment
 import asyncio
 import gc
 import inspect
@@ -12,6 +14,7 @@ from profile_automation.uploaders.facebook_uploader import FacebookUploader
 from profile_automation.uploaders.youtube_uploader import YouTubeUploader
 from profile_automation.uploaders.x_uploader import XUploader
 from profile_automation.uploaders.instagram_uploader import InstagramUploader
+from profile_automation.uploaders.threads_uploader import ThreadsUploader
 from application.workflows.video_job_store import VideoJobStore
 from profile_automation.uploaders.base_uploader import (
     POST_URL_KEY,
@@ -47,8 +50,8 @@ from services.runtime.workload_coordinator import WorkloadCancelled, workload_sl
 # A profile publishes to its platforms concurrently: most of the time is spent waiting
 # on the platforms' own content checks, not on this machine. Starts are staggered so the
 # profile's browser is opened once before the other uploaders attach to it.
-MAX_PARALLEL_PLATFORMS = 5
-PLATFORM_LABELS = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube", "x": "X", "instagram": "Instagram"}
+MAX_PARALLEL_PLATFORMS = 6
+PLATFORM_LABELS = {"tiktok": "TikTok", "facebook": "Facebook", "youtube": "YouTube", "x": "X", "instagram": "Instagram", "threads": "Threads"}
 PLATFORM_START_STAGGER_SECONDS = 3.0
 
 
@@ -65,6 +68,8 @@ def enabled_platform_names(profile: dict, source_platform: str = "") -> list[str
         enabled.append("x")
     if profile.get("instagram", {}).get("enabled", False):
         enabled.append("instagram")
+    if profile.get("threads", {}).get("enabled", False):
+        enabled.append("threads")
     normalized_source = str(source_platform or "").strip().casefold()
     return [platform for platform in enabled if platform != normalized_source]
 
@@ -199,6 +204,7 @@ class UploadPipeline:
         self.youtube_uploader = YouTubeUploader()
         self.x_uploader = XUploader()
         self.instagram_uploader = InstagramUploader()
+        self.threads_uploader = ThreadsUploader()
 
     def run(
         self,
@@ -222,6 +228,7 @@ class UploadPipeline:
             "youtube": self.youtube_uploader,
             "x": self.x_uploader,
             "instagram": self.instagram_uploader,
+            "threads": self.threads_uploader,
         }
 
         pending = []
@@ -258,6 +265,12 @@ class UploadPipeline:
             outcomes[platform] = (status, time.monotonic() - started, reason)
 
         def report(platform, status, message="", post_url=""):
+            # Signed out, a check or a lock: tell the person once; a post that went through clears it.
+            if status == "failed" and message:
+                report_account_issue(profile.get("id"), platform, "publish", message)
+            elif status == "success":
+                clear_account_issue(profile.get("id"), platform, areas=("publish", "login_check"))
+                queue_first_comment(profile, platform, post_url, video_id=str(video.aweme_id))
             if on_platform_status:
                 with status_lock:
                     if post_url:

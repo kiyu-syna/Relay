@@ -30,6 +30,7 @@ ALLOWED_HOSTS = {
     "facebook": ("facebook.com", "fb.watch"),
     "instagram": ("instagram.com",),
     "x": ("x.com", "twitter.com"),
+    "threads": ("threads.com", "threads.net"),
 }
 
 

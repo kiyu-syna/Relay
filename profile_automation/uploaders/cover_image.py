@@ -6,6 +6,7 @@ logged as a warning and the video is still published with the platform's own def
 
 from __future__ import annotations
 
+import io
 import re
 from pathlib import Path
 from typing import Callable
@@ -13,7 +14,11 @@ from typing import Callable
 from core.utils import logger
 from services.browser import async_wait
 
-IMAGE_INPUT = 'input[type="file"][accept*="image"], input[type="file"][accept*=".jpg"], input[type="file"][accept*=".png"]'
+# Image-only inputs. One that also takes video is the post's own media picker: a cover handed to it is
+# published as a second attachment.
+IMAGE_INPUT = ", ".join(
+    f'input[type="file"][accept*="{kind}"]:not([accept*="video"])' for kind in ("image", ".jpg", ".png")
+)
 
 COVER_KEY = "_runtime_cover_path"
 
@@ -22,6 +27,18 @@ def cover_path_of(profile: dict) -> str:
     """The cover image chosen for this job, or "" when there is none or the file is gone."""
     path = str((profile or {}).get(COVER_KEY) or "").strip()
     return path if path and Path(path).is_file() else ""
+
+
+def _cover_file(cover_path: str):
+    """What to hand the page: the file itself, or a JPEG copy of a WebP (YouTube and Instagram refuse WebP)."""
+    if Path(cover_path).suffix.lower() != ".webp":
+        return cover_path
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    with Image.open(cover_path) as image:
+        image.convert("RGB").save(buffer, "JPEG", quality=95)
+    return {"name": f"{Path(cover_path).stem}.jpg", "mimeType": "image/jpeg", "buffer": buffer.getvalue()}
 
 
 async def _click_text(page, pattern: str, *, timeout_ms: int = 4000) -> bool:
@@ -59,10 +76,12 @@ async def apply_cover_image(
             await _click_text(page, tab_pattern, timeout_ms=2500)
             await async_wait.sleep(0.5)
         field = page.locator(input_selector).last
-        await field.set_input_files(cover_path, timeout=15000)
+        await field.set_input_files(_cover_file(cover_path), timeout=15000)
         await async_wait.sleep(1.5)
         if confirm_pattern:
-            await _click_text(page, confirm_pattern, timeout_ms=5000)
+            if not await _click_text(page, confirm_pattern, timeout_ms=10000):
+                progress(step, "Không lưu được ảnh bìa trên %s; dùng ảnh bìa mặc định.", platform, level="warning")
+                return False
             await async_wait.sleep(1.0)
         progress(step, "Đã đặt ảnh bìa riêng cho %s.", platform)
         return True

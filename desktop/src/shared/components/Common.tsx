@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, Check, CircleAlert, Clock3, ExternalLink, Inbox, Minus, X } from "lucide-react";
+import { AlertTriangle, Check, CircleAlert, Clock3, ExternalLink, Inbox, Minus, Trash2, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import { PLATFORM_NAME, PlatformLogo } from "./PlatformLogo";
@@ -42,7 +42,16 @@ export function StatusPill({
   );
 }
 
-export type PlatformResult = { status?: string; last_error?: string; post_url?: string };
+export type PlatformResult = {
+  status?: string;
+  last_error?: string;
+  post_url?: string;
+  removal?: string;
+  removal_error?: string;
+};
+
+/** Platforms whose published posts Relay can delete. */
+const REMOVABLE: readonly string[] = ["facebook", "instagram", "threads"];
 
 /** A small icon after the platform name. A failure gets "!" and not "✕", which reads as a remove button. */
 function ResultIcon({ status }: { status: string }) {
@@ -58,6 +67,7 @@ export function PlatformMarks({
   failedPlatforms = [],
   results,
   onlyEnabled = false,
+  onRemove,
 }: {
   platforms: Partial<Record<PlatformKey, boolean>> | PlatformKey[];
   failedPlatforms?: PlatformKey[];
@@ -65,6 +75,8 @@ export function PlatformMarks({
   results?: Partial<Record<string, PlatformResult>>;
   /** Hide the platforms this video is not published to. */
   onlyEnabled?: boolean;
+  /** When given, a published Facebook, Instagram or Threads post gets a delete button. */
+  onRemove?: (platform: PlatformKey) => void;
 }) {
   const { l } = useI18n();
   const enabled = Array.isArray(platforms)
@@ -96,8 +108,18 @@ export function PlatformMarks({
     const status = String(result?.status || "pending");
     const detail = String(result?.last_error || "").trim();
     const postUrl = status === "success" ? String(result?.post_url || "").trim() : "";
-    if (postUrl) {
+    const removal = status === "success" ? String(result?.removal || "") : "";
+    if (removal === "removed" || removal === "removing") {
       return (
+        <span className={`result result-${removal}`} data-platform={platform} title={title}>
+          <PlatformLogo platform={platform} />
+          {PLATFORM_NAME[platform]}
+          <small>{removal === "removed" ? l("đã xoá", "deleted", "已删除") : l("đang xoá…", "deleting…", "删除中…")}</small>
+        </span>
+      );
+    }
+    if (postUrl) {
+      const link = (
         <a
           className="result result-success result-link"
           data-platform={platform}
@@ -115,6 +137,25 @@ ${postUrl}`}
           {/* Green with the arrow already says it is up and opens. */}
           <ExternalLink size={11} aria-hidden="true" />
         </a>
+      );
+      if (!onRemove || !REMOVABLE.includes(platform)) return link;
+      const failure = removal === "failed" ? String(result?.removal_error || "") : "";
+      return (
+        <div className="result-group" data-platform={platform}>
+          {link}
+          <button
+            type="button"
+            className={`result-remove${failure ? " failed" : ""}`}
+            aria-label={l(`Xoá bài trên ${PLATFORM_NAME[platform]}`, `Delete the ${PLATFORM_NAME[platform]} post`, `删除 ${PLATFORM_NAME[platform]} 帖子`)}
+            title={failure ? `${l("Chưa xoá được", "Not deleted", "未删除")}: ${failure}` : l("Xoá bài này trên nền tảng", "Delete this post", "删除此帖子")}
+            onClick={(event) => {
+              event.stopPropagation();
+              onRemove(platform);
+            }}
+          >
+            {failure ? <CircleAlert size={11} aria-hidden="true" /> : <Trash2 size={11} aria-hidden="true" />}
+          </button>
+        </div>
       );
     }
     return (
@@ -153,6 +194,7 @@ ${postUrl}`}
       {mark("facebook", "Facebook Reels")}
       {mark("x", "X")}
       {mark("instagram", "Instagram Reels")}
+      {mark("threads", "Threads")}
     </div>
   );
 }

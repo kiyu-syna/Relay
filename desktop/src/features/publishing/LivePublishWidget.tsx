@@ -18,7 +18,7 @@ export interface LiveShot {
   post_url?: string;
 }
 
-const PLATFORM_NAMES: Record<string, string> = { facebook: "Facebook", tiktok: "TikTok", youtube: "YouTube", x: "X", instagram: "Instagram" };
+const PLATFORM_NAMES: Record<string, string> = { facebook: "Facebook", tiktok: "TikTok", youtube: "YouTube", x: "X", instagram: "Instagram", threads: "Threads" };
 const HIDDEN_KEY = "dyna-live-publish-hidden";
 
 /** The corner view of uploads in progress: what each upload page looks like and the step it is on. */

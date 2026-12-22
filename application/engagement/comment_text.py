@@ -10,12 +10,12 @@ import re
 import unicodedata
 from typing import Iterable
 
-PLATFORMS = ("tiktok", "youtube", "facebook", "instagram", "x")
-PLATFORM_LABELS = {"tiktok": "TikTok", "youtube": "YouTube", "facebook": "Facebook", "instagram": "Instagram", "x": "X"}
+PLATFORMS = ("tiktok", "youtube", "facebook", "instagram", "x", "threads")
+PLATFORM_LABELS = {"tiktok": "TikTok", "youtube": "YouTube", "facebook": "Facebook", "instagram": "Instagram", "x": "X", "threads": "Threads"}
 
 # What a comment may be at most. The platforms allow more on some of them (YouTube 10 000, Facebook 8 000), but a
 # long comment from an automated account reads as spam, so Relay keeps them short.
-MAX_LENGTH = {"tiktok": 150, "youtube": 500, "facebook": 500, "instagram": 300, "x": 280}
+MAX_LENGTH = {"tiktok": 150, "youtube": 500, "facebook": 500, "instagram": 300, "x": 280, "threads": 500}
 MIN_LENGTH = 2
 
 MATCH_MODES = ("all", "any", "all_terms", "regex")

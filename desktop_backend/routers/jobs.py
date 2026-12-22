@@ -10,6 +10,7 @@ from services.publishing.video_thumbnail import thumbnail_for
 
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _VIDEO_SUFFIXES = {".mp4", ".m4v", ".mov", ".webm"}
+_IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 
 
 def downloaded_video(context, profile_id: str, video_id: str, *, job: dict | None = None) -> Path | None:
@@ -22,7 +23,7 @@ def downloaded_video(context, profile_id: str, video_id: str, *, job: dict | Non
     if not raw:
         return None
     path = Path(raw)
-    if path.suffix.lower() not in _VIDEO_SUFFIXES or not path.is_file():
+    if path.suffix.lower() not in _VIDEO_SUFFIXES | set(_IMAGE_TYPES) or not path.is_file():
         return None
     return path
 
@@ -61,6 +62,8 @@ def register_routes(
         video = downloaded_video(context, profile_id, video_id)
         if video is None:
             raise HTTPException(status_code=404, detail="Video chưa được tải về hoặc đã bị xóa.")
+        if image_type := _IMAGE_TYPES.get(video.suffix.lower()):
+            return FileResponse(video, media_type=image_type, headers={"Cache-Control": "private, max-age=3600"})
         thumbnail = thumbnail_for(video, profile_state_dir() / "thumbnails")
         if thumbnail is None:
             raise HTTPException(status_code=404, detail="Không tạo được ảnh bìa cho video này.")

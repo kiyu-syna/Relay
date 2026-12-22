@@ -101,7 +101,7 @@ describe("usePublishCenter publishing flow", () => {
       body: {
         batch_name: "July gaming batch",
         hold_unscheduled: false,
-        items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "", cover_path: "" }],
+        items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "", cover_path: "", youtube_title: "" }],
         targets: [{ profile_id: "1", platforms: ["tiktok"] }],
       },
       timeoutMs: 120_000,
@@ -143,7 +143,7 @@ describe("usePublishCenter publishing flow", () => {
       expect.objectContaining({
         body: expect.objectContaining({
           hold_unscheduled: true,
-          items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "", cover_path: "" }],
+          items: [{ file_path: "C:/videos/a.mp4", caption: "Caption A", scheduled_at: "", cover_path: "", youtube_title: "" }],
         }),
       }),
     );

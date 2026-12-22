@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from core.utils import console, logger
 from application.tracking.sources import tracking_source_key
 from profile_automation.watchers.profile_state import ProfileState
+from profile_automation.watchers.scan_problem import page_problem
 from services.browser.browser_profile_service import (
     connected_browser_profile,
     configure_lightweight_scan_page,
@@ -252,6 +253,7 @@ class TikTokProfileMonitor:
         resolved_source_key = source_key or _default_source_key(self.sec_uid, self.unique_id)
         self.state = ProfileState(self.profile_id, resolved_source_key, state_dir)
         self.last_scan_succeeded = False
+        self.last_scan_problem = ""
 
     def _matches_post_response(self, response) -> bool:
         url = str(getattr(response, "url", "") or "")
@@ -352,6 +354,7 @@ class TikTokProfileMonitor:
                 break
             if pages_to_fetch > 0 and page_count >= pages_to_fetch:
                 break
+        self.last_scan_problem = "" if successful_pages else page_problem(page, "TikTok")
         return all_videos, successful_pages
 
     def fetch_latest_videos(
@@ -361,6 +364,7 @@ class TikTokProfileMonitor:
         page=None,
     ) -> List[TikTokVideo]:
         self.last_scan_succeeded = False
+        self.last_scan_problem = ""
         if not self.unique_id:
             raise ValueError("Thiếu TikTok unique_id để mở trang profile nguồn.")
 

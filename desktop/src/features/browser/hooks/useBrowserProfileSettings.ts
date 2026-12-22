@@ -55,6 +55,7 @@ export function useBrowserProfileSettings({
       facebook: { ...(current.facebook || {}), gemlogin_profile_id: value },
       x: { ...(current.x || {}), gemlogin_profile_id: value },
       instagram: { ...(current.instagram || {}), gemlogin_profile_id: value },
+      threads: { ...(current.threads || {}), gemlogin_profile_id: value },
     }));
   }
 

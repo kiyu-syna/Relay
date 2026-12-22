@@ -7,6 +7,7 @@ The Reel's address is read from Instagram's configure response or confirmation U
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 from pathlib import Path
@@ -23,11 +24,15 @@ from profile_automation.uploaders.async_base import (
     upload_budget,
 )
 from profile_automation.uploaders.base_uploader import UploadLimitReached, UploadSkipped
+from profile_automation.uploaders.photo_post import images_of, validate_photos
 from profile_automation.uploaders.text_limits import build_instagram_caption
 from services.browser import async_wait
 
 HOME_URL = "https://www.instagram.com/"
 REEL_URL = "https://www.instagram.com/reel/{}/"
+PHOTO_URL = "https://www.instagram.com/p/{}/"
+CROP_LABEL_RE = re.compile(r"^(Select crop|Chọn kích thước cắt|Chọn cắt|选择裁剪|選擇裁剪)$", re.I)
+ORIGINAL_RE = re.compile(r"^\s*(Original|Gốc|Bản gốc|原图|原始|原始比例)\s*$", re.I)
 POST_PATH_RE = re.compile(r"^/(reel|p)/([A-Za-z0-9_-]+)/?$")
 
 NEXT_RE = re.compile(r"^\s*(Next|Tiếp|Tiếp theo|下一步|下一個|下一个)\s*$", re.I)
@@ -47,6 +52,8 @@ FAILED_RE = re.compile(
 )
 LIMIT_RE = re.compile(r"(limit|giới hạn|限制)", re.I)
 
+COVER_INPUT = 'div[role="dialog"] input[type="file"][accept="image/jpeg,image/png"]'
+
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v"})
 MAX_VIDEO_BYTES = 4 * 1024 * 1024 * 1024  # Reels accept very large files; the practical cap is the 15-minute length
 DEFAULT_MAX_REEL_SECONDS = 15 * 60
@@ -62,6 +69,15 @@ def instagram_page_problem(url: str) -> str:
     if "/challenge" in low or "/accounts/suspended" in low or "/accounts/disabled" in low:
         return "Instagram yêu cầu xác minh hoặc tài khoản bị hạn chế (/challenge). Hãy xử lý trong trình duyệt của hồ sơ."
     return ""
+
+
+def instagram_json(text: str) -> Any:
+    """Instagram's web answers: JSON, sometimes behind ``for (;;);`` and wrapped in ``payload``. None if neither."""
+    try:
+        data = json.loads(str(text or "").strip().removeprefix("for (;;);"))
+    except ValueError:
+        return None
+    return data["payload"] if isinstance(data, dict) and isinstance(data.get("payload"), dict) else data
 
 
 def reel_code_from_configure(payload: Any) -> tuple[str, str]:
@@ -93,6 +109,9 @@ class InstagramUploader(AsyncUploader):
     total_steps = 7
 
     def validate(self, ctx: UploadContext) -> None:
+        if images_of(ctx.profile):
+            validate_photos(images_of(ctx.profile))
+            return
         path = Path(ctx.video_path)
         if path.suffix.lower() not in VIDEO_EXTS:
             raise UploadSkipped(f"Instagram Reels chỉ nhận video MP4/MOV, không nhận {path.suffix or 'tệp không có đuôi'}.")
@@ -118,7 +137,7 @@ class InstagramUploader(AsyncUploader):
             if not ctx.submitted or "/api/v1/media/configure" not in str(response.url or ""):
                 return
             try:
-                payload = await response.json()
+                payload = instagram_json(await response.text())
             except Exception:
                 payload = None
             code, error = reel_code_from_configure(payload)
@@ -138,29 +157,21 @@ class InstagramUploader(AsyncUploader):
         )
         await self._open_create_dialog(ctx)
 
-        ctx.progress(4, "Đang đưa video vào hộp thoại tạo bài.")
+        images = images_of(ctx.profile)
+        ctx.progress(4, "Đang đưa %s vào hộp thoại tạo bài.", f"{len(images)} ảnh" if images else "video")
         dialog = page.locator('div[role="dialog"]').last
         select_button = dialog.get_by_role("button", name=SELECT_RE)
         await set_media_files_background(
-            page, upload_path, trigger_file_chooser=None if not await select_button.count() else (
+            page, images or upload_path, trigger_file_chooser=None if not await select_button.count() else (
                 lambda: select_button.first.click(timeout=8000)
             )
         )
         await async_wait.sleep(2.0)
+        if images:
+            await self._keep_photo_ratio(ctx)
 
         ctx.progress(5, "Đang qua các bước cắt khung và chỉnh sửa.")
         await self._advance_to_caption(ctx)
-
-        await apply_cover_image(
-            page,
-            cover_path_of(ctx.profile),
-            platform="Instagram",
-            progress=ctx.progress,
-            step=5,
-            open_pattern=r"Edit cover|Select cover|Chỉnh sửa ảnh bìa|Chọn ảnh bìa|编辑封面|选择封面",
-            tab_pattern=r"Select from computer|Chọn từ máy tính|从电脑选择|Upload|Tải lên",
-            confirm_pattern=r"^\s*(Done|Save|Xong|Lưu|完成|保存)\s*$",
-        )
 
         ctx.progress(6, "Đang nhập chú thích (%s ký tự).", len(caption))
         if caption:
@@ -169,7 +180,7 @@ class InstagramUploader(AsyncUploader):
         share = await self._visible_button(page, SHARE_RE, timeout=20)
         if share is None:
             raise RuntimeError("Không thấy nút Chia sẻ (Share) của Instagram.")
-        ctx.progress(7, "Đang bấm Chia sẻ và chờ Instagram đăng Reel.")
+        ctx.progress(7, "Đang bấm Chia sẻ và chờ Instagram đăng %s.", "bài ảnh" if images_of(ctx.profile) else "Reel")
         await async_wait.sleep(1.0)
         ctx.mark_submitted()
         try:
@@ -245,10 +256,20 @@ class InstagramUploader(AsyncUploader):
                 pass
         await page.locator('div[role="dialog"]').last.wait_for(state="visible", timeout=15000)
 
+    async def _keep_photo_ratio(self, ctx: UploadContext) -> None:
+        """Instagram crops to a square unless "Original" is chosen. Best effort: the post still goes out."""
+        dialog = ctx.page.locator('div[role="dialog"]').last
+        try:
+            await dialog.locator("svg[aria-label]").and_(ctx.page.get_by_label(CROP_LABEL_RE)).first.click(timeout=4000)
+            await dialog.get_by_text(ORIGINAL_RE).first.click(timeout=4000)
+        except Exception:
+            ctx.progress(4, "Không chọn được tỉ lệ gốc; Instagram có thể cắt ảnh thành hình vuông.", level="warning")
+
     async def _advance_to_caption(self, ctx: UploadContext) -> None:
         """Click Next through the crop and edit steps until the caption step (the one with Share)."""
         page = ctx.page
         watch = UploadWatch(page, hard_cap_seconds=upload_budget(os.path.getsize(ctx.video_path)))
+        cover = "" if images_of(ctx.profile) else cover_path_of(ctx.profile)
         try:
             for _ in range(5):
                 # A one-time notice ("Video posts are now shared as reels") must be confirmed first.
@@ -268,11 +289,19 @@ class InstagramUploader(AsyncUploader):
                         "Instagram không cho chuyển bước (nút Tiếp không xuất hiện)"
                         + (f"; video có thể bị từ chối hoặc xử lý quá lâu ({reason})." if reason else ".")
                     )
+                # The cover picker lives on the edit step ("Cover photo"), one step before the caption.
+                if cover and await page.locator(COVER_INPUT).count():
+                    await apply_cover_image(
+                        page, cover, platform="Instagram", progress=ctx.progress, step=5, input_selector=COVER_INPUT
+                    )
+                    cover = ""
                 await nxt.click(timeout=6000)
                 await async_wait.sleep(1.5)
             if await self._visible_button(page, SHARE_RE, timeout=10) is None:
                 raise RuntimeError("Không tới được bước nhập chú thích của Instagram sau 5 lần bấm Tiếp.")
         finally:
+            if cover:
+                ctx.progress(5, "Không tìm thấy chỗ đặt ảnh bìa trên Instagram; dùng ảnh bìa mặc định.", level="warning")
             watch.detach()
 
     async def _type_caption(self, ctx: UploadContext, caption: str) -> None:
@@ -306,11 +335,11 @@ class InstagramUploader(AsyncUploader):
                     message = state["error"]
                     if LIMIT_RE.search(message):
                         raise UploadLimitReached(f"Instagram từ chối vì giới hạn: {message}")
-                    raise RuntimeError(f"Instagram từ chối đăng Reel: {message}")
+                    raise RuntimeError(f"Instagram từ chối đăng bài: {message}")
                 if state["code"]:
-                    url = REEL_URL.format(state["code"])
+                    url = (PHOTO_URL if images_of(ctx.profile) else REEL_URL).format(state["code"])
                     ctx.set_post_url(url)
-                    ctx.progress(7, "Instagram đã xác nhận Reel: %s", url)
+                    ctx.progress(7, "Instagram đã xác nhận bài đăng: %s", url)
                     await async_wait.sleep(3.0)
                     return f"configure {state['code']}"
                 dialogs = await page.evaluate(
@@ -326,14 +355,14 @@ class InstagramUploader(AsyncUploader):
                     for candidate in [page.url, *success["links"]]:
                         if url := instagram_post_url(candidate):
                             ctx.set_post_url(url)
-                            ctx.progress(7, "Instagram đã xác nhận Reel: %s", url)
+                            ctx.progress(7, "Instagram đã xác nhận bài đăng: %s", url)
                             return "dialog link"
                     if link_deadline is None:
                         link_deadline = loop.time() + POST_URL_GRACE_SECONDS
                 text = "\n".join(dialog["text"] for dialog in dialogs)
                 if FAILED_RE.search(text):
                     ctx.submitted = False
-                    raise RuntimeError("Instagram báo không thể chia sẻ Reel.")
+                    raise RuntimeError("Instagram báo không thể chia sẻ bài.")
                 if "sharing" in text.lower() or "đang chia sẻ" in text.lower():
                     watch.pulse("sharing")
                 if link_deadline is not None:

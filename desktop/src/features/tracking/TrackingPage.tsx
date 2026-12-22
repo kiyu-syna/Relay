@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight, Play, Square } from "lucide-react";
 import { Fragment, useState } from "react";
 import { request } from "../../shared/api/client";
 import { EmptyState, Section, SkeletonRows, StatusPill } from "../../shared/components/Common";
-import { PLATFORM_NAME, PlatformLogo } from "../../shared/components/PlatformLogo";
+import { PLATFORM_NAME, PlatformLogo, SourceLogo } from "../../shared/components/PlatformLogo";
 import { ProfileAvatar } from "../../shared/components/ProfileAvatar";
 import VideoQueueSection from "../../shared/components/VideoQueueSection";
 import { usePolling } from "../../shared/hooks/usePolling";
@@ -14,7 +14,12 @@ import type {
   RuntimeProfileState,
   RuntimeSnapshot,
 } from "../../shared/types";
+import { SOURCE_PLATFORM_NAME, SOURCE_PLATFORMS, type SourcePlatform } from "../profiles/utils";
 import { SeenStateModal } from "./components/TrackingModals";
+
+function isSourcePlatform(value: string): value is SourcePlatform {
+  return (SOURCE_PLATFORMS as string[]).includes(value);
+}
 import "./tracking.css";
 
 function runtimeTone(status: string) {
@@ -178,7 +183,12 @@ function ProfileDetail({ state, l }: { state: RuntimeProfileState | undefined; l
             )}
             {sources.map((source) => (
               <tr key={source.source_key}>
-                <td className="mono">{source.label}</td>
+                <td className="mono">
+                  <span className="source-label">
+                    {isSourcePlatform(source.platform) && <SourceLogo platform={source.platform} size={12} />}
+                    {source.label}
+                  </span>
+                </td>
                 <td className="mono">{clock(source.last_attempt_at)}</td>
                 <td className="mono">{clock(source.last_success_at)}</td>
                 <td className={`mono ${source.consecutive_failures ? "danger-text" : ""}`}>
@@ -393,22 +403,22 @@ export default function TrackingPage() {
                         </td>
                         <td>
                           {(() => {
-                            const tiktok = profile.source_platforms?.tiktok || 0;
-                            const douyin = profile.source_platforms?.douyin || 0;
-                            // Both platforms: total with the split. One platform: the split would repeat the total.
-                            if (tiktok && douyin)
-                              return (
-                                <>
-                                  <b>{profile.source_count}</b>{" "}
-                                  <small>
-                                    ({tiktok} TikTok, {douyin} Douyin)
-                                  </small>
-                                </>
-                              );
+                            const used = SOURCE_PLATFORMS.filter((platform) => profile.source_platforms?.[platform]);
+                            // One platform: its name beside the count. Several: compact logo + count chips.
                             return (
-                              <>
-                                <b>{profile.source_count}</b> {douyin ? "Douyin" : tiktok ? "TikTok" : ""}
-                              </>
+                              <div className="source-chips">
+                                {used.map((platform) => (
+                                  <span
+                                    key={platform}
+                                    className="source-chip"
+                                    title={`${profile.source_platforms?.[platform]} ${SOURCE_PLATFORM_NAME[platform]}`}
+                                  >
+                                    <SourceLogo platform={platform} size={12} />
+                                    <b>{profile.source_platforms?.[platform]}</b>
+                                    {used.length === 1 && SOURCE_PLATFORM_NAME[platform]}
+                                  </span>
+                                ))}
+                              </div>
                             );
                           })()}
                         </td>
@@ -418,7 +428,7 @@ export default function TrackingPage() {
                             role="group"
                             aria-label={l("Nền tảng đăng", "Publishing platforms", "发布平台")}
                           >
-                            {(["tiktok", "youtube", "facebook", "x", "instagram"] as PlatformKey[]).map((platform) => {
+                            {(["tiktok", "youtube", "facebook", "x", "instagram", "threads"] as PlatformKey[]).map((platform) => {
                               const on = profile.platforms[platform];
                               return (
                                 <button

@@ -107,11 +107,6 @@ class YouTubeCommenter(CommentAdapter):
         name_match = re.search(r'<meta property="og:title" content="([^"]*)"', html)
         return OwnAccount(profile_url=url, handle=handle, name=name_match.group(1) if name_match else handle)
 
-    async def _links(self, page) -> list[str]:
-        return await page.evaluate(
-            """() => [...new Set([...document.querySelectorAll('a[href*="/shorts/"], a[href*="/watch?v="]')].map(a => a.href))]"""
-        )
-
     async def list_posts(self, page, profile_url: str, limit: int = 10) -> list[Post]:
         base = normalize_post_url(self.platform, profile_url).split("?")[0].rstrip("/")
         base = re.sub(r"/(videos|shorts|featured|streams)$", "", base)
@@ -120,11 +115,25 @@ class YouTubeCommenter(CommentAdapter):
         for tab in ("shorts", "videos"):
             await goto(page, f"{base}/{tab}", wait=3)
             await self._check(page)
-            for link in await self._links(page):
-                vid = video_id(link)
+            # The title (kept for the AI, so a reply can fit the video) sits in the grid item, not in the link.
+            rows = await page.evaluate(
+                """() => [...document.querySelectorAll('a[href*="/shorts/"], a[href*="/watch?v="]')].map(a => {
+                     const item = a.closest('ytd-rich-item-renderer, ytd-grid-video-renderer, ytm-shorts-lockup-view-model, ytd-reel-item-renderer');
+                     const t = item && item.querySelector('#video-title, h3 [role="text"], h3, [title]');
+                     const title = t ? (t.getAttribute('title') || t.textContent || '') : (a.getAttribute('title') || '');
+                     return {href: a.href, title: title.trim()};
+                   })"""
+            )
+            for row in rows:
+                vid = video_id(row.get("href"))
+                title = re.sub(r"\s+", " ", str(row.get("title") or "")).strip()
                 if vid and vid not in seen:
                     seen.add(vid)
-                    posts.append(Post(url=watch_url(vid), id=vid))
+                    posts.append(Post(url=watch_url(vid), id=vid, text=title))
+                elif vid and title:
+                    for post in posts:  # the thumbnail link came first, the titled one after
+                        if post.id == vid and not post.text:
+                            post.text = title
             if len(posts) >= limit:
                 break
         return posts[:limit]

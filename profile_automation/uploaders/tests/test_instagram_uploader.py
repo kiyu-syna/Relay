@@ -78,6 +78,11 @@ class InstagramHelpersTests(unittest.TestCase):
         self.assertEqual(instagram_uploader.reel_code_from_configure({"status": "ok", "media": {"code": "Cx1"}}), ("Cx1", ""))
         self.assertEqual(instagram_uploader.reel_code_from_configure({"status": "fail", "message": "bad"}), ("", "bad"))
         self.assertEqual(instagram_uploader.reel_code_from_configure(None), ("", ""))
+        # What the web page really answered on 2026-12-23: first "not ready yet", then the post.
+        waiting = instagram_uploader.instagram_json('for (;;);{"__ar":1,"payload":{"statusCode":202}}')
+        self.assertEqual(instagram_uploader.reel_code_from_configure(waiting), ("", ""))
+        done = instagram_uploader.instagram_json('for (;;);{"payload":{"media":{"code":"DhQ-l_1"}}}')
+        self.assertEqual(instagram_uploader.reel_code_from_configure(done), ("DhQ-l_1", ""))
 
     def test_login_and_challenge_urls_are_recognised(self):
         self.assertIn("đăng nhập", instagram_uploader.instagram_page_problem("https://www.instagram.com/accounts/login/"))

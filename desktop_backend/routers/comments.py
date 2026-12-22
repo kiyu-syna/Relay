@@ -6,6 +6,8 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from application.engagement.first_comment import set_first_comment_sink
+
 from profile_automation.commenters.base import CommentBlocked
 
 _ID = Field(default="", max_length=40)
@@ -111,6 +113,8 @@ def _guard(operation):
 
 def register_routes(app, context, protected) -> None:
     comments = context.comments
+    # Posts Relay publishes get the profile's first comment through this queue.
+    set_first_comment_sink(comments.queue_first_comment)
 
     @app.get("/api/comments", dependencies=protected)
     def comments_overview() -> dict:

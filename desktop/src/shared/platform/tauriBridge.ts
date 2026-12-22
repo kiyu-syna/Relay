@@ -29,10 +29,10 @@ export function installTauriBridge(): void {
     localUploadUrl: () => invoke<string>("local_upload_url"),
     async selectMedia() {
       const selected = await open({
-        title: "Chọn video để đăng",
+        title: "Chọn video hoặc ảnh để đăng",
         multiple: true,
         directory: false,
-        filters: [{ name: "Video", extensions: ["mp4", "m4v", "mov", "webm"] }],
+        filters: [{ name: "Video, ảnh", extensions: ["mp4", "m4v", "mov", "webm", "jpg", "jpeg", "png"] }],
       });
       if (!selected) return [];
       return Array.isArray(selected) ? selected : [selected];

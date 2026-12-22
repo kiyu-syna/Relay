@@ -14,6 +14,7 @@ from uuid import uuid4
 
 import requests
 
+from application.publishing.cover_validation import validate_cover_image
 from application.publishing.manual_publish_service import (
     ManualPublishItem,
     ManualPublishRequest,
@@ -359,6 +360,8 @@ class DouyinSelectionService:
                         f"Video {len(requested) + 1} chưa có mô tả đăng."
                     )
                 item["caption"] = caption[:10000]
+                item["cover_path"] = validate_cover_image(str(raw.get("cover_path") or ""))
+                item["youtube_title"] = str(raw.get("youtube_title") or "").strip()[:100]
                 item["scheduled_at"] = str(raw.get("scheduled_at") or "")[:64]
                 item["selected_order"] = len(requested) + 1
                 item["status"] = "waiting_download"
@@ -494,6 +497,8 @@ class DouyinSelectionService:
                         caption=str(item.get("caption") or ""),
                         scheduled_at=scheduled_at,
                         video_id=video_id,
+                        cover_path=str(item.get("cover_path") or ""),
+                        youtube_title=str(item.get("youtube_title") or ""),
                         source_url=str(item.get("source_url") or ""),
                         source_label=(
                             "Douyin đã chọn"

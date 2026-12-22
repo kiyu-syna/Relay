@@ -47,6 +47,10 @@ CREATE_HINTS = ("/CreateTweet", "/CreateNoteTweet")
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v"})
 MAX_VIDEO_BYTES = 512 * 1024 * 1024
 CHALLENGE_MESSAGE = "X yêu cầu xác minh bảo mật (CAPTCHA). Mở đăng nhập X của hồ sơ, hoàn tất xác minh rồi thử lại."
+ACCESS_MESSAGE = (
+    "X đang yêu cầu xác minh bạn là người (quét mã QR bằng điện thoại). "
+    "Mở trình duyệt của hồ sơ, tự hoàn tất bước này rồi thử lại."
+)
 DEFAULT_MAX_VIDEO_SECONDS = 140  # a standard account; X Premium accounts can set a longer limit
 CONFIRM_SECONDS = 60
 
@@ -66,7 +70,9 @@ def x_page_problem(url: str) -> str:
     low = str(url or "").lower()
     if "/i/flow/login" in low or low.rstrip("/").endswith("/login") or "/login?" in low:
         return "X chưa đăng nhập hoặc phiên đã hết hạn. Mở trình duyệt của hồ sơ và đăng nhập X, rồi thử lại."
-    if "/account/access" in low or "/i/flow/consent_flow" in low:
+    if "/account/access" in low:
+        return ACCESS_MESSAGE
+    if "/i/flow/consent_flow" in low:
         return CHALLENGE_MESSAGE
     if "/account/suspended" in low or "/suspended" in low:
         return "Tài khoản X đang bị đình chỉ."

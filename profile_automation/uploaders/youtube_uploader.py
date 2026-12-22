@@ -134,6 +134,10 @@ def _build_youtube_text(video_path: str, video: DouyinVideo, profile: dict) -> t
     else:
         caption = str(profile.get("_runtime_caption") or video.desc or "").strip()
 
+    # A title typed by the user keeps the whole caption as the description.
+    typed = " ".join(re.sub(r"[<>]", " ", str(profile.get("_runtime_youtube_title") or "")).split())
+    if typed:
+        return typed[:100].rstrip(), caption
     hashtags = HASHTAG_PATTERN.findall(caption)
     title = HASHTAG_PATTERN.sub("", caption)
     title = re.sub(r"\s+", " ", title).strip()
@@ -579,13 +583,13 @@ class YouTubeUploader(AsyncUploader):
         use_original = bool(profile.get("_runtime_use_original_desc", False) or ctx.config.get("use_original_desc", False))
         progress(
             5,
-            "Đã nhập tiêu đề (%s ký tự) và mô tả hashtag (%s ký tự), nguồn=%s.",
+            "Đã nhập tiêu đề (%s ký tự) và mô tả (%s ký tự), nguồn=%s.",
             len(title),
             len(hashtags),
             "mô tả gốc" if use_original else "mô tả cấu hình",
         )
 
-        await apply_cover_image(page, cover_path_of(profile), platform="YouTube", progress=progress, step=5)
+        await _apply_youtube_thumbnail(page, cover_path_of(profile), progress)
 
         progress(6, "Đang chờ YouTube tải lên và kiểm tra nội dung/bản quyền.")
         check_result = await _wait_for_youtube_checks_complete(page, ctx.profile_id, ctx.video_id)
@@ -624,6 +628,41 @@ class YouTubeUploader(AsyncUploader):
         progress(7, "YouTube đã xác nhận xuất bản (%s).", confirmation)
         await async_wait.sleep(AFTER_PUBLISH_SECONDS)  # let Studio finish its requests before the tab goes away
         return confirmation
+
+
+async def _apply_youtube_thumbnail(page, cover: str, progress) -> None:
+    """Set the thumbnail and check that YouTube kept it.
+
+    A channel without a verified phone number gets the preview in the dialog, then the save is refused
+    with ``videoStill.success = false`` and the video goes out with a frame of its own.
+    """
+    if not cover:
+        return
+    saved: list = []
+
+    def remember(response) -> None:
+        try:
+            if "video_manager/metadata_update" in response.url and "videoStill" in (response.request.post_data or ""):
+                saved.append(response)
+        except Exception:  # noqa: BLE001 - watching must never disturb the upload
+            pass
+
+    page.on("response", remember)
+    try:
+        if not await apply_cover_image(page, cover, platform="YouTube", progress=progress, step=5):
+            return
+        await async_wait.wait_until(lambda: bool(saved), 20, step=0.5)
+        if saved and (await saved[-1].json()).get("videoStill", {}).get("success") is False:
+            progress(
+                5,
+                "YouTube từ chối ảnh bìa riêng: kênh cần xác minh số điện thoại (youtube.com/verify). "
+                "Video đăng với ảnh bìa mặc định.",
+                level="warning",
+            )
+    except Exception as exc:  # noqa: BLE001 - the video must still be published
+        logger.debug("Không đọc được kết quả lưu ảnh bìa YouTube: %s", exc)
+    finally:
+        page.remove_listener("response", remember)
 
 
 async def _title_prefilled(page) -> bool:

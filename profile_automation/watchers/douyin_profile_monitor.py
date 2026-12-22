@@ -16,6 +16,7 @@ from profile_automation.watchers.douyin_console import (
 )
 from profile_automation.watchers.douyin_video import DouyinVideo, _parse_aweme
 from profile_automation.watchers.profile_state import ProfileState
+from profile_automation.watchers.scan_problem import page_problem
 from services.browser.browser_profile_service import (
     connected_browser_profile as connected_gemlogin_profile,
     create_background_page,
@@ -127,6 +128,7 @@ class DouyinProfileMonitor:
         self._capture_lock = threading.Lock()
         self._last_capture_http_statuses: list[int] = []
         self.last_scan_succeeded = False
+        self.last_scan_problem = ""
 
     def _on_response(self, response: Response) -> None:
         url = str(getattr(response, "url", "") or "")
@@ -390,6 +392,7 @@ class DouyinProfileMonitor:
                 break
             if pages_to_fetch > 0 and page_count >= pages_to_fetch:
                 break
+        self.last_scan_problem = "" if successful_pages else page_problem(page, "Douyin")
         return all_videos, raw_aweme_count, successful_pages
 
     def fetch_latest_videos(
@@ -399,6 +402,7 @@ class DouyinProfileMonitor:
         page=None,
     ) -> list[DouyinVideo]:
         self.last_scan_succeeded = False
+        self.last_scan_problem = ""
         all_videos: list[DouyinVideo] = []
         raw_aweme_count = 0
         successful_pages = 0

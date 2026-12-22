@@ -2,13 +2,15 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { onFilesForPublish } from "../incomingFiles";
 import { formatDateTime } from "../../../shared/api/client";
 import type { UploadProgress } from "../PublishDropZone";
-import { isVideoFile, uploadLocalVideo } from "../ingest/uploadLocalFile";
+import { isPhotoPath, isVideoFile, uploadLocalCover, uploadLocalVideo } from "../ingest/uploadLocalFile";
 import {
+  addToDraft,
   buildRandomSchedule,
   defaultBatchName,
   defaultScheduleDate,
   localDateTimeValue,
   parseScheduleTimes,
+  withImages,
   type PublishItemDraft,
 } from "../utils";
 
@@ -48,16 +50,7 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
   /** Adds videos by path (picked on this computer, downloaded from a link or received from a phone). */
   function addFilePaths(selected: string[]) {
     if (!items.length && selected.length) setBatchName(defaultBatchName());
-    setItems((current) => {
-      const known = new Set(current.map((item) => item.file_path));
-      const additions = selected.flatMap((filePath) => {
-        if (known.has(filePath)) return [];
-        known.add(filePath);
-        return [{ file_path: filePath, caption: "", scheduled_at: "", source_type: "local" as const }];
-      });
-      const merged = [...current, ...additions];
-      return merged;
-    });
+    setItems((current) => addToDraft(current, selected));
   }
 
   // Videos sent over from another page (Discovery's edited videos).
@@ -85,18 +78,40 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
     }
   }
 
+  /** Changes the pictures of a photo post; removing the last one removes the post. */
+  function setImages(filePath: string, images: string[]) {
+    setItems((current) =>
+      current.flatMap((item) => (item.file_path === filePath ? (withImages(item, images) ?? []) : [item])),
+    );
+  }
+
+  /** More pictures for one photo post, picked with the file window. */
+  async function addPhotos(filePath: string) {
+    setError("");
+    try {
+      const picked = ((await window.dyna?.selectMedia?.()) ?? []).filter(isPhotoPath);
+      setItems((current) =>
+        current.flatMap((item) =>
+          item.file_path === filePath ? (withImages(item, [...(item.image_paths ?? []), ...picked]) ?? []) : [item],
+        ),
+      );
+    } catch (error) {
+      setError(errorText(error));
+    }
+  }
+
   /** Videos dragged onto the list: each is sent to the app one after another, then added by the path it was kept at. */
   async function addDroppedFiles(files: File[]) {
     if (uploading.current) return;
     setError("");
     setMessage("");
-    const videos = files.filter(isVideoFile);
+    const videos = files.filter((file) => isVideoFile(file) || isPhotoPath(file.name));
     if (!videos.length) {
       setError(
         l(
-          "Chỉ nhận video mp4, m4v, mov hoặc webm.",
-          "Only mp4, m4v, mov or webm videos are accepted.",
-          "仅支持 mp4、m4v、mov 或 webm 视频。",
+          "Chỉ nhận video mp4, m4v, mov, webm hoặc ảnh jpg, png.",
+          "Only mp4, m4v, mov, webm videos or jpg, png pictures are accepted.",
+          "仅支持 mp4、m4v、mov、webm 视频或 jpg、png 图片。",
         ),
       );
       return;
@@ -113,16 +128,20 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
     }
     uploading.current = true;
     const failed: string[] = [];
+    const photos: string[] = [];
     try {
       for (const [index, file] of videos.entries()) {
         const progress = { total: videos.length, done: index, name: file.name };
         setUpload({ ...progress, fraction: 0 });
         try {
-          addFilePaths([await uploadLocalVideo(file, (fraction) => setUpload({ ...progress, fraction }))]);
+          // Pictures dropped together make one post, so they are added once all of them arrived.
+          if (isPhotoPath(file.name)) photos.push(await uploadLocalCover(file));
+          else addFilePaths([await uploadLocalVideo(file, (fraction) => setUpload({ ...progress, fraction }))]);
         } catch (caught) {
           failed.push(`${file.name}: ${errorText(caught)}`);
         }
       }
+      if (photos.length) addFilePaths(photos);
     } finally {
       uploading.current = false;
       setUpload(null);
@@ -133,9 +152,9 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
       if (skipped) {
         parts.push(
           l(
-            `${skipped} file không phải video (mp4, m4v, mov, webm) nên được bỏ qua.`,
-            `${skipped} files were not videos (mp4, m4v, mov, webm) and were skipped.`,
-            `${skipped} 个文件不是视频（mp4、m4v、mov、webm），已跳过。`,
+            `${skipped} file không phải video hay ảnh jpg, png nên được bỏ qua.`,
+            `${skipped} files were neither videos nor jpg/png pictures and were skipped.`,
+            `${skipped} 个文件不是视频或 jpg/png 图片，已跳过。`,
           ),
         );
       }
@@ -320,6 +339,8 @@ export function usePublishDraft({ l, setMessage, setError }: PublishDraftOptions
     addFilePaths,
     addDroppedFiles,
     upload,
+    setImages,
+    addPhotos,
     updateItem,
     applySharedCaption,
     renewBatchName,
