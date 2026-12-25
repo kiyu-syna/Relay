@@ -12,7 +12,7 @@
 
 **Tiếng Việt** | [English](README.en.md) | [中文](README.zh.md)
 
-Cơ chế: **điều khiển trình duyệt thật qua Playwright**, không dùng API.
+Cơ chế: **điều khiển trình duyệt thật qua Patchright**, không dùng API.
 
 Giao diện viết bằng **Tauri v2 (Rust + WebView2 + React)**,chạy **Python** 100% locally.
 
@@ -51,7 +51,7 @@ QAntigravity, Codex (ChatGPT) và các agent hỗ trợ MCP trên máy cũng tư
 ## Tính năng chính
 
 - **Đăng lên nhiều nền tảng**
-  - Điều khiển trình duyệt thật bằng Playwright thay vì gọi API, mỗi hồ sơ một phiên đăng nhập riêng.
+  - Điều khiển trình duyệt thật bằng Patchright thay vì gọi API, mỗi hồ sơ một phiên đăng nhập riêng.
   - Đăng lên **TikTok**, **YouTube Shorts** và **Facebook Reels**, ngay hoặc theo lịch.
   - Gán proxy riêng cho từng hồ sơ (HTTP, HTTPS, SOCKS5), áp dụng cả lúc đăng nhập lẫn đăng bài
 
@@ -78,7 +78,7 @@ Giao diện hỗ trợ tiếng Việt, tiếng Anh, tiếng Trung giản thể v
 
 ### Điều khiển trình duyệt, không dùng API
 
-Relay **không** gọi bất kỳ API đăng bài chính thức hay không chính thức nào của TikTok, YouTube hay Facebook. Nó dùng **Playwright** điều khiển một trình duyệt Chromium thật và thao tác trên trang web giống như bạn làm tay: mở trang đăng, chọn tệp video, điền caption, bấm đăng rồi chờ nền tảng xác nhận như một người thật.
+Relay **không** gọi bất kỳ API đăng bài chính thức hay không chính thức nào của TikTok, YouTube hay Facebook. Nó dùng **Patchright** điều khiển một trình duyệt Chromium thật và thao tác trên trang web giống như bạn làm tay: mở trang đăng, chọn tệp video, điền caption, bấm đăng rồi chờ nền tảng xác nhận như một người thật.
 
 - **Không cần API key**, không phải đăng ký ứng dụng nhà phát triển hay chờ nền tảng xét duyệt.
 - **Đăng nhập một lần** trong trình duyệt của hồ sơ, phiên đăng nhập được giữ lại cho các lần sau.
@@ -90,7 +90,7 @@ Relay **không** gọi bất kỳ API đăng bài chính thức hay không chín
 - **Phần cứng giữ thông số thật của máy** (canvas, WebGL, font).
 - **Ẩn dấu hiệu tự động hóa:** tắt cờ `AutomationControlled` và `--enable-automation`, trang web không thấy `navigator.webdriver`.
 - **Khi chạy ẩn (headless), User-Agent được thay** bằng của Chrome thường, không còn chữ `HeadlessChrome`.
-- **Đăng nhập trong Chrome hoặc Edge** cài trên máy, mở ở chế độ bình thường, Playwright không can thiệp lúc đăng nhập.
+- **Đăng nhập trong Chrome hoặc Edge** cài trên máy, mở ở chế độ bình thường, Patchright không can thiệp lúc đăng nhập.
 - **Mỗi hồ sơ một thư mục dữ liệu riêng** (cookie, phiên đăng nhập), fingerprint ổn định qua các lần chạy.
 - **Lưu ý:** các hồ sơ trên cùng một máy có chung fingerprint. Relay không phải trình duyệt antidetect.
 
@@ -236,7 +236,7 @@ Mỗi lần khởi động, Relay ghi địa chỉ, cổng, mã truy cập và P
 ## Ghi nhận bên thứ ba
 
 - **[Tauri](https://tauri.app/)**: nền tảng ứng dụng desktop.
-- **[Playwright](https://playwright.dev/)**: tự động hóa trình duyệt.
+- **[Patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright-python)**: tự động hóa trình duyệt.
 
 ---
 

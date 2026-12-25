@@ -402,6 +402,8 @@ def test_error_after_submit_is_uncertain_before_submit_is_retried(env):
 
 
 def test_captcha_rests_the_account_longer_each_time_then_tries_again(env):
+    from core import account_alerts
+
     service, clock, adapter, *_ = env
     notices = []
     service._notify = lambda title, text: notices.append((title, text))
@@ -417,12 +419,16 @@ def test_captcha_rests_the_account_longer_each_time_then_tries_again(env):
     clock.now += 20 * 60
     assert service.tick() is False  # resting: 30 minutes for the first CAPTCHA
     clock.now += 11 * 60
-    service.tick()  # the rest is over: it tries again and meets the CAPTCHA again
+    assert service.tick() is False  # time alone does not prove that the challenge is resolved
+    assert account_alerts.ALERTS.verify("5", "tiktok", account_alerts.verification_hold("5", "tiktok"))
+    service.account_verified("5", "tiktok")
+    service.tick()  # the account was checked and later meets a new CAPTCHA
     second = service.store.read(lambda d: d["blocks"]["5:tiktok"])
     assert second["level"] == 2 and service._now() + 7000 < datetime.fromisoformat(second["until"]).timestamp()
-    # Solved by hand: "Tiếp tục" lets it go at once, and three calm runs forget the past CAPTCHAs.
+    # A verified sign-in lets the first task go; three calm runs forget the past CAPTCHAs.
     adapter.raise_on_send = None
-    service.resume_account("5", "tiktok")
+    assert account_alerts.ALERTS.verify("5", "tiktok", account_alerts.verification_hold("5", "tiktok"))
+    service.account_verified("5", "tiktok")
     service.tick()
     assert service.store.read(lambda d: d["tasks"][task["id"]]["status"]) == "done"
     for _ in range(3):
@@ -433,6 +439,8 @@ def test_captcha_rests_the_account_longer_each_time_then_tries_again(env):
 
 
 def test_sign_in_block_waits_for_resume(env):
+    from core import account_alerts
+
     service, clock, adapter, *_ = env
     adapter.raise_on_send = CommentBlocked("login", "Hết phiên")
     rule, task = approved_task(service, clock)
@@ -442,6 +450,9 @@ def test_sign_in_block_waits_for_resume(env):
     assert service.tick() is False
     adapter.raise_on_send = None
     service.resume_account("5", "tiktok")
+    assert service.tick() is False
+    assert account_alerts.ALERTS.verify("5", "tiktok", account_alerts.verification_hold("5", "tiktok"))
+    service.account_verified("5", "tiktok")
     service.tick()
     assert service.store.read(lambda d: d["tasks"][task["id"]]["status"]) == "done"
 

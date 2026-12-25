@@ -300,6 +300,11 @@
 .rp-browser-path > span { font-size: 12.5px; font-weight: 600; }
 .rp-browser-path > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .rp-browser-path input { flex: 1; min-width: 0; color: var(--text-2); }
+.rp-browser-path > .rp-runtime-panel { display: grid; gap: 8px; flex-basis: 100%; }
+.rp-runtime-controls { display: grid; gap: 8px; }
+.rp-runtime-controls label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rp-runtime-controls select { max-width: 100%; }
+.rp-account-history { display: grid; gap: 5px; max-height: 15rem; overflow: auto; margin: 0; padding-inline-start: 18px; }
 
 /* First comment after posting */
 .rp-fc-card .rp-card-head h3 svg { color: var(--accent-strong); }

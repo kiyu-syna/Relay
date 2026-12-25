@@ -1,8 +1,8 @@
 """Async browser access for the publishing path (Local Chromium and GemLogin).
 
-The sync version needed a keeper thread, a "pump" and a driver watchdog for one reason: Playwright's sync API only
-services a connection while the thread that owns it is inside a Playwright call. On one event loop none of that is
-needed. A single Playwright driver serves every task, so:
+The sync version needed a keeper thread, a "pump" and a driver watchdog for one reason: Patchright's sync API only
+services a connection while the thread that owns it is inside a Patchright call. On one event loop none of that is
+needed. A single Patchright driver serves every task, so:
 
 * a profile's browser is opened once and shared by every platform upload that asks for it (reference counted),
 * the last task to leave closes it,
@@ -27,12 +27,11 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
-from playwright.async_api import async_playwright
+from core.patchright_runtime import async_playwright
 
 from core.errors import ConfigurationError
 from services.browser.browser_profile_service import browser_provider
 from services.browser.gemlogin_browser_service import (
-    _ensure_playwright_shared_worker_compatibility,
     _is_cdp_reachable,
     _record_profile_health,
     _wait_for_cdp,
@@ -65,7 +64,7 @@ LOGGER = logging.getLogger(__name__)
 
 
 async def _answer_dialog(dialog) -> None:
-    """Playwright's driver closes a dialog by itself unless a listener exists; losing a race is not an error."""
+    """Patchright's driver closes a dialog by itself unless a listener exists; losing a race is not an error."""
     try:
         if dialog.type == "beforeunload":
             await dialog.accept()
@@ -145,7 +144,7 @@ class _Entry:
 
 
 class AsyncBrowserHub:
-    """Owns the single Playwright driver of a publishing run and the browsers opened through it."""
+    """Owns the single Patchright driver of a publishing run and the browsers opened through it."""
 
     def __init__(self) -> None:
         self._playwright = None
@@ -179,7 +178,7 @@ class AsyncBrowserHub:
             try:
                 await playwright.stop()
             except Exception:
-                LOGGER.debug("Không dừng được Playwright driver sạch sẽ.", exc_info=True)
+                LOGGER.debug("Không dừng được Patchright driver sạch sẽ.", exc_info=True)
 
     async def _driver(self):
         async with self._playwright_lock:
@@ -400,7 +399,6 @@ class AsyncBrowserHub:
         max_attempts = max(1, int(attempts))
         delay = max(0.0, float(retry_delay_seconds))
         _record_profile_health(profile_id, "checking")
-        await asyncio.to_thread(_ensure_playwright_shared_worker_compatibility)
         current_address = ""
         last_error: Exception | None = None
         restart_required = False

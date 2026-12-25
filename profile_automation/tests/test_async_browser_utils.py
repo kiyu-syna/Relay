@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from playwright.async_api import async_playwright
+from core.patchright_runtime import async_playwright
 
 from profile_automation import async_browser_utils as utils
 from profile_automation.uploaders.tests.browser_harness import browser_executable
@@ -36,7 +36,7 @@ class AttachFilesTests(unittest.IsolatedAsyncioTestCase):
         await self.page.set_content(PAGE)
 
     async def names(self):
-        return await self.page.evaluate("window.names")
+        return await self.page.evaluate("window.names", isolated_context=False)
 
     async def test_the_video_goes_to_the_video_input_not_the_document_one(self):
         await utils.set_video_file_background(self.page, self.video)

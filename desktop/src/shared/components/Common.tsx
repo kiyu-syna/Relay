@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, Check, CircleAlert, Clock3, ExternalLink, Inbox, Minus, Trash2, X } from "lucide-react";
+import { AlertTriangle, Ban, Check, CircleAlert, Clock3, ExternalLink, Inbox, LoaderCircle, Minus, Trash2, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import { PLATFORM_NAME, PlatformLogo } from "./PlatformLogo";
@@ -94,6 +94,7 @@ export function PlatformMarks({
       skipped: l("Đã bỏ qua", "Skipped", "已跳过"),
       uploading: l("Đang đăng", "Publishing", "正在发布"),
       waiting_cooldown: l("Chờ giãn cách", "Waiting for the gap between posts", "等待发布间隔"),
+      waiting_verification: l("Chờ xác minh", "Awaiting verification", "等待验证"),
     })[status] || l("Chưa đăng", "Not published yet", "尚未发布");
   const resultMark = (platform: PlatformKey, title: string) => {
     if (!enabled.has(platform)) {
@@ -110,11 +111,17 @@ export function PlatformMarks({
     const postUrl = status === "success" ? String(result?.post_url || "").trim() : "";
     const removal = status === "success" ? String(result?.removal || "") : "";
     if (removal === "removed" || removal === "removing") {
+      // An icon and not words: the queue columns are only as wide as the platform name.
+      const text = removal === "removed"
+        ? l("Đã xoá bài", "Post deleted", "帖子已删除")
+        : l("Đang xoá bài…", "Deleting the post…", "正在删除帖子…");
       return (
-        <span className={`result result-${removal}`} data-platform={platform} title={title}>
+        <span className={`result result-${removal}`} data-platform={platform} title={`${title} · ${text}`}>
           <PlatformLogo platform={platform} />
           {PLATFORM_NAME[platform]}
-          <small>{removal === "removed" ? l("đã xoá", "deleted", "已删除") : l("đang xoá…", "deleting…", "删除中…")}</small>
+          {removal === "removed"
+            ? <Ban size={11} role="img" aria-label={text} />
+            : <LoaderCircle size={11} className="spin" role="img" aria-label={text} />}
         </span>
       );
     }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, EyeOff, KeyRound, LogIn, QrCode, ShieldAlert, X } from "lucide-react";
+import { ExternalLink, EyeOff, KeyRound, LogIn, QrCode, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { request } from "../shared/api/client";
 import { usePolling } from "../shared/hooks/usePolling";
 import { useI18n } from "../shared/i18n";
@@ -80,8 +80,15 @@ function readSeen(): string[] {
  */
 export default function AccountAlerts({ onOpenProfile }: { onOpenProfile(profileId: string): void }) {
   const { l, language } = useI18n();
-  const polled = usePolling<{ alerts: AccountAlert[] }>("/api/account-alerts", 8_000);
+  const polled = usePolling<{ alerts: AccountAlert[]; holds?: AccountAlert[] }>("/api/account-alerts", 8_000);
   const alerts = (polled.data?.alerts ?? []).filter((alert) => !alert.muted);
+  const holds = polled.data?.holds ?? [];
+  const awaiting = (alert: AccountAlert) => holds.some((hold) => hold.profile_id === alert.profile_id && hold.platform === alert.platform);
+  for (const hold of holds) {
+    if (!alerts.some((alert) => alert.profile_id === hold.profile_id && alert.platform === hold.platform && alert.kind === hold.kind)) {
+      alerts.push(hold);
+    }
+  }
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -132,10 +139,27 @@ export default function AccountAlerts({ onOpenProfile }: { onOpenProfile(profile
   }
 
   async function dismiss(alert: AccountAlert) {
-    polled.setData({ alerts: (polled.data?.alerts ?? []).filter((item) => item.id !== alert.id) });
+    polled.setData({ ...polled.data, alerts: (polled.data?.alerts ?? []).filter((item) => item.id !== alert.id) });
     try {
       await request(`/api/account-alerts/${alert.id}/dismiss`, { method: "POST" });
     } finally {
+      void polled.refresh();
+    }
+  }
+
+  async function recheck(alert: AccountAlert) {
+    setBusy(alert.id);
+    setErrors((current) => ({ ...current, [alert.id]: "" }));
+    try {
+      const result = await request<{ ready: boolean; hold?: AccountAlert; message: string }>(
+        `/api/account-alerts/recheck/${encodeURIComponent(alert.profile_id)}/${encodeURIComponent(alert.platform)}`,
+        { method: "POST", timeoutMs: 120_000 },
+      );
+      if (!result.ready || result.hold) setErrors((current) => ({ ...current, [alert.id]: result.message }));
+    } catch (reason) {
+      setErrors((current) => ({ ...current, [alert.id]: reason instanceof Error ? reason.message : String(reason) }));
+    } finally {
+      setBusy("");
       void polled.refresh();
     }
   }
@@ -199,19 +223,24 @@ export default function AccountAlerts({ onOpenProfile }: { onOpenProfile(profile
                     <ExternalLink size={13} />
                     {l("Xem hồ sơ", "Open profile", "查看配置")}
                   </button>
-                  <button className="ghost-button" onClick={() => void dismiss(alert)} title={l("Ẩn đến khi lỗi này được sửa", "Hide until fixed", "隐藏直到修复")}>
-                    <EyeOff size={13} />
-                    {l("Ẩn", "Hide", "隐藏")}
-                  </button>
+                  {awaiting(alert) ? (
+                    <button className="secondary-button" disabled={busy === alert.id} onClick={() => void recheck(alert)}>
+                      <RefreshCw size={13} /> {l("Kiểm tra lại đăng nhập", "Recheck sign-in", "重新检查登录")}
+                    </button>
+                  ) : (
+                    <button className="ghost-button" onClick={() => void dismiss(alert)} title={l("Ẩn đến khi lỗi này được sửa", "Hide until fixed", "隐藏直到修复")}>
+                      <EyeOff size={13} /> {l("Ẩn", "Hide", "隐藏")}
+                    </button>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
           <footer>
             {l(
-              "Xử lý xong thì cảnh báo tự biến mất ở lần quét, lần đăng hoặc lần kiểm tra đăng nhập kế tiếp.",
-              "Once fixed, an alert goes away at the next scan, post or sign-in check.",
-              "处理完成后，警告会在下一次扫描、发布或登录检查时自动消失。",
+              "Tác vụ chờ xác minh sẽ chạy tiếp sau khi kiểm tra đăng nhập thành công.",
+              "Tasks awaiting verification resume after a successful sign-in check.",
+              "登录检查成功后，等待验证的任务将继续。",
             )}
           </footer>
         </div>

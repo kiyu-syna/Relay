@@ -9,7 +9,7 @@ import time
 import urllib.request
 from typing import Any, Callable, Iterable
 
-from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+from patchright.async_api import TimeoutError as PatchrightTimeoutError
 
 from core.utils import logger
 from profile_automation.browser_utils import (
@@ -33,7 +33,7 @@ async def _call(function: Callable[[], Any] | None) -> Any:
 
 
 async def _set_files_via_cdp(page, paths: list[str], trigger_file_chooser=None, timeout_ms=60000, accepts=None) -> bool:
-    """Let the browser process read the file paths itself, avoiding Playwright's 50 MB transfer."""
+    """Let the browser process read the file paths itself, avoiding Patchright's 50 MB transfer."""
     session = await page.context.new_cdp_session(page)
     chooser_event: dict = {}
     intercept_enabled = False
@@ -109,7 +109,7 @@ async def set_files_background(
     total_size = sum(os.path.getsize(item) for item in absolute)
     cdp_error = None
 
-    # A remote (GemLogin) connection would push the whole file over its websocket and hit Playwright's 30 s
+    # A remote (GemLogin) connection would push the whole file over its websocket and hit Patchright's 30 s
     # timeout; DOM.setFileInputFiles makes Chromium read the local path directly.
     if trigger_file_chooser is not None or total_size > PLAYWRIGHT_REMOTE_FILE_LIMIT_BYTES:
         try:
@@ -118,7 +118,7 @@ async def set_files_background(
                 return
         except Exception as exc:
             cdp_error = exc
-            logger.debug("Gắn tệp qua CDP thất bại, đang thử Playwright: %s", exc)
+            logger.debug("Gắn tệp qua CDP thất bại, đang thử Patchright: %s", exc)
 
     chooser_error = None
     if trigger_file_chooser is not None:
@@ -153,7 +153,7 @@ async def set_files_background(
         logger.debug("Gắn tệp vào ô chọn tệp qua CDP thất bại: %s", exc)
 
     if cdp_error is not None:
-        raise RuntimeError(f"Không thể chọn tệp bằng Playwright hoặc CDP. Chi tiết CDP: {cdp_error}") from cdp_error
+        raise RuntimeError(f"Không thể chọn tệp bằng Patchright hoặc CDP. Chi tiết CDP: {cdp_error}") from cdp_error
     if chooser_error is not None:
         raise RuntimeError("Không thể chọn tệp bằng file chooser hoặc input file.") from chooser_error
     raise RuntimeError("Không tìm thấy ô chọn tệp trên trang.")
@@ -187,7 +187,7 @@ async def _open_through_chrome(page: Any, url: str, profile: dict, timeout_secon
         if fresh is None:
             await asyncio.sleep(0.2)
     if fresh is None:
-        raise RuntimeError("Playwright không thấy tab mới do Chrome mở.")
+        raise RuntimeError("Patchright không thấy tab mới do Chrome mở.")
     await fresh.wait_for_load_state("commit", timeout=max(1000, int((deadline - time.monotonic()) * 1000)))
     try:
         await page.close()
@@ -210,7 +210,7 @@ async def goto_with_diagnostics(
     try:
         await page.goto(url, wait_until=wait_until, timeout=first_ms)
         return page
-    except PlaywrightTimeoutError as timeout:
+    except PatchrightTimeoutError as timeout:
         await asyncio.to_thread(
             log_browser_state, f"{label or 'Trang'}: không tải được trang đầu", page=None, profile=profile, url=url
         )
@@ -221,7 +221,7 @@ async def goto_with_diagnostics(
         except Exception as exc:
             logger.warning("[%s] Mở lại bằng tab do Chrome tạo cũng không được: %s", label or "Trang", exc)
             raise timeout
-        logger.warning("[%s] Tab Playwright bị kẹt ở about:blank; đã chuyển sang tab do Chrome mở.", label or "Trang")
+        logger.warning("[%s] Tab Patchright bị kẹt ở about:blank; đã chuyển sang tab do Chrome mở.", label or "Trang")
         return fresh
 
 

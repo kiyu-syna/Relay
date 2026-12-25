@@ -20,7 +20,7 @@ def _accepts_video_file(attributes):
 
 
 def _set_video_file_via_cdp(page, absolute_path, trigger_file_chooser=None, timeout_ms=60000):
-    """Let the local Chromium process read the file path, avoiding Playwright's 50 MB transfer."""
+    """Let the local Chromium process read the file path, avoiding Patchright's 50 MB transfer."""
     session = page.context.new_cdp_session(page)
     chooser_event = {}
     intercept_enabled = False
@@ -90,7 +90,7 @@ def _set_video_file_via_cdp(page, absolute_path, trigger_file_chooser=None, time
 
 
 def set_video_file_background(page, video_path, trigger_file_chooser=None, timeout_ms=60000):
-    """Attach a video through Playwright without activating the browser or OS dialog."""
+    """Attach a video through Patchright without activating the browser or OS dialog."""
     absolute_path = os.path.abspath(video_path)
     if not os.path.isfile(absolute_path):
         raise FileNotFoundError(absolute_path)
@@ -98,9 +98,9 @@ def set_video_file_background(page, video_path, trigger_file_chooser=None, timeo
     cdp_error = None
     file_size = os.path.getsize(absolute_path)
 
-    # GemLogin is connected through a remote Playwright/CDP websocket. Using
+    # GemLogin is connected through a remote Patchright/CDP websocket. Using
     # FileChooser.set_files there uploads the whole file over that websocket and
-    # can hit Playwright's default 30-second timeout even for a moderately sized
+    # can hit Patchright's default 30-second timeout even for a moderately sized
     # converted Short. Prefer DOM.setFileInputFiles whenever we can open the
     # chooser ourselves; Chromium then reads the local path directly.
     if trigger_file_chooser is not None or file_size > PLAYWRIGHT_REMOTE_FILE_LIMIT_BYTES:
@@ -118,7 +118,7 @@ def set_video_file_background(page, video_path, trigger_file_chooser=None, timeo
                 return
         except Exception as exc:
             cdp_error = exc
-            logger.debug("Gắn video qua CDP thất bại, đang thử Playwright: %s", exc)
+            logger.debug("Gắn video qua CDP thất bại, đang thử Patchright: %s", exc)
 
     chooser_error = None
     if trigger_file_chooser is not None:
@@ -153,7 +153,7 @@ def set_video_file_background(page, video_path, trigger_file_chooser=None, timeo
 
     if cdp_error is not None:
         raise RuntimeError(
-            f"Khong the chon video bang Playwright hoac CDP. Chi tiet CDP: {cdp_error}"
+            f"Khong the chon video bang Patchright hoac CDP. Chi tiet CDP: {cdp_error}"
         ) from cdp_error
     if chooser_error is not None:
         raise RuntimeError("Khong the chon video bang file chooser hoac input file.") from chooser_error

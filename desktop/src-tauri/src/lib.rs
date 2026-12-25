@@ -234,14 +234,14 @@ fn backend_command(app: &tauri::AppHandle, token: &str) -> Result<Command, Strin
             )
         })?;
 
-    let pw_candidates = [
-        resource_dir.join("playwright-driver"),
-        root.join("desktop").join("build").join("playwright-driver"),
+    let patchright_candidates = [
+        resource_dir.join("patchright-driver"),
+        root.join("desktop").join("build").join("patchright-driver"),
     ];
-    let pw_dir = pw_candidates
+    let patchright_dir = patchright_candidates
         .into_iter()
         .find(|path| path.exists())
-        .unwrap_or_else(|| resource_dir.join("playwright-driver"));
+        .unwrap_or_else(|| resource_dir.join("patchright-driver"));
 
     let data_dir = resolve_data_dir(app, &root)?;
     let mut command = Command::new(executable);
@@ -249,7 +249,7 @@ fn backend_command(app: &tauri::AppHandle, token: &str) -> Result<Command, Strin
         .current_dir(&data_dir)
         .args(["--port", &port, "--token", token])
         .env("DYNA_DATA_DIR", &data_dir)
-        .env("DYNA_PLAYWRIGHT_DRIVER_DIR", pw_dir);
+        .env("DYNA_PATCHRIGHT_DRIVER_DIR", patchright_dir);
     Ok(command)
 }
 

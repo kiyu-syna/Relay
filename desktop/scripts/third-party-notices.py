@@ -75,10 +75,10 @@ def rust_packages():
 
 def extras():
     vendor = ROOT / "services" / "media_ingest" / "vendor" / "douyin"
-    driver = Path(metadata.distribution("playwright").locate_file("playwright/driver"))
+    driver = Path(metadata.distribution("patchright").locate_file("patchright/driver"))
     return [
         ("Douyin request signing (adapted)", "", "Apache-2.0", texts(vendor)),
-        ("Node.js and Playwright driver", "", "", texts(driver) + texts(driver / "package")
+        ("Node.js and Patchright driver", "", "", texts(driver) + texts(driver / "package")
          + [(driver / "package" / "ThirdPartyNotices.txt").read_text(encoding="utf-8", errors="replace")]),
     ]
 

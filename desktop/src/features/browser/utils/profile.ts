@@ -14,6 +14,7 @@ export function loginStatusLabel(check: PublisherReadyCheck | undefined, l: Loca
         ready: l("Đã đăng nhập", "Signed in", "已登录"),
         login_required: l("Chưa đăng nhập", "Not signed in", "未登录"),
         attention: l("Chưa đăng nhập", "Not signed in", "未登录"),
+        waiting_verification: l("Chờ xác minh", "Awaiting verification", "等待验证"),
       } as Record<string, string>
     )[check.status] || check.status
   );
@@ -22,7 +23,7 @@ export function loginStatusLabel(check: PublisherReadyCheck | undefined, l: Loca
 export function loginStatusTone(check: PublisherReadyCheck | undefined) {
   if (check?.status === "ready") return "success" as const;
   if (check?.status === "checking") return "info" as const;
-  if (check?.status === "login_required" || check?.status === "attention") return "warning" as const;
+  if (["login_required", "attention", "waiting_verification"].includes(check?.status || "")) return "warning" as const;
   return "neutral" as const;
 }
 

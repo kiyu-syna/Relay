@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from patchright.sync_api import TimeoutError as PatchrightTimeoutError
 
 from profile_automation.uploaders.first_navigation import goto_with_diagnostics
 
@@ -18,10 +18,10 @@ class GotoWithDiagnosticsTests(unittest.TestCase):
 
     def test_a_timeout_records_the_browser_state_and_is_raised_unchanged(self):
         page = Mock()
-        page.goto.side_effect = PlaywrightTimeoutError("Timeout 60000ms exceeded.")
+        page.goto.side_effect = PatchrightTimeoutError("Timeout 60000ms exceeded.")
 
         with patch("profile_automation.uploaders.first_navigation.log_browser_state") as log:
-            with self.assertRaises(PlaywrightTimeoutError):
+            with self.assertRaises(PatchrightTimeoutError):
                 goto_with_diagnostics(page, "https://x.test", wait_until="commit", label="Facebook", profile={"id": "3"})
 
         log.assert_called_once()
@@ -31,7 +31,7 @@ class GotoWithDiagnosticsTests(unittest.TestCase):
 
     def test_a_stuck_tab_is_replaced_by_one_chrome_opens(self):
         page = Mock()
-        page.goto.side_effect = PlaywrightTimeoutError("Timeout 25000ms exceeded.")
+        page.goto.side_effect = PatchrightTimeoutError("Timeout 25000ms exceeded.")
         fresh = Mock()
 
         with patch("profile_automation.uploaders.first_navigation.log_browser_state"), patch(

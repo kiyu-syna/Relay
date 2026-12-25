@@ -1,5 +1,8 @@
 from datetime import datetime, timedelta
-from core.account_alerts import classify_issue, clear_account_issue, report_account_issue
+from core.account_alerts import (
+    AccountVerificationRequired, account_activity, classify_issue, clear_account_issue,
+    report_account_issue, require_verified_account, verification_hold,
+)
 from application.engagement.first_comment import queue_first_comment
 import asyncio
 import gc
@@ -283,6 +286,9 @@ class UploadPipeline:
                 clear_account_issue(profile.get("id"), platform, areas=("publish", "login_check"))
                 end_rest(str(profile.get("id") or ""), platform, forget=True)
                 queue_first_comment(profile, platform, post_url, video_id=str(video.aweme_id))
+            if status in {"success", "failed", "waiting_verification"}:
+                account_activity(profile, platform, "publish", video.aweme_id,
+                                 action="deferred" if status == "waiting_verification" else status)
             if on_platform_status:
                 with status_lock:
                     if post_url:
@@ -315,6 +321,7 @@ class UploadPipeline:
             # A job cancelled while this platform is mid-upload stops at the next wait instead of finishing the post.
             async_wait.set_cancel_check(should_cancel)
             try:
+                require_verified_account(profile.get("id"), platform)
                 paused_for, paused_reason = await asyncio.to_thread(pause_status, str(profile.get("id") or ""), platform)
                 if paused_for > 0:
                     raise UploadLimitReached(
@@ -332,6 +339,8 @@ class UploadPipeline:
                     priority=priority,
                     cancel_event=cancel_event,
                 ):
+                    require_verified_account(profile.get("id"), platform)
+                    account_activity(profile, platform, "publish", video.aweme_id)
                     report(platform, "uploading")
                     succeeded = bool(
                         await _run_uploader(uploaders[platform], video_path, video, platform_profile, should_cancel)
@@ -361,6 +370,10 @@ class UploadPipeline:
                     failure,
                 )
                 return succeeded
+            except AccountVerificationRequired as exc:
+                report(platform, "waiting_verification", str(exc))
+                record(platform, "chờ xác minh", started, str(exc))
+                return "waiting_verification"
             except UploadSkipped as exc:
                 reason = str(exc)
                 logger.warning(
@@ -436,6 +449,8 @@ class UploadPipeline:
                 """The platforms that can post at all: a paused or capped one fails at once and is not waited for."""
                 found = []
                 for platform in pending:
+                    if verification_hold(profile.get("id"), platform):
+                        continue
                     paused = await asyncio.to_thread(pause_status, str(profile.get("id") or ""), platform)
                     if paused[0] <= 0 and await asyncio.to_thread(_daily_cap_reached, profile, platform) is None:
                         found.append(platform)

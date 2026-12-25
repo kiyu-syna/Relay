@@ -5,6 +5,7 @@ import os
 from typing import Any
 
 import core.config as config
+from core.account_alerts import job_verification_hold, verification_message
 from application.publishing.upload_pipeline import (
     UploadPipeline,
     all_enabled_uploads_succeeded,
@@ -240,6 +241,16 @@ class ProfileWorker:
                 "status": "busy",
                 "results": {},
             }
+
+        hold = job_verification_hold(job, target_platforms)
+        if hold:
+            error = verification_message(hold)
+            try:
+                if job.get("last_error") != error:
+                    self.job_store.set_status(self.profile_id, video.aweme_id, "waiting_verification", error=error)
+            finally:
+                self.job_store.release(self.profile_id, video.aweme_id)
+            return source_platform, target_platforms, {"status": "waiting_verification", "results": {}, "error": error}
 
         return source_platform, target_platforms, None
 
@@ -525,6 +536,10 @@ class ProfileWorker:
             )
             if not results.get(platform, False)
         ]
+        if failed_platforms and all(results.get(platform) == "waiting_verification" for platform in failed_platforms):
+            error = "Đang chờ xác minh: " + ", ".join(failed_platforms)
+            self.job_store.set_status(self.profile_id, video.aweme_id, "waiting_verification", error=error)
+            return {"status": "waiting_verification", "results": results, "error": error}
         error = "Đăng thất bại: " + ", ".join(failed_platforms)
         self.job_store.set_status(
             self.profile_id,

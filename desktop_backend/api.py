@@ -26,9 +26,9 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.ffmpeg_runtime import configure_packaged_ffmpeg
-from core.playwright_runtime import configure_packaged_playwright_driver
+from core.patchright_runtime import configure_packaged_patchright_driver
 
-configure_packaged_playwright_driver()
+configure_packaged_patchright_driver()
 configure_packaged_ffmpeg()
 
 import uvicorn
@@ -52,7 +52,7 @@ from services.runtime.overview_service import build_overview_snapshot
 from services.browser.browser_runtime_service import (
     BrowserRuntimeError,
     install_browser_runtime,
-    install_playwright_chromium_runtime,
+    install_patchright_chromium_runtime,
     list_browser_runtimes,
 )
 from application.workflows.local_profile_setup_service import (
@@ -65,6 +65,7 @@ from application.tracking.profile_management_service import ProfileManagementSer
 from application.publishing.profile_test_upload_service import ProfileTestUploadService
 from services.runtime.tracking_runtime_service import TrackingRuntimeService
 from application.publishing.extension_upload_service import ExtensionUploadRequest, ExtensionUploadService
+from application.publishing.publisher_ready_check_service import PublisherReadyCheckService
 from application.publishing.manual_publish_service import (
     ManualPublishItem,
     ManualPublishRequest,
@@ -143,6 +144,8 @@ class ApiContext:
         self.edits = EditBatchService(self.discovery)
         self.assistant = assistant or AiAssistantService()
         self.comments = comments or CommentService(profiles=self.profiles, notify=desktop_notice)
+        if isinstance(self.manual_publish.ready_check, PublisherReadyCheckService):
+            self.manual_publish.ready_check.on_verified = self.comments.account_verified
 
     def start_background_services(self) -> None:
         from services.runtime.runtime_maintenance_service import run_runtime_maintenance

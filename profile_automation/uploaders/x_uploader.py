@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from playwright.async_api import Error as PlaywrightError
+from patchright.async_api import Error as PatchrightError
 
 from core.utils import logger
 from profile_automation.async_browser_utils import goto_with_diagnostics, set_media_files_background
@@ -345,7 +345,7 @@ class XUploader(AsyncUploader):
                 problem = "ô nhập không nhận đủ nội dung"
             except (XPostRejected, WorkloadCancelled):
                 raise
-            except (PlaywrightError, RuntimeError) as exc:
+            except (PatchrightError, RuntimeError) as exc:
                 problem = problem or "không bấm được vào ô nhập"
                 logger.debug("[X] Lần nhập %s chưa được: %s", attempt + 1, exc)
             await async_wait.sleep(1.0)

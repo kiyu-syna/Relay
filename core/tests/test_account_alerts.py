@@ -109,6 +109,26 @@ class AccountAlertsTest(unittest.TestCase):
         alerts = AccountAlerts(self.path, notify=mock.Mock(side_effect=OSError("no toast")))
         self.assertIsNotNone(alerts.report("5", "x", "publish", "X chưa đăng nhập hoặc phiên đã hết hạn."))
 
+    def test_hold_survives_dismissal_success_elsewhere_and_restart(self):
+        alert = self.alerts.report("5", "x", "comments", "CAPTCHA")
+        self.alerts.dismiss(alert["id"])
+        self.alerts.clear("5", "x", areas=("comments",))
+        alerts = self.make()
+        hold = alerts.hold("5", "x")
+        self.assertEqual(hold["kind"], "captcha")
+        self.assertIsNone(alerts.hold("6", "x"))
+        self.assertIsNone(alerts.hold("5", "youtube"))
+        self.assertTrue(alerts.verify("5", "x", hold))
+        self.assertIsNone(self.make().hold("5", "x"))
+        self.assertEqual([event["action"] for event in alerts.history("5", "x")], ["verified", "held"])
+
+    def test_older_sign_in_check_cannot_release_newer_warning(self):
+        self.alerts.report("5", "x", "comments", "CAPTCHA")
+        before = self.alerts.hold("5", "x")
+        self.alerts.report("5", "x", "tracking", "X yêu cầu xác minh tài khoản")
+        self.assertFalse(self.alerts.verify("5", "x", before))
+        self.assertEqual(self.alerts.hold("5", "x")["area"], "tracking")
+
 
 class WiringTest(unittest.TestCase):
     """The parts of Relay that meet account problems report them; the test conftest gives a throwaway store."""

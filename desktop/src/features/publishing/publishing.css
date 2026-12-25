@@ -816,18 +816,20 @@ tr.pq-batch > td { background: color-mix(in srgb, var(--text) 4%, transparent); 
 /* Deleting a published post: one chip, the link on the left and the delete button behind a line on the right. */
 .platform-marks .result-group { display: flex; align-items: stretch; height: 22px; min-width: 0; box-sizing: border-box; overflow: hidden; border: 1px solid color-mix(in srgb, var(--success) 45%, var(--border)); border-radius: 4px; background: color-mix(in srgb, var(--success) 14%, var(--surface)); }
 .platform-marks .result-group > a.result-link { flex: 1; height: auto; min-width: 0; border: 0; border-radius: 0; background: transparent; }
-.platform-marks .result-remove { display: grid; flex: none; place-items: center; width: 20px; min-width: 0; min-height: 0; padding: 0; border: 0; border-left: 1px solid color-mix(in srgb, var(--success) 35%, var(--border)); border-radius: 0; color: var(--text-2); background: transparent; cursor: pointer; }
+.platform-marks .result-remove { display: grid; flex: none; place-items: center; width: 18px; min-width: 0; min-height: 0; padding: 0; border: 0; border-left: 1px solid color-mix(in srgb, var(--success) 35%, var(--border)); border-radius: 0; color: var(--text-2); background: transparent; cursor: pointer; }
 .platform-marks .result-remove:hover, .platform-marks .result-remove:focus-visible { color: #fff; background: var(--danger); }
 .platform-marks .result-remove.failed:not(:hover, :focus-visible) { color: var(--danger); background: var(--danger-soft); }
 .pq-table .platform-marks > .result-group { padding-inline: 0; }
 .pq-table .platform-marks > .result-group > a.result-link { padding-inline: 1px; gap: 2px; overflow: hidden; font-size: 0; }
 .pq-table .platform-marks > .result-group > a.result-link svg:last-child:not(.platform-logo) { display: none; }
 @container queue-platforms (min-width: 505px) {
-  .pq-table .platform-marks { grid-template-columns: 82fr 80fr 96fr 56fr 99fr 89fr; }
-  .pq-table .platform-marks > .result-group > a.result-link { justify-content: flex-start; padding-inline: 4px 3px; gap: 4px; font-size: 10.5px; }
+  .pq-table .platform-marks { grid-template-columns: 76.4fr 87fr 92.5fr 50.5fr 93.8fr 84.8fr; }
+  .pq-table .platform-marks > .result-group > a.result-link { justify-content: flex-start; padding-inline: 3px 2px; gap: 4px; font-size: 10.5px; }
 }
 .platform-marks span.result-removed, .platform-marks span.result-removing { color: var(--muted); }
-.platform-marks span.result-removed small, .platform-marks span.result-removing small { font-size: 10px; }
+.platform-marks span.result-removed { border-style: dashed; background: transparent; text-decoration: line-through; }
+.platform-marks span.result-removed > svg, .platform-marks span.result-removing > svg { flex: none; }
+.platform-marks span.result-removing > .spin { color: var(--danger); }
 
 /* Publish tab with no video chosen: a tall drop area, then what is next, what went out and which profiles can post. */
 .pc-composer:has(.pc-body.empty) { display: grid; }

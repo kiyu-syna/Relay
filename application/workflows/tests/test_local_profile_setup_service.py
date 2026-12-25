@@ -115,6 +115,10 @@ class _FakeNativeProcess:
 
 class LocalProfileSetupServiceTests(unittest.TestCase):
     def setUp(self):
+        for module in ("application.workflows.local_profile_setup_service", "services.browser.local_chromium_recovery"):
+            processes = patch(f"{module}._browser_processes_using", return_value=[])
+            processes.start()
+            self.addCleanup(processes.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.profiles = ProfileManagementService(
@@ -128,6 +132,38 @@ class LocalProfileSetupServiceTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_switching_runtime_restores_the_existing_directory_for_each_version(self):
+        second = self.root / "runtime-b" / "chrome.exe"
+        second.parent.mkdir()
+        second.write_bytes(b"different browser")
+        binaries = {"runtime-a": self.executable, "runtime-b": second}
+        launched = []
+
+        def launch(command, **_kwargs):
+            process = _FakeNativeProcess(command)
+            launched.append(process)
+            return process
+
+        service = LocalProfileSetupService(self.profiles, profile_root=self.root / "profiles", native_login=True,
+                                           native_launcher=launch)
+        with patch("application.workflows.local_profile_setup_service.resolve_catalog_runtime",
+                   side_effect=lambda runtime, *_: (binaries[runtime], "fingerprint_chromium")):
+            directories = []
+            for runtime_id in ("runtime-a", "runtime-b", "runtime-a"):
+                service.start("9", fingerprint_runtime_id=runtime_id)
+                self._wait_status(service, "running")
+                launched[-1].close()
+                self._wait_status(service, "completed")
+                saved = self.profiles.load("9")
+                self.assertEqual(saved["browser"]["fingerprint_runtime_id"], runtime_id)
+                config = resolve_local_chromium_config(saved)
+                self.assertEqual(config.executable_path, binaries[runtime_id].resolve())
+                directories.append(config.user_data_dir)
+
+        self.assertEqual(directories[0], directories[2])
+        self.assertNotEqual(directories[0], directories[1])
+        self.assertTrue(all((folder / "Local State").is_file() for folder in directories))
 
     def _wait_status(self, service, expected: str, profile_id="9") -> dict:
         deadline = time.monotonic() + 3

@@ -136,6 +136,7 @@ export type ProfileConfig = {
     launch_timeout_ms?: number;
     login_mode?: "native" | "playwright";
     fingerprint_mode?: BrowserFingerprintMode;
+    fingerprint_runtime_id?: string;
     fingerprint_seed?: number;
     proxy?: {
       enabled?: boolean;

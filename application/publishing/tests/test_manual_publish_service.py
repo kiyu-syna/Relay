@@ -199,6 +199,29 @@ class ManualPublishServiceTests(unittest.TestCase):
             )
         start.assert_called_once_with("2", job["video_id"])
 
+    def test_scheduled_job_waits_for_a_confirmed_sign_in(self):
+        from core import account_alerts
+
+        future = datetime.now(timezone.utc) + timedelta(hours=1)
+        destination = self.root / "managed.mp4"
+        request = ManualPublishRequest(
+            items=(ManualPublishItem(str(self.video_a), "Caption", future.isoformat()),),
+            targets=(ManualPublishTarget("2", ("tiktok",)),),
+        )
+        with patch("application.publishing.extension_upload_service.get_tracking_download_path",
+                   return_value=str(destination)):
+            result = self.service.submit(request)
+        job = result["jobs"][0]["job"]
+        due = future + timedelta(seconds=1)
+        account_alerts.report_account_issue("2", "tiktok", "comments", "Đang có CAPTCHA.")
+        with patch.object(self.ingest, "start_scheduled_job", return_value=job) as start:
+            self.assertEqual(self.service.run_due_jobs(now=due), 0)
+            start.assert_not_called()
+            self.assertIn("chờ xác minh", self.ingest.jobs.get_job("2", job["video_id"])["last_error"])
+            self.assertTrue(account_alerts.ALERTS.verify("2", "tiktok", account_alerts.verification_hold("2", "tiktok")))
+            self.assertEqual(self.service.run_due_jobs(now=due), 1)
+        start.assert_called_once_with("2", job["video_id"])
+
     def _submit_scheduled(self, hours=1):
         future = datetime.now(timezone.utc) + timedelta(hours=hours)
         destination = self.root / "managed.mp4"

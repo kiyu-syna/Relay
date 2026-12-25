@@ -540,7 +540,7 @@ class DesktopApiTests(unittest.TestCase):
         self.assertEqual(response.json()["runtime"]["runtime_id"], "iron-141")
         install_runtime.assert_called_once_with(r"C:\source\chrome.exe", runtime_id="")
 
-    @patch.object(desktop_api, "install_playwright_chromium_runtime")
+    @patch.object(desktop_api, "install_patchright_chromium_runtime")
     def test_default_chromium_runtime_can_be_installed(self, install_runtime):
         runtime = Mock()
         runtime.to_dict.return_value = {
@@ -550,13 +550,11 @@ class DesktopApiTests(unittest.TestCase):
         }
         install_runtime.return_value = runtime
 
-        response = self.client.post(
-            "/api/browser-runtimes/install-playwright",
-            headers=self.headers,
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["runtime"]["runtime_id"], "chromium-1223")
+        for engine in ("patchright", "playwright"):
+            with self.subTest(engine=engine):
+                response = self.client.post(f"/api/browser-runtimes/install-{engine}", headers=self.headers)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["runtime"]["runtime_id"], "chromium-1223")
 
     def test_local_profile_setup_can_start_and_finish(self):
         self.local_profiles.start.return_value = {

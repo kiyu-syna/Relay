@@ -1,5 +1,5 @@
 from __future__ import annotations
-from core.account_alerts import clear_account_issue, report_account_issue
+from core.account_alerts import account_activity, clear_account_issue, report_account_issue, verification_hold, verification_message
 from profile_automation.uploaders.upload_cooldown import apply_pace_defaults
 
 import json
@@ -457,7 +457,7 @@ class TrackingRuntimeService:
             if not is_mock_worker:
                 watcher_session = PersistentWatcherSession(profile_id, profile, self._api_url())
 
-            if any(source.get("platform") == "douyin" for source in sources):
+            if any(source.get("platform") == "douyin" for source in sources) and not verification_hold(profile_id, "douyin"):
                 gemlogin_id = str(
                     (profile.get("douyin", {}) or {}).get("gemlogin_profile_id") or profile_id
                 )
@@ -748,10 +748,18 @@ class TrackingRuntimeService:
                 for index, source in enumerate(due_sources):
                     if stop_event.is_set():
                         break
+                    source_platform = str(source.get("platform") or "douyin").strip().casefold()
+                    hold = verification_hold(profile_id, source_platform)
+                    if hold:
+                        next_scan_at[source["source_key"]] = time.time() + 15
+                        self._set_state(profile_id, message=verification_message(hold), current_source="")
+                        continue
                     if index > 0:
                         if shared_browser_pump.wait_event(stop_event, 3.0):
                             break
                     source_key = source["source_key"]
+                    if source_needs_browser(source_platform):
+                        account_activity(profile, source_platform, "tracking", source_key)
                     order = source_orders.get(str(source_key), index + 1)
                     try:
                         source_label = worker._source_label(
@@ -783,7 +791,6 @@ class TrackingRuntimeService:
                         source_count=len(sources),
                     )
                     logger.info("[Tiến trình theo dõi] Profile %s đang quét %s.", profile_id, label_text)
-                    source_platform = str(source.get("platform") or "douyin").strip().casefold()
                     watcher_page = (
                         watcher_session.acquire_page(platform=source_platform)
                         if watcher_session is not None and source_needs_browser(source_platform)

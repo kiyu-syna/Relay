@@ -6,7 +6,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import threading
 import uuid
 from dataclasses import asdict, dataclass
@@ -14,9 +13,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from patchright._impl import _driver
+from core.patchright_runtime import sync_playwright
+
 import core.config as config
 from core.runtime_paths import state_dir
-from playwright.sync_api import sync_playwright
 
 
 MANIFEST_NAME = "dyna-runtime.json"
@@ -41,6 +42,8 @@ class BrowserRuntimeInfo:
     executable_sha256: str
     reused: bool = False
     valid: bool = True
+    kind: str = "chromium"
+    version: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -51,6 +54,21 @@ def default_browser_runtime_root() -> Path:
     if local_app_data:
         return Path(local_app_data) / "Dyna" / "browser-runtimes"
     return state_dir() / "browser-runtimes"
+
+
+def browser_file_version(executable: Path) -> str:
+    if os.name == "nt":
+        try:
+            import win32api
+        except ImportError:
+            return ""
+        try:
+            info = win32api.GetFileVersionInfo(str(executable), "\\")
+            high, low = info["FileVersionMS"], info["FileVersionLS"]
+            return ".".join(str(value) for value in (high >> 16, high & 65535, low >> 16, low & 65535))
+        except (win32api.error, KeyError, OSError):
+            pass
+    return ""
 
 
 def _sha256(path: Path) -> str:
@@ -110,7 +128,7 @@ def _validate_source_executable(value: str | os.PathLike) -> Path:
     return executable.resolve()
 
 
-def _playwright_chromium_executable() -> Path:
+def _patchright_chromium_executable() -> Path:
     manager = sync_playwright()
     playwright = manager.start()
     try:
@@ -119,32 +137,37 @@ def _playwright_chromium_executable() -> Path:
         playwright.stop()
 
 
-def install_playwright_chromium_runtime(
+def install_patchright_chromium_runtime(
     *,
     destination_root: str | os.PathLike | None = None,
     download_timeout_seconds: int = 1200,
 ) -> BrowserRuntimeInfo:
-    executable = _playwright_chromium_executable()
-    if not executable.is_file():
-        try:
-            subprocess.run(
-                [sys.executable, "-m", "playwright", "install", "chromium"],
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=max(60, int(download_timeout_seconds)),
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            details = str(getattr(exc, "stderr", "") or exc).strip()
-            raise BrowserRuntimeError(f"Không thể tải Chromium qua Playwright: {details}") from exc
-        executable = _playwright_chromium_executable()
-    if not executable.is_file():
-        raise BrowserRuntimeError("Playwright báo đã cài nhưng không tìm thấy Chromium executable.")
-    return install_browser_runtime(
-        executable,
-        runtime_id=suggested_runtime_id(executable),
-        destination_root=destination_root,
-    )
+    with _INSTALL_LOCK:
+        executable = _patchright_chromium_executable()
+        if not executable.is_file():
+            node, cli = _driver.compute_driver_executable()
+            try:
+                subprocess.run(
+                    [node, cli, "install", "chromium"],
+                    env=_driver.get_driver_env(),
+                    check=True,
+                    capture_output=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=max(60, int(download_timeout_seconds)),
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                details = str(getattr(exc, "stderr", "") or exc).strip()
+                raise BrowserRuntimeError(f"Không thể tải Chromium qua Patchright: {details}") from exc
+            executable = _patchright_chromium_executable()
+        if not executable.is_file():
+            raise BrowserRuntimeError("Patchright báo đã cài nhưng không tìm thấy Chromium executable.")
+        return install_browser_runtime(
+            executable,
+            runtime_id=suggested_runtime_id(executable),
+            destination_root=destination_root,
+        )
 
 
 def _copy_ignore(source_root: Path):
@@ -235,6 +258,8 @@ def verify_browser_runtime(
         executable_sha256=str(manifest.get("executable_sha256") or ""),
         reused=False,
         valid=True,
+        kind=str(manifest.get("kind") or "chromium"),
+        version=browser_file_version(executable),
     )
 
 
@@ -243,12 +268,17 @@ def install_browser_runtime(
     *,
     runtime_id: str = "",
     destination_root: str | os.PathLike | None = None,
+    kind: str = "chromium",
 ) -> BrowserRuntimeInfo:
+    if kind not in {"chromium", "fingerprint_chromium"}:
+        raise BrowserRuntimeError("Loại Chromium runtime không hợp lệ.")
     source = _validate_source_executable(source_executable)
     source_root = source.parent
     destination_base = Path(destination_root or default_browser_runtime_root()).resolve()
     if (source_root / MANIFEST_NAME).is_file():
         existing = verify_browser_runtime(source)
+        if existing.kind != kind:
+            raise BrowserRuntimeError("Executable đã đăng ký khác loại runtime đã chọn.")
         try:
             source_root.resolve().relative_to(destination_base)
         except ValueError as exc:
@@ -275,7 +305,7 @@ def install_browser_runtime(
         if target.exists():
             existing = verify_browser_runtime(target_executable)
             manifest = _load_manifest(target)
-            if str(manifest.get("source_executable_sha256") or "") != source_digest:
+            if existing.kind != kind or str(manifest.get("source_executable_sha256") or "") != source_digest:
                 raise BrowserRuntimeError(
                     f"Runtime {runtime_id} đã tồn tại nhưng không cùng executable nguồn."
                 )
@@ -302,6 +332,7 @@ def install_browser_runtime(
             manifest = {
                 "format": MANIFEST_FORMAT,
                 "runtime_id": runtime_id,
+                "kind": kind,
                 "installed_at": installed_at,
                 "source_executable": str(source),
                 "source_executable_sha256": source_digest,

@@ -40,6 +40,7 @@ class LocalProfileOpenPayload(BaseModel):
 class LocalProfileSetupPayload(LocalProfileOpenPayload):
     executable_path: str = ""
     fingerprint_mode: Literal["system", "fingerprint_chromium"] = "system"
+    fingerprint_runtime_id: str = Field(default="", max_length=64)
 
 
 class LocalProfileCheckPayload(BaseModel):

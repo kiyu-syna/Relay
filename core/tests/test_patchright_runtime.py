@@ -4,13 +4,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from core.playwright_runtime import (
+from core.patchright_runtime import (
     _node_compatible_windows_path,
-    configure_packaged_playwright_driver,
+    configure_packaged_patchright_driver,
+    patch_driver_bundle,
 )
 
 
-class PlaywrightRuntimeTests(unittest.TestCase):
+class PatchrightRuntimeTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows path behavior")
     def test_strips_windows_verbatim_prefix_for_node(self):
         self.assertEqual(
@@ -27,7 +28,7 @@ class PlaywrightRuntimeTests(unittest.TestCase):
         )
 
     def test_packaged_driver_overrides_transport_paths(self):
-        from playwright._impl import _driver, _transport
+        from patchright._impl import _driver, _transport
 
         original_driver = _driver.compute_driver_executable
         original_transport = _transport.compute_driver_executable
@@ -43,9 +44,9 @@ class PlaywrightRuntimeTests(unittest.TestCase):
 
                 with patch.dict(
                     os.environ,
-                    {"DYNA_PLAYWRIGHT_DRIVER_DIR": str(driver_dir)},
+                    {"DYNA_PATCHRIGHT_DRIVER_DIR": str(driver_dir)},
                 ):
-                    resolved = configure_packaged_playwright_driver()
+                    resolved = configure_packaged_patchright_driver()
 
                 self.assertEqual(resolved, (node_path.resolve(), cli_path.resolve()))
                 self.assertEqual(
@@ -63,10 +64,27 @@ class PlaywrightRuntimeTests(unittest.TestCase):
     def test_missing_packaged_driver_fails_with_clear_message(self):
         with tempfile.TemporaryDirectory() as temp_dir, patch.dict(
             os.environ,
-            {"DYNA_PLAYWRIGHT_DRIVER_DIR": temp_dir},
+            {"DYNA_PATCHRIGHT_DRIVER_DIR": temp_dir},
         ):
-            with self.assertRaisesRegex(RuntimeError, "thiếu Playwright driver"):
-                configure_packaged_playwright_driver()
+            with self.assertRaisesRegex(RuntimeError, "thiếu Patchright driver"):
+                configure_packaged_patchright_driver()
+
+    def test_driver_patches_locator_bounds_and_shared_worker_assertion_once(self):
+        nth_check = "partNth < -(currentScopingElements.length - 1)"
+        browser_context_check = '''        const session2 = this._session.createChildSession(sessionId);
+        assert(targetInfo.browserContextId, "targetInfo: " + JSON.stringify(targetInfo, null, 2));'''
+        with tempfile.TemporaryDirectory() as temp_dir:
+            bundle_path = Path(temp_dir) / "coreBundle.js"
+            bundle_path.write_text(f"{nth_check}\n{nth_check}\n{browser_context_check}\n", encoding="utf-8")
+
+            self.assertTrue(patch_driver_bundle(bundle_path))
+            source = bundle_path.read_text(encoding="utf-8")
+            self.assertEqual(source.count("partNth < -currentScopingElements.length"), 2)
+            self.assertLess(
+                source.index('targetInfo.type === "shared_worker"'),
+                source.index("assert(targetInfo.browserContextId"),
+            )
+            self.assertFalse(patch_driver_bundle(bundle_path))
 
 
 if __name__ == "__main__":

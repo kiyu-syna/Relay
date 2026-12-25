@@ -49,7 +49,7 @@
     ],
     "resources": {
       "../build/backend/DynaBackend/": "backend/",
-      "../build/playwright-driver/": "playwright-driver/",
+      "../build/patchright-driver/": "patchright-driver/",
       "../build/ffmpeg/": "ffmpeg/",
       "../build/THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
     },

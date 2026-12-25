@@ -51,6 +51,11 @@ describe("deleting a published post", () => {
       <PlatformMarks platforms={["facebook"]} results={{ facebook: { ...link, removal: "removed" } }} onRemove={onRemove} />,
     );
     expect(screen.queryByRole("button", { name: "Xoá bài trên Facebook" })).toBeNull();
-    expect(screen.getByText("đã xoá")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Đã xoá bài" })).toBeTruthy();
+    rerender(
+      <PlatformMarks platforms={["facebook"]} results={{ facebook: { ...link, removal: "removing" } }} onRemove={onRemove} />,
+    );
+    expect(screen.queryByRole("button", { name: "Xoá bài trên Facebook" })).toBeNull();
+    expect(screen.getByRole("img", { name: "Đang xoá bài…" })).toBeTruthy();
   });
 });

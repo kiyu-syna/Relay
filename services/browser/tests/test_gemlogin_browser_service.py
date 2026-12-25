@@ -1,6 +1,4 @@
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import Mock, patch
 
 from services.browser import gemlogin_browser_service as service
@@ -60,28 +58,7 @@ class GemLoginBrowserServiceTests(unittest.TestCase):
     def setUp(self):
         service._DEBUG_ADDRESS_CACHE.clear()
         service._PROFILE_HEALTH.clear()
-        service._PLAYWRIGHT_PATCH_CHECKED = False
 
-    def test_playwright_patch_detaches_shared_worker_before_context_assertion(self):
-        vulnerable_source = (
-            "before\n"
-            + service._SHARED_WORKER_VULNERABLE_CODE
-            + "\nafter\n"
-        )
-        with tempfile.TemporaryDirectory() as temp_dir:
-            bundle_path = Path(temp_dir) / "coreBundle.js"
-            bundle_path.write_text(vulnerable_source, encoding="utf-8")
-
-            patched = service._patch_playwright_shared_worker_crash(bundle_path)
-            source = bundle_path.read_text(encoding="utf-8")
-
-            self.assertTrue(patched)
-            self.assertIn(service._SHARED_WORKER_PATCH_MARKER, source)
-            self.assertLess(
-                source.index('targetInfo.type === "shared_worker"'),
-                source.index("assert(targetInfo.browserContextId"),
-            )
-            self.assertFalse(service._patch_playwright_shared_worker_crash(bundle_path))
 
     @patch("services.browser.gemlogin_browser_service.close_gemlogin_profile")
     @patch("services.browser.gemlogin_browser_service._start_playwright_connection")

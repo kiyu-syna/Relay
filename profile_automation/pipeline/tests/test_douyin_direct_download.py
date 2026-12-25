@@ -62,7 +62,8 @@ class FakeBridgePage:
             )
         return FakeHandle(True)
 
-    def evaluate(self, expression):
+    def evaluate(self, expression, *, isolated_context):
+        assert not isolated_context
         if "Boolean(" in expression and "__RelayDouyinAutomation" in expression:
             return True
         return None
@@ -95,7 +96,8 @@ class FakeJsonResponse:
 
 
 class FakeSsrPage:
-    def evaluate(self, expression):
+    def evaluate(self, expression, *, isolated_context):
+        assert not isolated_context
         payload = {
             "aweme_detail": {
                 "aweme_id": "123",
@@ -120,7 +122,8 @@ class FakePreflightPage:
     def goto(self, *args, **kwargs):
         return None
 
-    def evaluate(self, expression):
+    def evaluate(self, expression, *, isolated_context):
+        assert not isolated_context
         return None
 
     def is_closed(self):

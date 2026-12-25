@@ -7,11 +7,10 @@ import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime
-from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
-from playwright.sync_api import sync_playwright
+from core.patchright_runtime import sync_playwright
 
 from services.browser.dialogs import answer_browser_dialogs
 from core.errors import BrowserUnavailableError
@@ -21,23 +20,9 @@ _DEBUG_ADDRESS_CACHE: dict[str, str] = {}
 _PROFILE_HEALTH: dict[str, dict] = {}
 _HEALTH_LOCK = threading.RLock()
 _PLAYWRIGHT_OPERATION_LOCK = threading.RLock()
-_PLAYWRIGHT_PATCH_LOCK = threading.Lock()
-_PLAYWRIGHT_PATCH_CHECKED = False
 _LOGGER = logging.getLogger(__name__)
 _WINDOWS_MUTEX_NAME = "Local\\DynaTool.GemLogin.Playwright"
 DEFAULT_CDP_READY_TIMEOUT_SECONDS = 20
-
-_SHARED_WORKER_PATCH_MARKER = "DynaTool: detach unsupported shared workers before context validation."
-_SHARED_WORKER_VULNERABLE_CODE = """        const session2 = this._session.createChildSession(sessionId);
-        assert(targetInfo.browserContextId, \"targetInfo: \" + JSON.stringify(targetInfo, null, 2));"""
-_SHARED_WORKER_FIXED_CODE = f"""        const session2 = this._session.createChildSession(sessionId);
-        // {_SHARED_WORKER_PATCH_MARKER}
-        if (targetInfo.type === \"shared_worker\") {{
-          session2.detach().catch(() => {{
-          }});
-          return;
-        }}
-        assert(targetInfo.browserContextId, \"targetInfo: \" + JSON.stringify(targetInfo, null, 2));"""
 
 _CDP_ERROR_MARKERS = (
     "connect_over_cdp",
@@ -170,66 +155,12 @@ def _stop_playwright_driver(manager, playwright=None) -> None:
     # assumes ``start()`` completed and populated ``_playwright``.  Calling it
     # after a failed start raises AttributeError and leaves the driver task in a
     # bad state.  A successfully started driver is always represented by the
-    # Playwright instance and can be stopped directly.
+    # Patchright instance and can be stopped directly.
     try:
         if playwright is not None:
             playwright.stop()
     except Exception:
         pass
-
-
-def _playwright_core_bundle_path() -> Path:
-    import playwright
-
-    return (
-        Path(playwright.__file__).resolve().parent
-        / "driver"
-        / "package"
-        / "lib"
-        / "coreBundle.js"
-    )
-
-
-def _patch_playwright_shared_worker_crash(bundle_path: Path) -> bool:
-    """Patch a Playwright CDP assertion that crashes on Facebook shared workers."""
-    source = bundle_path.read_text(encoding="utf-8")
-    if _SHARED_WORKER_PATCH_MARKER in source:
-        return False
-    if _SHARED_WORKER_VULNERABLE_CODE not in source:
-        return False
-
-    patched_source = source.replace(
-        _SHARED_WORKER_VULNERABLE_CODE,
-        _SHARED_WORKER_FIXED_CODE,
-        1,
-    )
-    temporary_path = bundle_path.with_suffix(f"{bundle_path.suffix}.dynatool.tmp")
-    temporary_path.write_text(patched_source, encoding="utf-8")
-    os.replace(temporary_path, bundle_path)
-    return True
-
-
-def _ensure_playwright_shared_worker_compatibility() -> None:
-    global _PLAYWRIGHT_PATCH_CHECKED
-    if _PLAYWRIGHT_PATCH_CHECKED:
-        return
-    with _PLAYWRIGHT_PATCH_LOCK:
-        if _PLAYWRIGHT_PATCH_CHECKED:
-            return
-        try:
-            bundle_path = _playwright_core_bundle_path()
-            if _patch_playwright_shared_worker_crash(bundle_path):
-                _LOGGER.info(
-                    "Đã áp dụng bản vá Playwright cho shared_worker Facebook: %s",
-                    bundle_path,
-                )
-        except Exception as exc:
-            _LOGGER.warning(
-                "Không thể kiểm tra bản vá Playwright shared_worker; sẽ thử kết nối bình thường: %s",
-                exc,
-            )
-        finally:
-            _PLAYWRIGHT_PATCH_CHECKED = True
 
 
 def _http_debug_url(debug_address: str) -> str:
@@ -440,7 +371,6 @@ def run_with_gemlogin_recovery(
 
 
 def _start_playwright_connection(debug_address: str):
-    _ensure_playwright_shared_worker_compatibility()
     manager = sync_playwright()
     playwright = None
     try:
@@ -533,7 +463,7 @@ def connected_gemlogin_profile(
                     )
                 else:
                     _LOGGER.warning(
-                        "Playwright driver failed for live Profile %s on attempt %s/%s; "
+                        "Patchright driver failed for live Profile %s on attempt %s/%s; "
                         "starting a fresh driver: %s",
                         profile_id,
                         attempt,

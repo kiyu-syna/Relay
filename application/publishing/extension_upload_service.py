@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from core.account_alerts import AccountVerificationRequired, job_verification_hold, verification_message
 from core.utils import logger
 from application.publishing.posting_pace import PostingPace
 from application.workflows.profile_worker import ProfileWorker, get_tracking_download_path
@@ -414,12 +415,16 @@ class ExtensionUploadService:
             with self._lock:
                 self._threads.pop(key, None)
 
-    def resume_pending_jobs(self) -> int:
+    def resume_pending_jobs(self, *, verification_only: bool = False) -> int:
         """Resume imported jobs that Relay owned before its last shutdown."""
         resumed = 0
         for job in self.jobs.list_jobs(include_terminal=False):
             source_key = str(job.get("source_key") or "")
             if source_key not in INGEST_SOURCE_KEYS:
+                continue
+            if verification_only and job.get("status") != "waiting_verification":
+                continue
+            if job_verification_hold(job):
                 continue
             if str(job.get("status") or "") in {"scheduled", "unscheduled"}:
                 continue
@@ -461,6 +466,10 @@ class ExtensionUploadService:
             return None
         if str(current.get("status") or "") != "scheduled":
             return current
+        hold = job_verification_hold(current)
+        if hold:
+            self.jobs.set_status(str(profile_id), str(video_id), "scheduled", error=verification_message(hold))
+            return None
         download_path = Path(str(current.get("download_path") or ""))
         if not download_path.is_file():
             raise FileNotFoundError("Không còn bản sao video do Relay quản lý cho lịch đăng này.")
@@ -490,6 +499,9 @@ class ExtensionUploadService:
         status = str(current.get("status") or "")
         if not (status.startswith("failed") or status == "cancelled"):
             return current
+        hold = job_verification_hold(current)
+        if hold:
+            raise AccountVerificationRequired(verification_message(hold))
         running = self._threads.get(self._job_key(str(profile_id), str(video_id)))
         if running and running.is_alive():
             # A stopped upload whose browser step has not given up yet: starting again now would do nothing.

@@ -7,10 +7,31 @@ from desktop_backend.schemas import (
     LocalProfileSetupPayload,
 )
 from services.browser.browser_runtime_service import BrowserRuntimeError, list_browser_runtimes
+from services.browser.local_chromium_config import LocalChromiumError
+from services.browser.local_runtime_catalog import local_runtime_catalog, probe_catalog_runtime, register_fingerprint_runtime
 from application.workflows.local_profile_setup_service import LocalProfileSetupError
 
 
 def register_routes(app, context, protected, *, hooks) -> None:
+    @app.get("/api/browser-runtimes/catalog", dependencies=protected)
+    def catalog() -> dict:
+        return {"runtimes": local_runtime_catalog()}
+
+    @app.post("/api/browser-runtimes/fingerprint", dependencies=protected)
+    def add_fingerprint_runtime(payload: BrowserRuntimeInstallPayload) -> dict:
+        try:
+            runtime = register_fingerprint_runtime(payload.source_executable, payload.runtime_id)
+        except (BrowserRuntimeError, LocalChromiumError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "runtime": runtime}
+
+    @app.post("/api/browser-runtimes/{runtime_id}/probe", dependencies=protected)
+    def test_browser_runtime(runtime_id: str) -> dict:
+        try:
+            return probe_catalog_runtime(runtime_id)
+        except (BrowserRuntimeError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.get("/api/browser-runtimes", dependencies=protected)
     def browser_runtimes() -> dict:
         return {"runtimes": list_browser_runtimes()}
@@ -26,10 +47,11 @@ def register_routes(app, context, protected, *, hooks) -> None:
             raise HTTPException(status_code=400, detail=str(exc))
         return {"ok": True, "runtime": runtime.to_dict()}
 
-    @app.post("/api/browser-runtimes/install-playwright", dependencies=protected)
+    @app.post("/api/browser-runtimes/install-playwright", dependencies=protected, include_in_schema=False)
+    @app.post("/api/browser-runtimes/install-patchright", dependencies=protected)
     def install_default_chromium_runtime() -> dict:
         try:
-            runtime = hooks.install_playwright_chromium_runtime()
+            runtime = hooks.install_patchright_chromium_runtime()
         except (BrowserRuntimeError, OSError) as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         return {"ok": True, "runtime": runtime.to_dict()}
@@ -61,6 +83,7 @@ def register_routes(app, context, protected, *, hooks) -> None:
                 executable_path=payload.executable_path,
                 fingerprint_mode=payload.fingerprint_mode,
                 language=payload.language,
+                **({"fingerprint_runtime_id": payload.fingerprint_runtime_id} if payload.fingerprint_runtime_id else {}),
             )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc))

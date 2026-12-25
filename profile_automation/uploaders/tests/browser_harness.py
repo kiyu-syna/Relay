@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from playwright.async_api import async_playwright
+from core.patchright_runtime import async_playwright
 
 from services.browser.async_browser import BrowserSession
 

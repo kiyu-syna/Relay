@@ -1,6 +1,8 @@
 """The Bình luận (comments) page: rules, the comment queue, and reading posts and comments through a profile."""
 from __future__ import annotations
 
+from core.account_alerts import verification_hold, verification_message
+
 from typing import Any
 
 from fastapi import HTTPException
@@ -188,6 +190,9 @@ def register_routes(app, context, protected) -> None:
 
     @app.post("/api/comments/accounts/resume", dependencies=protected)
     def comments_account_resume(payload: AccountPayload) -> dict:
+        hold = verification_hold(payload.profile_id, payload.platform)
+        if hold:
+            raise HTTPException(status_code=409, detail=verification_message(hold))
         _guard(lambda: comments.resume_account(payload.profile_id, payload.platform))
         return {"ok": True}
 

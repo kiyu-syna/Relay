@@ -120,9 +120,9 @@ def _backend_command(port: str) -> tuple[list[str], Path, dict[str, str]]:
     """Program, working folder and extra environment that start the backend."""
     if _frozen():
         program = Path(sys.executable)
-        driver = program.resolve().parent.parent / "playwright-driver"
+        driver = program.resolve().parent.parent / "patchright-driver"
         Path(_start_data_dir()).mkdir(parents=True, exist_ok=True)
-        return [str(program), "--port", port], Path(_start_data_dir()), {"DYNA_PLAYWRIGHT_DRIVER_DIR": str(driver)}
+        return [str(program), "--port", port], Path(_start_data_dir()), {"DYNA_PATCHRIGHT_DRIVER_DIR": str(driver)}
     python = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     program = python if python.exists() else Path(sys.executable)
     return [str(program), "-u", "-m", "desktop_backend.api", "--port", port], ROOT, {}

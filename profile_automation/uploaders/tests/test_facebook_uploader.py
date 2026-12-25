@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from playwright.async_api import async_playwright
+from core.patchright_runtime import async_playwright
 
 from profile_automation.uploaders import facebook_uploader as fb
 from profile_automation.uploaders.base_uploader import POST_URL_KEY, UPLOAD_ERROR_KEY, UploadUnconfirmed
@@ -77,12 +77,12 @@ class ClickTests(PageCase):
             '<div role="button" id="b" onclick="window.hit = (window.hit||0)+1"><span>Lúc khác</span></div>'
         )
         self.assertTrue(await fb._click_visible_text_button(self.page, ("Lúc khác",), timeout_ms=2000))
-        self.assertEqual(await self.page.evaluate("window.hit"), 1)
+        self.assertEqual(await self.page.evaluate("window.hit", isolated_context=False), 1)
 
     async def test_a_disabled_button_is_not_clicked(self):
         await self.show('<div role="button" aria-disabled="true" onclick="window.hit=1"><span>Lúc khác</span></div>')
         self.assertFalse(await fb._click_visible_text_button(self.page, ("Lúc khác",), timeout_ms=600, required=False))
-        self.assertIsNone(await self.page.evaluate("window.hit"))
+        self.assertIsNone(await self.page.evaluate("window.hit", isolated_context=False))
 
     async def test_a_missing_required_text_button_fails(self):
         await self.show("<p>nothing</p>")
@@ -100,7 +100,7 @@ class ClickTests(PageCase):
             '<div role="button" aria-label="Đăng" onclick="window.hit=\'on\'">c</div>'
         )
         await fb._click_aria_button(self.page, ("Đăng", "Post"), timeout_ms=2000)
-        self.assertEqual(await self.page.evaluate("window.hit"), "on")
+        self.assertEqual(await self.page.evaluate("window.hit", isolated_context=False), "on")
 
 
 class ConfirmationTests(PageCase):

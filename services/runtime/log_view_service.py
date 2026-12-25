@@ -239,7 +239,7 @@ def parse_log_entries(lines: list[str], *, id_prefix: str = "") -> list[dict[str
             timestamp = ""
             level = _legacy_level(raw)
             message = raw
-            if raw.startswith(("Traceback", "  File ", "    ", "playwright.")):
+            if raw.startswith(("Traceback", "  File ", "    ", "patchright.", "playwright.")):
                 timestamp = inherited_timestamp
                 level = inherited_level
 
@@ -249,7 +249,7 @@ def parse_log_entries(lines: list[str], *, id_prefix: str = "") -> list[dict[str
         profile_id = _profile_id(message)
         if profile_id:
             inherited_profile = profile_id
-        elif message.startswith(("Traceback", "  File ", "    ", "playwright.")):
+        elif message.startswith(("Traceback", "  File ", "    ", "patchright.", "playwright.")):
             profile_id = inherited_profile
 
         entries.append(

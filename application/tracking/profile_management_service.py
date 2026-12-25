@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import json
 import os
 from application.engagement.first_comment import first_comment_problem, normalize_first_comment
@@ -148,6 +150,17 @@ class ProfileManagementService:
         ).strip().casefold()
         if fingerprint_mode != FINGERPRINT_CHROMIUM_MODE or provider != "local_chromium":
             fingerprint_mode = "system"
+        fingerprint_runtime_id = str(browser.get("fingerprint_runtime_id") or "") if fingerprint_mode == FINGERPRINT_CHROMIUM_MODE else ""
+        if fingerprint_runtime_id and not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", fingerprint_runtime_id):
+            raise ValueError("ID Fingerprint Chromium không hợp lệ.")
+        runtime_profiles = browser.get("fingerprint_runtime_profiles", existing_browser.get("fingerprint_runtime_profiles"))
+        runtime_profiles = {
+            key: {field: entry.get(field) for field in ("user_data_dir", "executable_path", "profile_directory", "fingerprint_seed")}
+            for key, entry in (runtime_profiles.items() if isinstance(runtime_profiles, dict) else ())
+            if re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", key) and isinstance(entry, dict)
+            and Path(str(entry.get("user_data_dir") or "")).is_absolute()
+            and Path(str(entry.get("executable_path") or "")).is_absolute()
+        }
         try:
             fingerprint_seed = browser_fingerprint_seed({
                 "fingerprint_mode": fingerprint_mode,
@@ -179,6 +192,8 @@ class ProfileManagementService:
             "launch_timeout_ms": launch_timeout_ms,
             "login_mode": login_mode,
             "fingerprint_mode": fingerprint_mode,
+            **({"fingerprint_runtime_id": fingerprint_runtime_id} if fingerprint_runtime_id else {}),
+            **({"fingerprint_runtime_profiles": runtime_profiles} if runtime_profiles else {}),
             **({"fingerprint_seed": fingerprint_seed} if fingerprint_seed is not None else {}),
             "proxy": cls._normalize_proxy_config(
                 browser.get("proxy"),

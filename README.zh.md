@@ -12,7 +12,7 @@
 
 [Tiếng Việt](README.md) | [English](README.en.md) | **中文**
 
-工作原理：**通过 Playwright 控制真实浏览器**，不使用 API。
+工作原理：**通过 Patchright 控制真实浏览器**，不使用 API。
 
 界面使用 **Tauri v2（Rust + WebView2 + React）** 编写，**Python** 100% 在本地运行。
 
@@ -61,7 +61,7 @@ https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 ## 主要功能
 
 - **多平台发布**
-  - 使用 Playwright 控制真实浏览器而非调用 API，每个配置文件使用独立的登录会话。
+  - 使用 Patchright 控制真实浏览器而非调用 API，每个配置文件使用独立的登录会话。
   - 发布到 **TikTok**、**YouTube Shorts** 和 **Facebook Reels**，可立即发布或按计划发布。
   - 每个配置文件可单独设置代理（HTTP、HTTPS、SOCKS5），登录和发布都经过代理
 
@@ -88,7 +88,7 @@ https://github.com/user-attachments/assets/4a76c84c-e5e2-40a5-9655-6fe375819331
 
 ### 控制浏览器，而非调用 API
 
-Relay **不会**调用 TikTok、YouTube 或 Facebook 的任何发布 API，无论官方还是非官方。它使用 **Playwright** 控制真实的 Chromium 浏览器，像您手动操作一样使用网页：打开上传页面、选择视频文件、填写文案、点击发布，然后像真人一样等待平台确认。
+Relay **不会**调用 TikTok、YouTube 或 Facebook 的任何发布 API，无论官方还是非官方。它使用 **Patchright** 控制真实的 Chromium 浏览器，像您手动操作一样使用网页：打开上传页面、选择视频文件、填写文案、点击发布，然后像真人一样等待平台确认。
 
 - **无需 API 密钥**，不必注册开发者应用，也不用等待平台审核。
 - 在配置文件的浏览器中**登录一次**即可，会话会保留供下次使用。
@@ -100,7 +100,7 @@ Relay **不会**调用 TikTok、YouTube 或 Facebook 的任何发布 API，无�
 - **硬件参数保持本机真实值**（canvas、WebGL、字体）。
 - **隐藏自动化特征：** 关闭 `AutomationControlled` 和 `--enable-automation`，网站看不到 `navigator.webdriver`。
 - **无头运行时替换 User-Agent** 为普通 Chrome 的标识，不带 `HeadlessChrome`。
-- **登录在本机安装的 Chrome 或 Edge 中完成**，以普通方式打开，登录时 Playwright 不介入。
+- **登录在本机安装的 Chrome 或 Edge 中完成**，以普通方式打开，登录时 Patchright 不介入。
 - **每个配置文件有独立的数据目录**（Cookie、登录会话），指纹在多次运行间保持稳定。
 - **注意：** 同一台电脑上的各配置文件指纹相同。Relay 不是指纹浏览器（antidetect）。
 
@@ -246,7 +246,7 @@ Relay 每次启动时把地址、端口、访问令牌和 PID 写入链接文件
 ## 第三方致谢
 
 - **[Tauri](https://tauri.app/)**：桌面应用框架。
-- **[Playwright](https://playwright.dev/)**：浏览器自动化。
+- **[Patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright-python)**：浏览器自动化。
 
 ---
 

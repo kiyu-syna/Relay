@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from core.account_alerts import AccountVerificationRequired, account_activity, report_account_issue, require_verified_account
+from services.browser.profile_browser_lock import profile_browser_lock
+
 import copy
 import os
 import threading
@@ -91,6 +94,7 @@ class ProfileTestUploadService:
             douyin = profile.get("douyin") or {}
             gemlogin_id = str(douyin.get("gemlogin_profile_id") or profile_id)
             source_platform = str(source.get("platform") or "douyin")
+            require_verified_account(profile_id, source_platform)
             source_name = SOURCE_PLATFORM_NAMES.get(source_platform, source_platform.title())
             self._update(profile_id, status="fetching", message=f"Đang lấy video đầu tiên từ {source_name}.")
             monitor = ProfileWorker(profile)._create_monitor(source)
@@ -142,10 +146,15 @@ class ProfileTestUploadService:
                         platform=key,
                         priority=0,
                     ):
-                        ok = bool(_call_uploader(uploader_class(), video_path, video, profile_for_upload))
+                        with profile_browser_lock(profile_id):
+                            require_verified_account(profile_id, key)
+                            account_activity(profile_for_upload, key, "test_publish", video.aweme_id)
+                            ok = bool(_call_uploader(uploader_class(), video_path, video, profile_for_upload))
                     results[key] = {"ok": ok, "message": "Đăng thành công." if ok else "Đăng thất bại."}
                 except Exception as exc:
                     results[key] = {"ok": False, "message": str(exc)}
+                    if not isinstance(exc, AccountVerificationRequired):
+                        report_account_issue(profile_id, key, "publish", exc)
                 self._update(profile_id, results=results)
 
             succeeded = sum(bool(item.get("ok")) for item in results.values())

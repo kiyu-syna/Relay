@@ -276,11 +276,14 @@ class BrowserCollector:
     @contextmanager
     def session(self, profile_id: str, cancel: threading.Event, *, headed: bool = False) -> Iterator[DouyinPage]:
         import core.config as config
+        from core.account_alerts import require_verified_account
         from services.browser.browser_profile_service import connected_browser_profile, create_background_page
 
         profile = config.load_profile_configs().get(str(profile_id))
         if profile is None:
             raise RuntimeError(f"Không tìm thấy Profile {profile_id}.")
+        if not headed:
+            require_verified_account(profile_id, "douyin")
         if headed:
             profile = {**profile, "browser": {**(profile.get("browser") or {}), "headless": False, "background": False}}
         browser_id = str((profile.get("douyin") or {}).get("gemlogin_profile_id") or profile_id)

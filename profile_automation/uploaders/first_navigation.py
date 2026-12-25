@@ -5,7 +5,7 @@ import time
 import urllib.request
 from typing import Any
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from patchright.sync_api import TimeoutError as PatchrightTimeoutError
 
 from core.utils import logger
 from services.browser.browser_state_snapshot import _devtools_port, log_browser_state
@@ -16,7 +16,7 @@ FIRST_ATTEMPT_SECONDS = 25.0
 def _open_through_chrome(page: Any, url: str, profile: dict, timeout_seconds: float) -> Any:
     """Let Chrome itself open ``url`` in a new tab (the DevTools HTTP endpoint) and return that tab as a page.
 
-    A tab created by Playwright can sit on about:blank with a loading spinner and never take a navigation, while
+    A tab created by Patchright can sit on about:blank with a loading spinner and never take a navigation, while
     Chrome opening the same address on its own loads it at once. The stuck tab is closed only once the new one is
     in hand, so a failure here leaves everything as it was.
     """
@@ -30,9 +30,9 @@ def _open_through_chrome(page: Any, url: str, profile: dict, timeout_seconds: fl
     while time.monotonic() < deadline and fresh is None:
         fresh = next((item for item in context.pages if item not in known), None)
         if fresh is None:
-            page.wait_for_timeout(200)  # keeps Playwright's events flowing
+            page.wait_for_timeout(200)  # keeps Patchright's events flowing
     if fresh is None:
-        raise RuntimeError("Playwright không thấy tab mới do Chrome mở.")
+        raise RuntimeError("Patchright không thấy tab mới do Chrome mở.")
     fresh.wait_for_load_state("commit", timeout=max(1000, int((deadline - time.monotonic()) * 1000)))
     try:
         page.close()
@@ -60,7 +60,7 @@ def goto_with_diagnostics(
     try:
         page.goto(url, wait_until=wait_until, timeout=first_ms)
         return page
-    except PlaywrightTimeoutError as timeout:
+    except PatchrightTimeoutError as timeout:
         log_browser_state(f"{label or 'Trang'}: không tải được trang đầu", page=page, profile=profile, url=url)
         if not profile or first_ms >= timeout_ms:
             raise
@@ -69,5 +69,5 @@ def goto_with_diagnostics(
         except Exception as exc:
             logger.warning("[%s] Mở lại bằng tab do Chrome tạo cũng không được: %s", label or "Trang", exc)
             raise timeout
-        logger.warning("[%s] Tab Playwright bị kẹt ở about:blank; đã chuyển sang tab do Chrome mở.", label or "Trang")
+        logger.warning("[%s] Tab Patchright bị kẹt ở about:blank; đã chuyển sang tab do Chrome mở.", label or "Trang")
         return fresh

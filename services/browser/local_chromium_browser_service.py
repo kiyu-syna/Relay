@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import psutil
-from playwright.sync_api import sync_playwright
+from core.patchright_runtime import sync_playwright
 
 from services.browser.dialogs import answer_browser_dialogs, answer_dialogs
 from services.browser import driver_watchdog, shared_browser_pump
@@ -76,7 +76,7 @@ class LocalPersistentBrowser:
 
 
 class AttachedLocalBrowser:
-    """Browser facade for a second Playwright client attached over local CDP."""
+    """Browser facade for a second Patchright client attached over local CDP."""
 
     is_local_persistent = True
 
@@ -157,7 +157,7 @@ def _wait_for_active_session_attachments(config: LocalChromiumConfig) -> None:
                     attachment_count,
                     config.key,
                 )
-        # Outside the lock and through Playwright, so every attached task stays serviced.
+        # Outside the lock and through Patchright, so every attached task stays serviced.
         shared_browser_pump.sleep(0.3)
 
 
@@ -471,7 +471,7 @@ def _wait_on_any_page(context, milliseconds: int) -> None:
 
 
 def _pump_attachment(browser, milliseconds: int) -> None:
-    """Wait through this thread's own Playwright connection (see shared_browser_pump)."""
+    """Wait through this thread's own Patchright connection (see shared_browser_pump)."""
     for context in browser.contexts:
         _wait_on_any_page(context, milliseconds)
         return
@@ -484,7 +484,7 @@ def _attach_to_running_browser(
     reserve: bool = True,
     endpoint_wait_seconds: float = 0,
 ):
-    """Attach a new Playwright client to the running Chromium.
+    """Attach a new Patchright client to the running Chromium.
 
     ``reserve=False`` is for a caller whose session slot was already counted; that caller then
     releases the slot itself when this returns None.
@@ -527,8 +527,8 @@ def _attach_to_running_browser(
 class _BrowserKeeper(threading.Thread):
     """Launches Chromium and keeps it open until every attached task has finished.
 
-    Playwright's sync API only services a connection while its own thread is inside a Playwright
-    call. This thread does nothing but wait through Playwright, so the tasks attached to the
+    Patchright's sync API only services a connection while its own thread is inside a Patchright
+    call. This thread does nothing but wait through Patchright, so the tasks attached to the
     browser (scan, TikTok, Facebook, YouTube...) never hang on a busy launching thread.
     """
 
@@ -662,7 +662,7 @@ def connected_local_chromium_profile(
             f"{inspection.get('message')} {inspection.get('suggested_action')}".strip()
         )
     # The keeper only holds the browser. Every task, this one included, attaches over CDP, so
-    # nobody depends on the launching thread being busy inside Playwright.
+    # nobody depends on the launching thread being busy inside Patchright.
     attached = _attach_to_running_browser(config, reserve=False, endpoint_wait_seconds=10)
     if attached is None:
         _release_active_session(config)

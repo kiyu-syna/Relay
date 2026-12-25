@@ -6,24 +6,31 @@ $python = Join-Path $projectDir ".venv\Scripts\python.exe"
 $backendDist = Join-Path $desktopDir "build\backend"
 $backendWork = Join-Path $desktopDir "build\pyinstaller"
 $backendSpec = Join-Path $desktopDir "build"
-$playwrightDriverSource = Join-Path $projectDir ".venv\Lib\site-packages\playwright\driver"
-$playwrightDriverOutput = Join-Path $desktopDir "build\playwright-driver"
+$patchrightDriverSource = Join-Path $projectDir ".venv\Lib\site-packages\patchright\driver"
+$patchrightDriverOutput = Join-Path $desktopDir "build\patchright-driver"
 
 if (-not (Test-Path -LiteralPath $python)) {
   throw "Không tìm thấy Python virtual environment: $python"
 }
-if (-not (Test-Path -LiteralPath (Join-Path $playwrightDriverSource "node.exe"))) {
-  throw "Không tìm thấy Playwright driver: $playwrightDriverSource"
+if (-not (Test-Path -LiteralPath (Join-Path $patchrightDriverSource "node.exe"))) {
+  throw "Không tìm thấy Patchright driver: $patchrightDriverSource"
 }
 
 Push-Location $projectDir
 try {
+  # Prepare both driver copies before packaging so an installed app can run from a read-only directory.
+  $driverBundle = Join-Path $patchrightDriverSource "package\lib\coreBundle.js"
+  & $python -c "import sys; from pathlib import Path; from core.patchright_runtime import patch_driver_bundle; patch_driver_bundle(Path(sys.argv[1]))" $driverBundle
+  if ($LASTEXITCODE -ne 0) {
+    throw "Không chuẩn bị được Patchright driver."
+  }
+
   & $python -m PyInstaller --noconfirm --clean --onedir --name DynaBackend `
     --paths $projectDir `
     --add-data "$projectDir\mcp_server\SKILL.md;mcp_server" `
     --add-data "$projectDir\application\processing\dynacut_headless.py;application\processing" `
     --distpath $backendDist --workpath $backendWork `
-    --specpath $backendSpec --collect-all playwright --collect-all rich `
+    --specpath $backendSpec --collect-all patchright --collect-all rich `
     --exclude-module cv2 --exclude-module tkinter --exclude-module _tkinter `
     --exclude-module customtkinter `
     "desktop_backend\api.py"
@@ -34,10 +41,10 @@ try {
   Pop-Location
 }
 
-if (Test-Path -LiteralPath $playwrightDriverOutput) {
-  Remove-Item -LiteralPath $playwrightDriverOutput -Recurse -Force
+if (Test-Path -LiteralPath $patchrightDriverOutput) {
+  Remove-Item -LiteralPath $patchrightDriverOutput -Recurse -Force
 }
-Copy-Item -LiteralPath $playwrightDriverSource -Destination $playwrightDriverOutput -Recurse
+Copy-Item -LiteralPath $patchrightDriverSource -Destination $patchrightDriverOutput -Recurse
 
 # FFmpeg goes into the installer, with its licence: a customer's computer does not have it.
 $ffmpegSource = if ($env:RELAY_FFMPEG_DIR) { $env:RELAY_FFMPEG_DIR } else { "C:\ffmpeg" }
@@ -59,4 +66,4 @@ if ($LASTEXITCODE -ne 0) {
   throw "Không tạo được THIRD_PARTY_NOTICES.txt."
 }
 
-Write-Host "Backend và Playwright driver đã được cập nhật."
+Write-Host "Backend và Patchright driver đã được cập nhật."

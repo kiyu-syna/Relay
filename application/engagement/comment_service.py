@@ -23,7 +23,10 @@ Keeping CAPTCHAs away (learned from how Creator Hub paces accounts):
   to normal; two accounts on the same network meeting a CAPTCHA within 15 minutes rest every account on it.
 """
 from __future__ import annotations
-from core.account_alerts import clear_account_issue, report_account_issue
+from core.account_alerts import (
+    AccountVerificationRequired, account_activity, clear_account_issue, report_account_issue,
+    require_verified_account, verification_hold, verification_message,
+)
 
 import asyncio
 import random
@@ -716,6 +719,9 @@ class CommentService:
     def _wait_reason(self, data: dict, task: dict, settings: dict, now: float) -> tuple[float, str]:
         """(when, why) a pending task has to wait; (0, "") when it may go out now, (0, why) when a person must act first."""
         profile_id, platform, task_id = task["profile_id"], task["platform"], task["id"]
+        hold = verification_hold(profile_id, platform)
+        if hold:
+            return 0, verification_message(hold)
         key = _account_key(profile_id, platform)
         block = data["blocks"].get(key)
         if _block_active(block, now):
@@ -787,6 +793,17 @@ class CommentService:
 
         self.store.update(write)
         clear_account_issue(profile_id, platform, areas=("comments",))
+        self._wake.set()
+
+    def account_verified(self, profile_id: str, platform: str) -> None:
+        key = _account_key(profile_id, platform)
+
+        def write(data):
+            block = data["blocks"].get(key) or {}
+            if block.get("kind") in {"captcha", "verification", "login", "restricted"}:
+                data["blocks"].pop(key, None)
+
+        self.store.update(write)
         self._wake.set()
 
     # -- overview -------------------------------------------------------------------------------------------------
@@ -971,6 +988,7 @@ class CommentService:
                 if task.get("status") == "pending"
                 and _ts(task.get("scheduled_at")) <= now
                 and not _held(data, _account_key(task["profile_id"], task["platform"]), now)
+                and not verification_hold(task["profile_id"], task["platform"])
             ),
             key=lambda task: (not task.get("urgent"), _ts(task.get("scheduled_at"))),
         )
@@ -984,6 +1002,7 @@ class CommentService:
                 if rule.get("enabled")
                 and not rule.get("paused_reason")
                 and not _held(data, _account_key(rule["profile_id"], rule["platform"]), now)
+                and not verification_hold(rule["profile_id"], rule["platform"])
                 and _ts(rule.get("next_run_at")) <= now
             ),
             key=lambda rule: _ts(rule.get("next_run_at")),
@@ -1275,7 +1294,7 @@ class CommentService:
         try:
             try:
                 own, finds, notes = self._discover(rule, skip_unchanged=not dry_run)
-            except ProfileBusy as exc:
+            except (ProfileBusy, AccountVerificationRequired) as exc:
                 if not dry_run:
                     self._finish_rule(rule["id"], error=str(exc), next_in=BUSY_RETRY_SECONDS)
                 raise
@@ -1497,9 +1516,11 @@ class CommentService:
     # -- browser, CAPTCHA and notices -----------------------------------------------------------------------------
     def _run_browser(self, profile_id: str, platform: str, operation, *, pages: int = 2):
         """Run ``operation`` in the profile's browser; a CAPTCHA on the way first asks the person to solve it."""
+        require_verified_account(profile_id, platform)
         waiter = self._captcha_waiter(profile_id, platform)
 
         async def guarded(adapter, page):
+            require_verified_account(profile_id, platform)
             token = captcha_waiter.set(waiter)
             try:
                 return await operation(adapter, page)
@@ -1511,6 +1532,8 @@ class CommentService:
 
     def _captcha_waiter(self, profile_id: str, platform: str):
         async def wait(page) -> bool:
+            report_account_issue(profile_id, platform, "comments", "Nền tảng đang yêu cầu xác minh CAPTCHA.",
+                                 kind="captcha", notify=False)
             seconds = self.captcha_wait_seconds
             if seconds <= 0 or page is None or not self._window_visible(profile_id):
                 return False
@@ -1623,6 +1646,13 @@ class CommentService:
                 return task
             settings = {**DEFAULT_SETTINGS, **(data.get("settings") or {})}
             now = self._now()
+            hold = verification_hold(task["profile_id"], task["platform"])
+            if hold:
+                task.update(error=verification_message(hold), updated_at=_iso(now))
+                account_activity({"id": task["profile_id"]}, task["platform"], "comments", task_id,
+                                 action="deferred", detail=hold["kind"])
+                decision["skip"] = True
+                return task
             if _held(data, _account_key(task["profile_id"], task["platform"]), now):
                 decision["skip"] = True
                 return task
@@ -1670,6 +1700,7 @@ class CommentService:
             self.store.update(lambda data: data["tasks"].get(task_id, {}).update(submitted=True))
 
         async def operation(adapter, page):
+            account_activity(self._load_profile(task["profile_id"]), task["platform"], "comments", task_id)
             return await adapter.send(page, task["post_url"], content, reply_to=reply_to, on_submit=mark_submitted)
 
         label = PLATFORM_LABELS.get(task["platform"], task["platform"])
@@ -1678,6 +1709,8 @@ class CommentService:
             outcome = self._run_browser(task["profile_id"], task["platform"], operation)
         except ProfileBusy as exc:
             return self._finish_task(task_id, "pending", error=str(exc), later=BUSY_RETRY_SECONDS, uncount=True)
+        except AccountVerificationRequired as exc:
+            return self._finish_task(task_id, "pending", error=str(exc), later=0, uncount=True)
         except CommentBlocked as exc:
             self._block(task["profile_id"], task["platform"], exc)
             if self._submitted(task_id):
@@ -1742,6 +1775,8 @@ class CommentService:
             return task
 
         task = self.store.update(write)
+        if status in {"done", "uncertain", "failed"} and task:
+            account_activity({"id": task["profile_id"]}, task["platform"], "comments", task_id, action=status)
         label = PLATFORM_LABELS.get(task.get("platform", ""), task.get("platform", ""))
         if status == "done":
             logger.info("[Bình luận] Đã gửi %s %s (hồ sơ %s)", task.get("kind"), label, task.get("profile_id"))

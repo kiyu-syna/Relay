@@ -75,15 +75,18 @@ export function useBrowserSessions({
     }
   }
 
-  async function startLocalProfile(profile: ProfileConfig, executable?: string, fingerprint = true) {
+  async function startLocalProfile(profile: ProfileConfig, executable?: string, fingerprint = true, runtimeId?: string) {
     await runSessionAction(profile.id, async () => {
       const result = await request<{ state: BrowserProfileSetupState }>(
         `/api/browser-profiles/${profile.id}/initialize`,
         {
           method: "POST",
-          body: executable && fingerprint
-            ? { executable_path: executable, fingerprint_mode: "fingerprint_chromium", language: browserScanLanguage }
-            : { executable_path: executable || "", language: browserScanLanguage },
+          body: {
+            executable_path: executable || "",
+            language: browserScanLanguage,
+            ...(executable && fingerprint ? { fingerprint_mode: "fingerprint_chromium" } : {}),
+            ...(runtimeId ? { fingerprint_runtime_id: runtimeId } : {}),
+          },
           timeoutMs: 1_200_000, // The first profile downloads the browser.
         },
       );

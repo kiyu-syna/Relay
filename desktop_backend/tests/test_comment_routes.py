@@ -69,6 +69,8 @@ def test_manual_task_routes(tmp_path):
 
 
 def test_blocked_account_reads_return_409_and_are_recorded(tmp_path):
+    from core import account_alerts
+
     def blocked(*args, **kwargs):
         raise CommentBlocked("verification", "X đang yêu cầu xác minh")
 
@@ -77,7 +79,10 @@ def test_blocked_account_reads_return_409_and_are_recorded(tmp_path):
     assert response.status_code == 409 and "xác minh" in response.json()["detail"]
     accounts = client.get("/api/comments", headers=headers).json()["accounts"]
     assert accounts[0]["block"]["kind"] == "verification"
-    assert client.post("/api/comments/accounts/resume", headers=headers, json={"profile_id": "5", "platform": "x"}).status_code == 200
+    resume = {"profile_id": "5", "platform": "x"}
+    assert client.post("/api/comments/accounts/resume", headers=headers, json=resume).status_code == 409
+    assert account_alerts.ALERTS.verify("5", "x", account_alerts.verification_hold("5", "x"))
+    assert client.post("/api/comments/accounts/resume", headers=headers, json=resume).status_code == 200
     assert client.get("/api/comments", headers=headers).json()["accounts"] == []
 
 

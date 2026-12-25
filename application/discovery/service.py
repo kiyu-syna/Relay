@@ -19,6 +19,7 @@ from typing import Any, Callable
 from application.discovery.collector import BrowserCollector
 from application.discovery.ranking import Candidate, hourly_rate, load_used_ids
 from application.publishing.douyin_selection_service import DouyinSelectionService
+from core.account_alerts import report_account_issue
 from core.runtime_paths import profile_state_dir, state_dir
 from core.utils import logger
 from services.publishing.video_validation_service import validate_video_file
@@ -610,6 +611,7 @@ class DiscoveryService:
                     return ""
                 raise RuntimeError("Hết thời gian chờ, chưa đăng nhập Douyin.")
             if not page.logged_in():
+                report_account_issue(profile_id, "douyin", "tracking", "Hồ sơ cần đăng nhập Douyin.", kind="login")
                 raise DiscoveryStopped("Profile chưa đăng nhập Douyin. Hãy bấm Đăng nhập Douyin.")
             return self._scan(page)
 
@@ -673,6 +675,8 @@ class DiscoveryService:
             if result.blocked:
                 message = f"Douyin chặn tìm kiếm: {result.blocked}."
                 if "verify" in result.blocked:
+                    report_account_issue(self.settings["profile_id"], "douyin", "tracking", "Douyin yêu cầu xác minh.",
+                                         kind="verification")
                     raise VerificationNeeded(message, keyword, (tab, sort_type, publish_time))
                 raise DiscoveryStopped(message)
             if result.unapplied and not self._cancel.is_set():

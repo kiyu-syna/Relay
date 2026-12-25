@@ -144,7 +144,8 @@ def _extract_douyin_ssr_result(page, aweme_id: str) -> Optional[dict]:
                     initial_state: stringify(window.__INITIAL_STATE__),
                     init_props: stringify(window.__INIT_PROPS__)
                 };
-            }"""
+            }""",
+            isolated_context=False,
         )
     except Exception:
         return None
@@ -171,7 +172,7 @@ def _wait_for_douyin_direct_result(
     timeout_seconds: int = DOUYIN_DIRECT_RESULT_TIMEOUT_SECONDS,
     captured_result: Optional[dict] = None,
 ) -> dict:
-    """Prefer Playwright response and SSR data; no extension is required."""
+    """Prefer Patchright response and SSR data; no extension is required."""
     if _is_valid_download_result(captured_result):
         return dict(captured_result)
 
@@ -190,7 +191,7 @@ def _wait_for_douyin_direct_result(
     if _is_valid_download_result(captured_result):
         return dict(captured_result)
     raise RuntimeError(
-        f"Playwright không tìm được link video {aweme_id} trong response JSON hoặc dữ liệu SSR "
+        f"Patchright không tìm được link video {aweme_id} trong response JSON hoặc dữ liệu SSR "
         f"sau {timeout_seconds} giây."
     )
 
@@ -200,13 +201,14 @@ def _try_douyin_extension_result(
     aweme_id: str,
     timeout_seconds: int = DOUYIN_EXTENSION_FALLBACK_TIMEOUT_SECONDS,
 ) -> Optional[dict]:
-    """Use the bridge only when direct Playwright extraction did not return a URL."""
+    """Use the bridge only when direct Patchright extraction did not return a URL."""
     try:
         health = page.evaluate(
             """() => Boolean(
                 window.__RelayDouyinAutomation &&
                 typeof window.__RelayDouyinAutomation.getByAwemeId === 'function'
-            )"""
+            )""",
+            isolated_context=False,
         )
     except Exception:
         return None
@@ -214,7 +216,7 @@ def _try_douyin_extension_result(
         return None
 
     try:
-        page.evaluate("() => window.__RelayDouyinAutomation.rescan()")
+        page.evaluate("() => window.__RelayDouyinAutomation.rescan()", isolated_context=False)
     except Exception:
         pass
 
@@ -303,6 +305,7 @@ def check_douyin_direct_download(
                     try { return bridge.health(); }
                     catch (_) { return null; }
                 }""",
+                isolated_context=False,
             )
             version = str(health.get("version") or "") if isinstance(health, dict) else ""
             extension_ready = bool(
@@ -358,6 +361,7 @@ def check_douyin_direct_download(
                     try { return bridge.health(); }
                     catch (_) { return null; }
                 }""",
+                isolated_context=False,
             )
             version = str(health.get("version") or "") if isinstance(health, dict) else ""
             extension_ready = bool(
@@ -542,7 +546,7 @@ def _download_douyin_video_direct_once(
     api_url: str = config.API_URL,
     profile_config: Optional[dict] = None,
 ) -> Optional[str]:
-    """Download from feed/Playwright data, with the extension as an optional fallback."""
+    """Download from feed/Patchright data, with the extension as an optional fallback."""
     save_path = get_tracking_download_path(
         profile_id, video.aweme_id, (profile_config or {}).get("save_dir")
     )

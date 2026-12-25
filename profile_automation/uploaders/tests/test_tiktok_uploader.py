@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-from playwright.async_api import async_playwright
+from core.patchright_runtime import async_playwright
 
 from profile_automation.uploaders import tiktok_uploader
 from profile_automation.uploaders.base_uploader import (
@@ -99,7 +99,7 @@ class PageHelperTests(PageCase):
             '<button onclick="window.cancelled=1">Cancel</button><button>Exit</button></div>'
         )
         self.assertTrue(await tiktok_uploader._cancel_exit_prompt(self.page))
-        self.assertEqual(await self.page.evaluate("window.cancelled"), 1)
+        self.assertEqual(await self.page.evaluate("window.cancelled", isolated_context=False), 1)
 
     async def test_no_exit_prompt_means_nothing_is_clicked(self):
         await self.show("<p>form</p>")
@@ -108,7 +108,7 @@ class PageHelperTests(PageCase):
     async def test_the_post_now_prompt_is_accepted(self):
         await self.show('<div role="dialog"><button onclick="window.now=1">Post now</button></div>')
         await tiktok_uploader._confirm_post_while_checking(self.page, timeout_seconds=3)
-        self.assertEqual(await self.page.evaluate("window.now"), 1)
+        self.assertEqual(await self.page.evaluate("window.now", isolated_context=False), 1)
 
     async def test_the_caption_is_typed_with_hashtags_as_tiktok_expects(self):
         await self.show('<div class="notranslate" contenteditable="true" style="min-height:30px"></div>')
@@ -432,6 +432,9 @@ class TikTokUploaderInBrowserTests(unittest.IsolatedAsyncioTestCase):
                 ok = await tiktok_uploader.TikTokUploader().upload(video, video_with(), self.profile)
         self.assertFalse(ok)
         self.assertIn("CAPTCHA", self.profile[UPLOAD_ERROR_KEY])
+        from core.account_alerts import verification_hold
+
+        self.assertEqual(verification_hold(self.profile["id"], "tiktok")["kind"], "captcha")
         self.assertEqual(self.posted, [])
 
 

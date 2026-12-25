@@ -171,7 +171,7 @@ def classify_local_chromium_error(error: object) -> str:
         return "browser_closed"
     if any(marker in normalized for marker in ("timeout", "timed out", "thời gian chờ")):
         return "launch_timeout"
-    if "playwright" in normalized and any(
+    if any(engine in normalized for engine in ("patchright", "playwright")) and any(
         marker in normalized for marker in ("driver", "connection closed", "pipe")
     ):
         return "playwright_driver"
@@ -186,7 +186,7 @@ def local_chromium_recovery_action(error: object) -> str:
         "runtime_mismatch": "Chọn đúng phiên bản Iron/Chromium của bản sao GemLogin.",
         "browser_closed": "Kiểm tra bản sao Profile rồi thử chế độ an toàn.",
         "launch_timeout": "Đóng tiến trình Chromium còn treo rồi thử lại.",
-        "playwright_driver": "Khởi động lại Relay để tạo lại Playwright driver.",
+        "playwright_driver": "Khởi động lại Relay để tạo lại Patchright driver.",
         "unknown": "Kiểm tra runtime và tạo lại bản sao nếu lỗi lặp lại.",
     }[classify_local_chromium_error(error)]
 
@@ -388,6 +388,14 @@ def _resolve_local_chromium_config(
         raise LocalChromiumError(f"User Data Directory không tồn tại: {user_data_dir}")
     if fingerprint_seed is not None:
         executable_path = resolve_fingerprint_executable(executable_value)
+        runtime_id = str(browser.get("fingerprint_runtime_id") or "")
+        runtime_profiles = browser.get("fingerprint_runtime_profiles") or {}
+        binding = runtime_profiles.get(runtime_id) if isinstance(runtime_profiles, dict) and runtime_id else None
+        if binding and (
+            Path(binding["executable_path"]).resolve() != executable_path
+            or Path(binding["user_data_dir"]).resolve() != user_data_dir.resolve()
+        ):
+            raise LocalChromiumError("Hồ sơ và executable không khớp với phiên bản Fingerprint Chromium đã lưu.")
     elif not executable_path.is_file():
         replacement = _replacement_stock_browser(executable_path)
         if replacement is None:

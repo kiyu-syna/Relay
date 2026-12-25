@@ -9,6 +9,7 @@ import asyncio
 import re
 import time
 
+from core.account_alerts import report_account_issue
 from core.utils import logger
 from profile_automation.async_browser_utils import (
     goto_with_diagnostics,
@@ -492,6 +493,7 @@ class TikTokUploader(AsyncUploader):
 
         progress(4, "Đang kiểm tra CAPTCHA.")
         if await is_captcha_present(page):
+            report_account_issue(ctx.profile_id, "tiktok", "publish", "TikTok đang yêu cầu xác minh CAPTCHA.", kind="captcha")
             progress(4, "Phát hiện CAPTCHA; đang chờ người dùng xử lý.", level="warning")
             waited = 0
             while await is_captcha_present(page):

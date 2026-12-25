@@ -4,6 +4,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from services.browser import driver_watchdog
 from services.browser.driver_watchdog import DriverExited, DriverWatchdog
@@ -86,6 +87,18 @@ class DriverWatchdogTests(unittest.TestCase):
         process.returncode = 1
         self.assertEqual(dog.check(), 0)
 
+    def test_unregister_during_diagnostics_skips_the_stale_interrupt(self):
+        injected = []
+        dog = DriverWatchdog(poll_seconds=60, inject=lambda thread_id: injected.append(thread_id) or True)
+        dog._thread = threading.current_thread()  # no background round: only the explicit check below acts
+        playwright, process = fake_playwright()
+        token = dog.register(playwright, "x")
+        with patch("services.integrations.diagnostic_artifact_service.record_browser_diagnostic",
+                   side_effect=lambda **_: dog.unregister(token)):
+            process.returncode = 1
+            self.assertEqual(dog.check(), 0)
+        self.assertEqual(injected, [])
+
     def test_a_playwright_without_a_process_is_ignored(self):
         self.assertIsNone(DriverWatchdog().register(SimpleNamespace(), "x"))
 
@@ -93,7 +106,7 @@ class DriverWatchdogTests(unittest.TestCase):
         self.assertFalse(issubclass(DriverExited, Exception))
 
     def test_driver_stderr_goes_to_a_file(self):
-        from playwright._impl import _transport
+        from patchright._impl import _transport
 
         original = _transport._get_stderr_fileno
         try:

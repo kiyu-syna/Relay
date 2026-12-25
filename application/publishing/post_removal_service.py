@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from core.account_alerts import AccountVerificationRequired, account_activity, report_account_issue, require_verified_account
 import threading
 from datetime import datetime, timezone
 
@@ -47,6 +48,7 @@ class PostRemovalService:
         platform = str(platform or "").strip().lower()
         if platform not in REMOVABLE_PLATFORMS:
             raise ValueError("Relay chưa xoá được bài trên nền tảng này.")
+        require_verified_account(profile_id, platform)
         job = self.jobs.get_job(profile_id, video_id)
         if job is None:
             raise KeyError(f"{profile_id}:{video_id}")
@@ -84,10 +86,14 @@ class PostRemovalService:
         try:
             browser_lock = profile_browser_lock(profile_id)
             with browser_lock:
+                require_verified_account(profile_id, platform)
+                account_activity(profile, platform, "post_removal", video_id)
                 self._runner(profile, profile_id, platform, url, posted_after)
             logger.info("[Xoá bài][Profile %s] Đã xoá bài %s: %s", profile_id, platform, url)
         except Exception as exc:  # noqa: BLE001 - every failure must reach the person
             outcome, error = "failed", str(exc).split("\n")[0][:300]
+            if not isinstance(exc, AccountVerificationRequired):
+                report_account_issue(profile_id, platform, "post_removal", error)
             logger.warning("[Xoá bài][Profile %s] Không xoá được bài %s %s: %s", profile_id, platform, url, error)
         finally:
             try:

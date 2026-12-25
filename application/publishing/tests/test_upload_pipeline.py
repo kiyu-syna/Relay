@@ -102,6 +102,20 @@ _PATCHES = (
 
 
 class UploadPipelineTests(unittest.TestCase):
+    def test_verification_holds_only_its_platform_before_the_uploader_runs(self):
+        from core.account_alerts import report_account_issue
+
+        held = _ResultUploader()
+        allowed = _ResultUploader()
+        pipe = _fast_pipeline(tiktok=held, facebook=allowed)
+        report_account_issue("held-test", "tiktok", "comments", "Đang có CAPTCHA.")
+        results = pipe.run("video.mp4", SimpleNamespace(aweme_id="wait-42"), {
+            "id": "held-test", "tiktok": {"enabled": True}, "facebook": {"enabled": True},
+        })
+        self.assertEqual(results, {"tiktok": "waiting_verification", "facebook": True})
+        self.assertFalse(held.profile_ids)
+        self.assertEqual(len(allowed.profile_ids), 1)
+
     @patch("application.publishing.upload_pipeline.workload_slot", return_value=nullcontext())
     def test_unconfirmed_publish_is_reported_as_failure(self, _workload_slot):
         pipeline = UploadPipeline()

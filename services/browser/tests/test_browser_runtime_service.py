@@ -8,7 +8,7 @@ from services.browser.browser_runtime_service import (
     BrowserRuntimeError,
     MANIFEST_NAME,
     install_browser_runtime,
-    install_playwright_chromium_runtime,
+    install_patchright_chromium_runtime,
     list_browser_runtimes,
     verify_browser_runtime,
 )
@@ -29,7 +29,7 @@ class BrowserRuntimeServiceTests(unittest.TestCase):
     def _flat_runtime(self, root: Path) -> Path:
         source = root / "chromium-1223" / "chrome-win64"
         source.mkdir(parents=True)
-        (source / "chrome.exe").write_bytes(b"playwright-chromium")
+        (source / "chrome.exe").write_bytes(b"chromium")
         (source / "chrome.dll").write_bytes(b"chrome-dll")
         (source / "icudtl.dat").write_bytes(b"icu")
         (source / "resources.pak").write_bytes(b"resources")
@@ -118,19 +118,37 @@ class BrowserRuntimeServiceTests(unittest.TestCase):
             self.assertEqual(rows[0]["runtime_id"], "iron-141")
             self.assertTrue(rows[0]["valid"])
 
-    def test_playwright_runtime_installs_flat_chromium_layout(self):
+    def test_patchright_runtime_installs_flat_chromium_layout(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = self._flat_runtime(root)
             with patch(
-                "services.browser.browser_runtime_service._playwright_chromium_executable",
+                "services.browser.browser_runtime_service._patchright_chromium_executable",
                 return_value=source,
             ):
-                result = install_playwright_chromium_runtime(
+                result = install_patchright_chromium_runtime(
                     destination_root=root / "managed"
                 )
 
             self.assertEqual(result.runtime_id, "chromium-1223")
+            self.assertTrue(Path(result.executable_path).is_file())
+
+    @patch("services.browser.browser_runtime_service.subprocess.run")
+    @patch("services.browser.browser_runtime_service._driver")
+    @patch("services.browser.browser_runtime_service._patchright_chromium_executable")
+    def test_missing_chromium_runs_the_selected_patchright_driver(self, executable, driver, run):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            missing = root / "missing" / "chrome.exe"
+            executable.side_effect = [missing, self._flat_runtime(root)]
+            driver.compute_driver_executable.return_value = ("bundled/node.exe", "bundled/package/cli.js")
+            driver.get_driver_env.return_value = {"PLAYWRIGHT_BROWSERS_PATH": ""}
+
+            result = install_patchright_chromium_runtime(destination_root=root / "managed")
+
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0], ["bundled/node.exe", "bundled/package/cli.js", "install", "chromium"])
+            self.assertEqual(run.call_args.kwargs["env"], driver.get_driver_env.return_value)
             self.assertTrue(Path(result.executable_path).is_file())
 
 

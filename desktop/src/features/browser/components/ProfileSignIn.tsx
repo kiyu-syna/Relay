@@ -5,6 +5,7 @@ import type { PlatformKey, ProfileConfig } from "../../../shared/types";
 import { PUBLISH_PLATFORMS } from "../constants";
 import type { useBrowserAutomation } from "../hooks/useBrowserAutomation";
 import { hasCompleteLocalBrowser, loginStatusLabel, loginStatusTone, providerOf } from "../utils/profile";
+import { ProfileRuntimePanel } from "./ProfileRuntimePanel";
 
 export type BrowserAutomation = ReturnType<typeof useBrowserAutomation>;
 
@@ -122,6 +123,7 @@ export function ProfileBrowserPath({ browser, editorProfile }: SignInProps) {
           {l("Đổi trình duyệt…", "Change browser…", "更换浏览器…")}
         </button>
       </div>
+      <ProfileRuntimePanel browser={browser} profile={profile} disabled={busy} />
     </div>
   );
 }

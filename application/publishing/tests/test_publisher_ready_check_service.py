@@ -1,10 +1,13 @@
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from application.tracking.profile_management_service import ProfileManagementService
 from application.publishing.publisher_ready_check_service import PublisherReadyCheckService
+from core.account_alerts import report_account_issue, verification_hold
 
 
 class PublisherReadyCheckServiceTests(unittest.TestCase):
@@ -55,6 +58,20 @@ class PublisherReadyCheckServiceTests(unittest.TestCase):
         self.assertFalse(checked["ready"])
         self.assertIn("hết phiên", checked["message"])
         self.assertEqual(checked["checks"][0]["status"], "login_required")
+
+    def test_new_hold_blocks_a_cached_ready_result_until_a_live_recheck(self):
+        ready = {"status": "ready", "ready": True, "message": "Sẵn sàng."}
+        browser = SimpleNamespace(contexts=[object()])
+        with patch("application.publishing.publisher_ready_check_service.connected_browser_profile", return_value=nullcontext(browser)), \
+             patch("application.publishing.publisher_ready_check_service.create_background_page", return_value=object()), \
+             patch.object(self.service, "_inspect_platform_page", return_value=ready) as probe:
+            self.assertTrue(self.service.ensure_ready("2", ("tiktok",))["ready"])
+            report_account_issue("2", "tiktok", "comments", "Đang có CAPTCHA.")
+            self.assertFalse(self.service.ensure_ready("2", ("tiktok",))["ready"])
+            probe.assert_called_once()
+            self.assertTrue(self.service.recheck_account("2", "tiktok")["ready"])
+            self.assertIsNone(verification_hold("2", "tiktok"))
+            self.assertEqual(probe.call_count, 2)
 
     def test_x_and_instagram_are_checked_on_their_own_pages(self):
         profile = self.profiles.load("2")

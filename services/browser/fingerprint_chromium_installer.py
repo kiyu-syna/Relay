@@ -85,9 +85,11 @@ def ensure_fingerprint_chromium(
         _extract(archive, unpacked)
         if _find_executable(unpacked) is None:
             raise FingerprintChromiumError("Gói Fingerprint Chromium không có chrome.exe.")
-        if final.exists():
-            shutil.rmtree(final, ignore_errors=True)
-        shutil.move(str(unpacked), str(final))
+        try:
+            unpacked.rename(final)
+        except OSError as exc:
+            if installed_executable(runtime_root) is None:
+                raise FingerprintChromiumError("Không lưu được bản Fingerprint Chromium trong thư mục runtime.") from exc
     installed = _find_executable(final)
     if installed is None:
         raise FingerprintChromiumError("Không tìm thấy chrome.exe sau khi giải nén.")

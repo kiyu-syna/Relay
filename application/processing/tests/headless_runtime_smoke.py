@@ -1,6 +1,6 @@
 """Isolated integration smoke: real DynaCut backend/UI, a fake Relay, no edits or paid calls.
 
-Run from Relay with its Python. Requires a built DynaCut checkout and Playwright's Chromium.
+Run from Relay with its Python. Requires a built DynaCut checkout and Patchright's Chromium.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from services.integrations.dynacut_runtime import locate_runtime
 
 
 def main():
-    from playwright.sync_api import sync_playwright
+    from core.patchright_runtime import sync_playwright
     import psutil
     paths = locate_runtime()
     reports = []

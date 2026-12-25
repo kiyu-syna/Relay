@@ -6,7 +6,7 @@ import threading
 import time
 from contextlib import ExitStack
 
-from playwright.sync_api import Response
+from patchright.sync_api import Response
 
 from application.tracking.sources import tracking_source_key
 from core.utils import console, logger

@@ -308,6 +308,7 @@ export function jobLabel(
         downloading: l("Đang tải", "Downloading", "正在下载"),
         downloaded: l("Đã tải", "Downloaded", "已下载"),
         uploading: l("Đang đăng", "Publishing", "正在发布"),
+        waiting_verification: l("Chờ xác minh", "Awaiting verification", "等待验证"),
         processing: l("Đang xử lý video", "Processing video", "正在处理视频"),
         completed: l("Hoàn tất", "Completed", "已完成"),
         cancelled: l("Đã hủy", "Cancelled", "已取消"),

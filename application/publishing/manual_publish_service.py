@@ -8,11 +8,13 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 import core.config as app_config
+from core import account_alerts
 
 from application.publishing.cover_validation import validate_cover_image
 from profile_automation.uploaders.photo_post import PHOTO_PLATFORMS, validate_photos
 from core.utils import logger
 from application.publishing.extension_upload_service import (
+    INGEST_SOURCE_KEYS,
     LOCAL_SOURCE_KEY,
     LOCAL_SOURCE_LABEL,
     SUPPORTED_PLATFORMS,
@@ -20,6 +22,7 @@ from application.publishing.extension_upload_service import (
     ExtensionUploadService,
 )
 from application.publishing.publisher_ready_check_service import PublisherReadyCheckService
+from core.account_alerts import job_verification_hold, verification_hold, verification_message
 
 
 READY_CHECK_PREFLIGHT = timedelta(minutes=10)
@@ -401,13 +404,25 @@ class ManualPublishService:
         started = 0
         candidates: list[dict[str, Any]] = []
         missed: list[dict[str, Any]] = []
+        resume_verified = False
         for job in self.ingest.jobs.list_jobs(include_terminal=False):
+            if (job.get("status") == "waiting_verification" and not job.get("active")
+                    and job.get("source_key") in INGEST_SOURCE_KEYS and not job_verification_hold(job)):
+                resume_verified = True
             if str(job.get("source_key") or "") != LOCAL_SOURCE_KEY:
                 continue
             if str(job.get("status") or "") != "scheduled" or job.get("active"):
                 continue
             scheduled = self._scheduled_datetime(str(job.get("scheduled_at") or ""))
             if scheduled is None or scheduled > current + READY_CHECK_PREFLIGHT:
+                continue
+            hold = job_verification_hold(job)
+            if hold:
+                error = verification_message(hold)
+                if job.get("last_error") != error:
+                    self.ingest.jobs.set_status(job["profile_id"], job["video_id"], "scheduled", error=error)
+                    account_alerts.ALERTS.event(job["profile_id"], hold["platform"], "deferred",
+                                                area="publish", task_id=job["video_id"], detail=hold["kind"])
                 continue
             (missed if scheduled < current - MISSED_GRACE else candidates).append(job)
         if missed:
@@ -423,7 +438,11 @@ class ManualPublishService:
                     if hold is not None:
                         self.ingest.postpone(profile_id, video_id, hold)
                         continue
-                platforms = self._awake(profile_id, (str(item) for item in job.get("enabled_platforms") or ()))
+                platforms = self._awake(profile_id, (
+                    str(item) for item in job.get("enabled_platforms") or ()
+                    if not verification_hold(profile_id, str(item))
+                    and ((job.get("platforms") or {}).get(item) or {}).get("status") not in {"success", "skipped"}
+                ))
                 if not platforms:
                     continue  # resting now, awake again by its time
                 readiness = self.ready_check.ensure_ready(
@@ -468,6 +487,8 @@ class ManualPublishService:
                     )
                 except Exception:
                     pass
+        if resume_verified:
+            started += self.ingest.resume_pending_jobs(verification_only=True)
         return started
 
     def start_scheduler(self) -> bool:

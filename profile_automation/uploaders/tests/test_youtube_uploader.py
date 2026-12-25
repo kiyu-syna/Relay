@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-from playwright.async_api import async_playwright
+from core.patchright_runtime import async_playwright
 
 from profile_automation.uploaders import youtube_uploader as module
 from profile_automation.uploaders.base_uploader import (
@@ -114,7 +114,7 @@ class ConfirmationTests(PageCase):
         with patch.object(module, "SAVE_RETRY_SECONDS", 1):
             signal = await module._wait_for_youtube_publish_confirmation(self.page, timeout_seconds=15)
         self.assertEqual(signal, "visibility_step_closed")
-        self.assertEqual(await self.page.evaluate("window.presses"), 1)
+        self.assertEqual(await self.page.evaluate("window.presses", isolated_context=False), 1)
 
     async def test_the_wait_gives_up_with_an_empty_signal(self):
         await self.show('<tp-yt-paper-radio-button name="PUBLIC">Public</tp-yt-paper-radio-button>')
@@ -131,12 +131,12 @@ class VisibilityTests(PageCase):
     async def test_selects_exact_public_radio_and_confirms_checked_state(self):
         await self.show(self.RADIO.format(checked="false"))
         await module._select_public_visibility(self.page, timeout_seconds=3)
-        self.assertEqual(await self.page.evaluate("window.clicks"), 1)
+        self.assertEqual(await self.page.evaluate("window.clicks", isolated_context=False), 1)
 
     async def test_already_public_does_not_click_again(self):
         await self.show(self.RADIO.format(checked="true"))
         await module._select_public_visibility(self.page, timeout_seconds=3)
-        self.assertIsNone(await self.page.evaluate("window.clicks"))
+        self.assertIsNone(await self.page.evaluate("window.clicks", isolated_context=False))
 
     async def test_a_missing_public_option_times_out(self):
         await self.show("<p>nothing</p>")
@@ -153,7 +153,7 @@ class AdvanceTests(PageCase):
         )
         progress = Mock()
         await module._advance_to_visibility_step(self.page, progress)
-        self.assertEqual(await self.page.evaluate("window.n"), 3)
+        self.assertEqual(await self.page.evaluate("window.n", isolated_context=False), 3)
         self.assertEqual(progress.call_count, 3)
 
     async def test_stops_immediately_when_already_on_visibility_step(self):
@@ -162,12 +162,12 @@ class AdvanceTests(PageCase):
             '<tp-yt-paper-radio-button name="PUBLIC" aria-disabled="false">p</tp-yt-paper-radio-button>'
         )
         await module._advance_to_visibility_step(self.page)
-        self.assertIsNone(await self.page.evaluate("window.n"))
+        self.assertIsNone(await self.page.evaluate("window.n", isolated_context=False))
 
     async def test_the_survey_card_over_next_is_dismissed(self):
         await self.show('<button onclick="this.remove(); window.dismissed=1">No thanks</button>')
         await module._dismiss_youtube_popups(self.page)
-        self.assertEqual(await self.page.evaluate("window.dismissed"), 1)
+        self.assertEqual(await self.page.evaluate("window.dismissed", isolated_context=False), 1)
 
 
 class WaitForChecksTests(unittest.IsolatedAsyncioTestCase):

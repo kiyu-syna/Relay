@@ -9,16 +9,22 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from playwright.sync_api import sync_playwright
+from core import account_alerts
+from core.patchright_runtime import sync_playwright
 from core.runtime_paths import state_dir
 
 from services.browser.fingerprint_traits import profile_fingerprint_args
-from services.browser.fingerprint_chromium_installer import FingerprintChromiumError, ensure_fingerprint_chromium
+from services.browser.fingerprint_chromium_installer import (
+    RUNTIME_ID, FingerprintChromiumError, ensure_fingerprint_chromium, installed_executable,
+)
 from services.browser.browser_runtime_service import (
-    install_playwright_chromium_runtime,
+    BrowserRuntimeError,
+    install_patchright_chromium_runtime,
     list_browser_runtimes,
     verify_browser_runtime,
 )
+from services.browser.local_runtime_catalog import resolve_catalog_runtime
+from services.browser.profile_browser_lock import profile_browser_lock
 from services.browser.local_chromium_recovery import (
     _browser_processes_using,
 )
@@ -206,7 +212,7 @@ class LocalProfileSetupService:
         )
         if runtimes:
             return Path(str(runtimes[0]["executable_path"])).resolve()
-        runtime = install_playwright_chromium_runtime(destination_root=self.runtime_root)
+        runtime = install_patchright_chromium_runtime(destination_root=self.runtime_root)
         return Path(runtime.executable_path).resolve()
 
     def start(
@@ -215,11 +221,14 @@ class LocalProfileSetupService:
         *,
         executable_path: str = "",
         fingerprint_mode: str = "system",
+        fingerprint_runtime_id: str = "",
         language: str = "vi",
     ) -> dict[str, Any]:
         profile_id = self.profiles.normalize_profile_id(profile_id)
         profile = self.profiles.load(profile_id)
         current_browser = dict(profile.get("browser") or {})
+        if fingerprint_runtime_id:
+            return self._start_fingerprint_runtime(profile_id, profile, fingerprint_runtime_id, language)
         if fingerprint_mode != FINGERPRINT_CHROMIUM_MODE and not str(executable_path or "").strip():
             # A new browser is Fingerprint Chromium unless one was picked by hand.
             try:
@@ -227,6 +236,7 @@ class LocalProfileSetupService:
             except FingerprintChromiumError as exc:
                 raise LocalProfileSetupError(str(exc)) from exc
             fingerprint_mode = FINGERPRINT_CHROMIUM_MODE
+            fingerprint_runtime_id = RUNTIME_ID
         if fingerprint_mode == FINGERPRINT_CHROMIUM_MODE:
             try:
                 executable = resolve_fingerprint_executable(executable_path)
@@ -244,6 +254,7 @@ class LocalProfileSetupService:
                 launch_timeout_ms=60_000,
                 language=language,
                 fingerprint_seed=seed if seed is not None else secrets.randbelow(0xFFFFFFFF) + 1,
+                fingerprint_runtime_id=fingerprint_runtime_id,
             )
         current_user_data_value = str(current_browser.get("user_data_dir") or "").strip()
         if (
@@ -272,6 +283,45 @@ class LocalProfileSetupService:
             language=language,
         )
 
+    def _start_fingerprint_runtime(self, profile_id: str, profile: dict, runtime_id: str, language: str) -> dict:
+        runtime_id = runtime_id.strip().casefold()
+        try:
+            if runtime_id == RUNTIME_ID and installed_executable(self.runtime_root) is None:
+                ensure_fingerprint_chromium(self.runtime_root)
+            executable, kind = resolve_catalog_runtime(runtime_id, self.runtime_root)
+            if kind != FINGERPRINT_CHROMIUM_MODE:
+                raise LocalProfileSetupError("Hãy chọn một bản Fingerprint Chromium.")
+            executable = resolve_fingerprint_executable(str(executable))
+        except (BrowserRuntimeError, FingerprintChromiumError, LocalChromiumError) as exc:
+            raise LocalProfileSetupError(str(exc)) from exc
+        browser = dict(profile.get("browser") or {})
+        previous = dict((browser.get("fingerprint_runtime_profiles") or {}).get(runtime_id) or {})
+        if browser_fingerprint_seed(browser) is not None and Path(browser.get("executable_path") or "").resolve() == executable:
+            previous = browser
+        matching_runtime = previous.get("executable_path") and Path(previous["executable_path"]).resolve() == executable
+        target = (
+            Path(previous["user_data_dir"])
+            if matching_runtime and previous.get("user_data_dir")
+            else (self.profile_root / f"profile-{profile_id}-runtimes" / runtime_id).resolve()
+        )
+        profile_directory = str(previous.get("profile_directory") or "Default") if matching_runtime else "Default"
+        seed = (previous.get("fingerprint_seed") if matching_runtime else None) or browser_fingerprint_seed(browser)
+        seed = seed if seed is not None else secrets.randbelow(0xFFFFFFFF) + 1
+        ready = self._native_profile_ready(target, profile_directory)
+        if ready:
+            inspection = inspect_local_chromium_profile({**profile, "browser": {
+                **browser, "provider": "local_chromium", "fingerprint_mode": FINGERPRINT_CHROMIUM_MODE,
+                "fingerprint_seed": seed, "user_data_dir": str(target), "executable_path": str(executable),
+                "profile_directory": profile_directory, "fingerprint_runtime_id": runtime_id,
+            }}, repair_stale_locks=True)
+            if not inspection.get("ready"):
+                raise LocalProfileSetupError(str(inspection.get("message") or "Hồ sơ runtime chưa sẵn sàng."))
+        return self._start_session(
+            profile_id, target, executable, mode="existing" if ready else "create",
+            profile_directory=profile_directory, launch_timeout_ms=60_000, language=language,
+            fingerprint_seed=seed, fingerprint_runtime_id=runtime_id,
+        )
+
     def open_existing(self, profile_id: str, *, language: str = "vi") -> dict[str, Any]:
         profile_id = self.profiles.normalize_profile_id(profile_id)
         profile = self.profiles.load(profile_id)
@@ -298,6 +348,7 @@ class LocalProfileSetupService:
             launch_timeout_ms=config.launch_timeout_ms,
             language=language,
             fingerprint_seed=config.fingerprint_seed,
+            fingerprint_runtime_id=str((profile.get("browser") or {}).get("fingerprint_runtime_id") or ""),
         )
 
     def _start_session(
@@ -311,12 +362,16 @@ class LocalProfileSetupService:
         launch_timeout_ms: int,
         language: str,
         fingerprint_seed: int | None = None,
+        fingerprint_runtime_id: str = "",
     ) -> dict[str, Any]:
 
         with self._lock:
             current = self._sessions.get(profile_id) or {}
             if str(current.get("status") or "") in ACTIVE_SETUP_STATUSES:
                 raise LocalProfileSetupError("Profile đang có một cửa sổ thiết lập đăng nhập.")
+            browser_lock = profile_browser_lock(profile_id)
+            if not browser_lock.acquire(blocking=False):
+                raise LocalProfileSetupError("Hồ sơ đang dùng trình duyệt. Hãy thử lại sau khi tác vụ hiện tại kết thúc.")
             stop_event = threading.Event()
             now = _now()
             session: dict[str, Any] = {
@@ -336,6 +391,7 @@ class LocalProfileSetupService:
                 "login_mode": "native" if self._native_login else "playwright",
                 "fingerprint_mode": FINGERPRINT_CHROMIUM_MODE if fingerprint_seed is not None else "system",
                 "_fingerprint_seed": fingerprint_seed,
+                "fingerprint_runtime_id": fingerprint_runtime_id,
                 "_browser_scan_url": BROWSER_SCAN_URLS.get(language, BROWSER_SCAN_URLS["vi"]),
                 "browser_name": (
                     "Fingerprint Chromium"
@@ -352,6 +408,7 @@ class LocalProfileSetupService:
                 "started_at": now,
                 "updated_at": now,
                 "_stop_event": stop_event,
+                "_browser_lock": browser_lock,
             }
             thread = threading.Thread(
                 target=self._run_session,
@@ -361,7 +418,12 @@ class LocalProfileSetupService:
             )
             session["thread"] = thread
             self._sessions[profile_id] = session
-            thread.start()
+            try:
+                thread.start()
+            except BaseException:
+                self._sessions.pop(profile_id, None)
+                browser_lock.release()
+                raise
             return self._public_session(session)
 
     def finish(self, profile_id: str) -> dict[str, Any]:
@@ -453,6 +515,15 @@ class LocalProfileSetupService:
         seed = session.get("_fingerprint_seed")
         profile = self.profiles.load(profile_id)
         browser = dict(profile.get("browser") or {})
+        runtime_profiles = dict(browser.get("fingerprint_runtime_profiles") or {})
+        previous_id = str(browser.get("fingerprint_runtime_id") or "")
+        if not previous_id and browser_fingerprint_seed(browser) is not None:
+            default = installed_executable(self.runtime_root)
+            if default and Path(browser.get("executable_path") or "").resolve() == default.resolve():
+                previous_id = RUNTIME_ID
+        fields = ("user_data_dir", "executable_path", "profile_directory", "fingerprint_seed")
+        if previous_id:
+            runtime_profiles[previous_id] = {field: browser.get(field) for field in fields}
         browser.update(
             {
                 "provider": "local_chromium",
@@ -462,8 +533,12 @@ class LocalProfileSetupService:
                 "login_mode": str(session.get("login_mode") or "native"),
                 "fingerprint_mode": session["fingerprint_mode"],
                 "fingerprint_seed": seed,
+                "fingerprint_runtime_id": session.get("fingerprint_runtime_id") or "",
             }
         )
+        if browser["fingerprint_runtime_id"]:
+            runtime_profiles[browser["fingerprint_runtime_id"]] = {field: browser.get(field) for field in fields}
+        browser["fingerprint_runtime_profiles"] = runtime_profiles
         browser.setdefault("headless", False)
         browser.setdefault("background", True)
         browser.setdefault("launch_timeout_ms", 60_000)
@@ -479,6 +554,9 @@ class LocalProfileSetupService:
             if not self._native_profile_ready(Path(session["user_data_dir"]), session["profile_directory"]):
                 raise LocalProfileSetupError("Trình duyệt đóng trước khi ghi xong dữ liệu. Hãy mở đăng nhập lại.")
             self._persist_profile_config(profile_id, session)
+            if session.get("fingerprint_runtime_id"):
+                account_alerts.ALERTS.event(profile_id, "", "runtime_selected", area="login_check",
+                                            runtime=session["fingerprint_runtime_id"])
             self._set(
                 profile_id,
                 status="completed",
@@ -605,10 +683,15 @@ class LocalProfileSetupService:
             )
 
     def _run_session(self, profile_id: str) -> None:
-        if self._native_login:
-            self._run_native_session(profile_id)
-            return
-        self._run_playwright_session(profile_id)
+        with self._lock:
+            browser_lock = self._sessions[profile_id]["_browser_lock"]
+        try:
+            if self._native_login:
+                self._run_native_session(profile_id)
+            else:
+                self._run_playwright_session(profile_id)
+        finally:
+            browser_lock.release()
 
     def _run_playwright_session(self, profile_id: str) -> None:
         with self._lock:

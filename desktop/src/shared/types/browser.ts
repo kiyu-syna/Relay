@@ -12,6 +12,22 @@ export type BrowserRuntimeInfo = {
   error?: string;
 };
 
+export type BrowserRuntimeChoice = Pick<BrowserRuntimeInfo, "runtime_id" | "executable_path" | "valid" | "error"> & {
+  kind: "chromium" | "fingerprint_chromium";
+  version: string;
+  installed: boolean;
+  builtin?: boolean;
+  probe?: BrowserRuntimeProbe | null;
+};
+
+export type BrowserRuntimeProbe = {
+  ok: boolean;
+  checks: { launch: boolean; render: boolean; close: boolean };
+  version: string;
+  duration_ms: number;
+  error: string;
+};
+
 export type BrowserFingerprintMode = "system" | "fingerprint_chromium";
 
 export type BrowserProfileSetupState = {
@@ -25,6 +41,7 @@ export type BrowserProfileSetupState = {
   mode?: "create" | "existing";
   login_mode?: "native" | "playwright";
   fingerprint_mode?: BrowserFingerprintMode;
+  fingerprint_runtime_id?: string;
   browser_name?: string;
   sessions: Partial<Record<"facebook" | "tiktok" | "youtube" | "x" | "instagram" | "threads" | "douyin", boolean>>;
   last_error: string;

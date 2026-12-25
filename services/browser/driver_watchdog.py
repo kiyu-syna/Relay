@@ -1,7 +1,7 @@
-"""Notices a Playwright driver that died under a publishing task, and frees the task.
+"""Notices a Patchright driver that died under a publishing task, and frees the task.
 
-Every task that attaches to the shared Chromium runs its own Playwright driver (a node process). When
-that process exits, Playwright's sync client does not raise: it keeps switching to a dead dispatcher
+Every task that attaches to the shared Chromium runs its own Patchright driver (a node process). When
+that process exits, Patchright's sync client does not raise: it keeps switching to a dead dispatcher
 and the task spins forever (one CPU core) while its job stays "uploading". The watchdog polls the
 drivers of the registered tasks and, when one has exited, raises ``DriverExited`` inside that task's
 thread so it fails like any other upload error and can be retried.
@@ -23,7 +23,7 @@ LOG_NAME = "playwright-driver.log"
 
 
 class DriverExited(BaseException):
-    """The Playwright driver of this task is gone. Not an ``Exception`` so a broad ``except Exception``
+    """The Patchright driver of this task is gone. Not an ``Exception`` so a broad ``except Exception``
     inside an uploader cannot swallow it and carry on spinning."""
 
     def __init__(self, message: str = "Trình điều khiển trình duyệt đã dừng đột ngột."):
@@ -36,7 +36,7 @@ def _raise_in_thread(thread_id: int) -> bool:
 
 
 def _driver_process(playwright):
-    """The driver's process object, or None when this Playwright build keeps it elsewhere."""
+    """The driver's process object, or None when this Patchright build keeps it elsewhere."""
     try:
         return playwright._impl_obj._connection._transport._proc
     except AttributeError:
@@ -46,7 +46,7 @@ def _driver_process(playwright):
 def _exit_code(entry: dict):
     """The exit code of a driver that has exited; None while it runs.
 
-    Only what Playwright itself recorded is trusted: asking the operating system as well was tried and
+    Only what Patchright itself recorded is trusted: asking the operating system as well was tried and
     can mistake a healthy driver for a gone one, which would cut off a working upload.
     """
     return getattr(entry["process"], "returncode", None)
@@ -72,6 +72,7 @@ class DriverWatchdog:
             token = self._next
             self._entries[token] = {
                 "thread_id": threading.get_ident(),
+                "thread": threading.current_thread(),
                 "process": process,
                 "label": label or threading.current_thread().name,
                 "reported": False,
@@ -95,16 +96,16 @@ class DriverWatchdog:
     def check(self) -> int:
         """One round. Returns how many tasks were interrupted."""
         with self._lock:
-            entries = list(self._entries.values())
+            entries = list(self._entries.items())
         interrupted = 0
-        for entry in entries:
+        for token, entry in entries:
             code = _exit_code(entry)
             if code is None:
                 continue
             if not entry["reported"]:
                 entry["reported"] = True
                 LOGGER.error(
-                    "Trình điều khiển Playwright của %s đã thoát (mã %s); dừng tác vụ đó. Chi tiết lỗi nằm trong %s.",
+                    "Trình điều khiển Patchright của %s đã thoát (mã %s); dừng tác vụ đó. Chi tiết lỗi nằm trong %s.",
                     entry["label"], code, LOG_NAME,
                 )
                 try:
@@ -116,13 +117,15 @@ class DriverWatchdog:
                     record_browser_diagnostic(
                         profile_id=match.group(1) if match else "",
                         platform="driver",
-                        error=f"Trình điều khiển Playwright của {entry['label']} đã thoát (mã {code}). Chi tiết: {LOG_NAME}.",
+                        error=f"Trình điều khiển Patchright của {entry['label']} đã thoát (mã {code}). Chi tiết: {LOG_NAME}.",
                     )
                 except Exception:
                     LOGGER.exception("Không ghi được lịch sử lỗi của trình điều khiển")
             # Sent again every round: the task may be inside a cleanup that blocks on the dead driver too.
-            if self._inject(entry["thread_id"]):
-                interrupted += 1
+            with self._lock:
+                # Diagnostics can take long enough for the thread to finish this job and start another.
+                if self._entries.get(token) is entry and entry["thread"].is_alive() and self._inject(entry["thread_id"]):
+                    interrupted += 1
         return interrupted
 
 
@@ -132,9 +135,9 @@ unregister = WATCHDOG.unregister
 
 
 def install_driver_log(directory: Path) -> Path | None:
-    """From now on a Playwright driver started by this process writes its stderr to a file in ``directory``."""
+    """From now on a Patchright driver started by this process writes its stderr to a file in ``directory``."""
     try:
-        from playwright._impl import _transport
+        from patchright._impl import _transport
     except ImportError:
         return None
     try:

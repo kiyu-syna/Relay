@@ -1,5 +1,6 @@
 from __future__ import annotations
-from core.account_alerts import SIGN_IN_KINDS, clear_account_issue, report_account_issue
+from core import account_alerts
+from core.account_alerts import SIGN_IN_KINDS, clear_account_issue, report_account_issue, verification_hold
 
 import threading
 import time
@@ -73,11 +74,13 @@ class PublisherReadyCheckService:
 
     # Told every answer: (profile_id, platform, ready, message). Set by the app to rest an account that was warned.
     on_result: Callable[[str, str, bool, str], None] | None = None
+    on_verified: Callable[[str, str], None] | None = None
 
     def __init__(self, profiles: ProfileManagementService) -> None:
         self.profiles = profiles
         self._lock = threading.RLock()
         self._states: dict[str, dict[str, Any]] = {}
+        self._browser_bindings: dict[str, tuple[str, str]] = {}
         self._pending: dict[str, set[str]] = {}
         self._threads: dict[str, threading.Thread] = {}
         self._execution_locks: dict[str, threading.RLock] = {}
@@ -252,6 +255,14 @@ class PublisherReadyCheckService:
         normalized_id, profile, normalized_platforms = self._validate_request(profile_id, platforms)
         execution_lock = self._execution_lock(normalized_id)
         with execution_lock:
+            browser = profile.get("browser") or {}
+            binding = (str(browser.get("user_data_dir") or ""), str(browser.get("executable_path") or ""))
+            with self._lock:
+                previous = self._browser_bindings.get(normalized_id)
+                if previous is not None and previous != binding:
+                    for platform in SUPPORTED_PLATFORMS:
+                        self._states.pop(self._key(normalized_id, platform), None)
+                self._browser_bindings[normalized_id] = binding
             due = tuple(
                 platform
                 for platform in normalized_platforms
@@ -277,13 +288,19 @@ class PublisherReadyCheckService:
                     else:
                         started = time.monotonic()
                         # Each platform is stored the moment it has an answer, so the page turns green one by one.
+                        seen = set()
+
+                        def store_result(platform, result):
+                            self._store_results(normalized_id, {platform: result})
+                            seen.add(platform)
+
                         results = self._check_profile_platforms(
                             normalized_id,
                             profile,
                             due,
-                            on_result=lambda platform, result: self._store_results(normalized_id, {platform: result}),
+                            on_result=store_result,
                         )
-                        self._store_results(normalized_id, results)
+                        self._store_results(normalized_id, {p: r for p, r in results.items() if p not in seen})
                         logger.info(
                             "[Kiểm tra sẵn sàng] Profile %s: %s trong %.1fs",
                             normalized_id,
@@ -291,7 +308,13 @@ class PublisherReadyCheckService:
                             time.monotonic() - started,
                         )
 
-        checks = [self._state(normalized_id, platform) for platform in normalized_platforms]
+        checks = []
+        for platform in normalized_platforms:
+            state = self._state(normalized_id, platform)
+            hold = verification_hold(normalized_id, platform)
+            if hold and state.get("ready"):
+                state.update(status="waiting_verification", ready=False, message=account_alerts.verification_message(hold))
+            checks.append(state)
         ready = all(bool(check.get("ready")) for check in checks)
         messages = [str(check.get("message") or "") for check in checks if not check.get("ready")]
         return {
@@ -340,6 +363,18 @@ class PublisherReadyCheckService:
             return "__local_chromium__"
         return str((profile.get(platform) or {}).get("gemlogin_profile_id") or profile_id).strip()
 
+    def recheck_account(self, profile_id: str, platform: str) -> dict[str, Any]:
+        if platform not in (*SUPPORTED_PLATFORMS, "douyin"):
+            raise ValueError("Nền tảng không hỗ trợ kiểm tra đăng nhập.")
+        profile_id = self.profiles.normalize_profile_id(profile_id)
+        profile = self.profiles.load(profile_id)
+        with self._execution_lock(profile_id), try_hold_profile_browser(profile_id) as free:
+            if not free:
+                return {"ready": False, "message": "Hồ sơ đang bận. Hãy thử kiểm tra lại sau."}
+            result = self._check_profile_platforms(profile_id, profile, (platform,))[platform]
+            self._store_results(profile_id, {platform: result})
+            return result
+
     def _check_profile_platforms(
         self,
         profile_id: str,
@@ -376,8 +411,18 @@ class PublisherReadyCheckService:
                     for platform in browser_platforms:
                         page = None
                         try:
+                            observed_hold = verification_hold(profile_id, platform)
+                            if observed_hold:
+                                account_alerts.ALERTS.event(profile_id, platform, "recheck", area="login_check")
                             page = create_background_page(browser, context)
-                            record(platform, self._inspect_platform_page(page, platform, profile))
+                            result = self._inspect_platform_page(page, platform, profile)
+                            if result.get("ready") and observed_hold:
+                                if account_alerts.ALERTS.verify(profile_id, platform, observed_hold) and self.on_verified:
+                                    self.on_verified(profile_id, platform)
+                            if result.get("ready") and verification_hold(profile_id, platform):
+                                result = {"status": "waiting_verification", "ready": False,
+                                          "message": "Có cảnh báo xác minh mới. Hãy kiểm tra đăng nhập lại."}
+                            record(platform, result)
                         except Exception as exc:
                             record(
                                 platform,
@@ -403,6 +448,8 @@ class PublisherReadyCheckService:
 
     @staticmethod
     def _platform_url(platform: str, profile: dict[str, Any]) -> str:
+        if platform == "douyin":
+            return "https://www.douyin.com/"
         if platform == "tiktok":
             return "https://www.tiktok.com/tiktokstudio/upload?from=webapp"
         if platform == "youtube":
@@ -454,7 +501,14 @@ class PublisherReadyCheckService:
                     "message": "Đang có CAPTCHA; hãy mở Profile và xử lý.",
                 }
 
-            if platform == "tiktok":
+            if platform == "douyin":
+                from application.discovery.collector import is_logged_in
+
+                if "/login" in current_url or not is_logged_in(page.context):
+                    return {"status": "login_required", "ready": False, "message": "Douyin đã hết phiên đăng nhập."}
+                if self._visible(page, ('header a[href*="/user/"]', '[data-e2e="user-avatar"]')):
+                    return {"status": "ready", "ready": True, "message": "Douyin đã đăng nhập."}
+            elif platform == "tiktok":
                 if "login" in current_url or "passport.tiktok" in current_url:
                     return {"status": "login_required", "ready": False, "message": "TikTok đã hết phiên đăng nhập."}
                 if self._visible(
@@ -514,7 +568,7 @@ class PublisherReadyCheckService:
                     return {"status": "ready", "ready": True, "message": "Facebook Reels sẵn sàng."}
             time.sleep(0.5)
 
-        labels = {"tiktok": "TikTok Studio", "youtube": "YouTube Studio", "facebook": "Facebook", "x": "X", "instagram": "Instagram", "threads": "Threads"}
+        labels = {"douyin": "Douyin", "tiktok": "TikTok Studio", "youtube": "YouTube Studio", "facebook": "Facebook", "x": "X", "instagram": "Instagram", "threads": "Threads"}
         return {
             "status": "attention",
             "ready": False,

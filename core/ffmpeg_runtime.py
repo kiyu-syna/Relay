@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-from core.playwright_runtime import _node_compatible_windows_path
+from core.patchright_runtime import _node_compatible_windows_path
 
 
 def configure_packaged_ffmpeg(executable: str | None = None) -> Path | None:

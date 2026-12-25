@@ -12,7 +12,7 @@
 
 [Tiếng Việt](README.md) | **English** | [中文](README.zh.md)
 
-How it works: **driving a real browser with Playwright**, no APIs.
+How it works: **driving a real browser with Patchright**, no APIs.
 
 The interface is built with **Tauri v2 (Rust + WebView2 + React)**, and **Python** runs 100% locally.
 
@@ -61,7 +61,7 @@ Douyin videos shown belong to their creators; profile names are made up. The int
 ## Key Features
 
 - **Multi-platform publishing**
-  - Drives a real browser with Playwright instead of calling APIs, with a separate signed-in session per profile.
+  - Drives a real browser with Patchright instead of calling APIs, with a separate signed-in session per profile.
   - Publishes to **TikTok**, **YouTube Shorts** and **Facebook Reels**, immediately or on a schedule.
   - A separate proxy per profile (HTTP, HTTPS, SOCKS5), used for both signing in and publishing
 
@@ -88,7 +88,7 @@ The interface is available in Vietnamese, English, Simplified Chinese and Tradit
 
 ### Browser control, not APIs
 
-Relay does **not** call any TikTok, YouTube or Facebook publishing API, official or unofficial. It uses **Playwright** to drive a real Chromium browser and works the website as you would by hand: open the upload page, choose the video file, fill in the caption, press publish and wait for the platform to confirm, like a real person.
+Relay does **not** call any TikTok, YouTube or Facebook publishing API, official or unofficial. It uses **Patchright** to drive a real Chromium browser and works the website as you would by hand: open the upload page, choose the video file, fill in the caption, press publish and wait for the platform to confirm, like a real person.
 
 - **No API keys**, no developer app to register and no platform review to wait for.
 - **Sign in once** in the profile's browser; the session is kept for next time.
@@ -100,7 +100,7 @@ Relay does **not** call any TikTok, YouTube or Facebook publishing API, official
 - **Hardware values are your machine's own** (canvas, WebGL, fonts).
 - **Automation markers are hidden:** the `AutomationControlled` and `--enable-automation` switches are turned off, so sites do not see `navigator.webdriver`.
 - **In headless runs the User-Agent is replaced** with a normal Chrome one, without `HeadlessChrome`.
-- **Sign-in happens in the Chrome or Edge** installed on your computer, opened normally, without Playwright involved.
+- **Sign-in happens in the Chrome or Edge** installed on your computer, opened normally, without Patchright involved.
 - **Each profile has its own data folder** (cookies, sessions), and the fingerprint stays stable between runs.
 - **Note:** profiles on the same computer share one fingerprint. Relay is not an antidetect browser.
 
@@ -246,7 +246,7 @@ On every start Relay writes the address, port, access token and PID to the link 
 ## Third-Party Credits
 
 - **[Tauri](https://tauri.app/)**: desktop application framework.
-- **[Playwright](https://playwright.dev/)**: browser automation.
+- **[Patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright-python)**: browser automation.
 
 ---
 
