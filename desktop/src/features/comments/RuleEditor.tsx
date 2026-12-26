@@ -6,7 +6,17 @@ import { useI18n } from "../../shared/i18n";
 import type { PublisherProfile } from "../../shared/types";
 import { AccountPicker } from "./AccountPicker";
 import { COMPOSE_LABEL, errorText, lines, MODE_LABEL, sourceLabel, TARGET_LABEL } from "./commentUtils";
-import type { CommentRule, CommentTarget, ComposeMode, RulePreview } from "./types";
+import type { CommentMode, CommentRule, CommentTarget, ComposeMode, RulePreview } from "./types";
+import { VoicePicker } from "./VoicePicker";
+import { isBold } from "./voices";
+
+/** The voice a new rule starts with: answering fans on your own posts, blending in on other people's. */
+const FIRST_VOICE: Record<CommentMode, string> = { auto_reply: "creator", auto_comment: "crowd" };
+/** And the sentence used when the AI fails: thanking a viewer makes no sense under someone else's post. */
+const FIRST_TEMPLATE: Record<CommentMode, string> = {
+  auto_reply: "{Cảm ơn|Cám ơn} {nick} {nhiều nha|đã ghé kênh nha|đã xem nha} {❤️|🙏|}",
+  auto_comment: "{Hay quá|Cuốn thật|Xem mà thích ghê} {👏|🔥|}",
+};
 
 export const NEW_RULE: Omit<CommentRule, "id" | "profile_id" | "platform"> = {
   name: "",
@@ -15,8 +25,11 @@ export const NEW_RULE: Omit<CommentRule, "id" | "profile_id" | "platform"> = {
   keywords: [],
   post_urls: [],
   compose: "ai_fallback",
-  templates: ["{Cảm ơn|Cám ơn} {nick} {nhiều nha|đã ghé kênh nha|đã xem nha} {❤️|🙏|}"],
-  ai_style: "creator",
+  templates: [FIRST_TEMPLATE.auto_reply],
+  ai_style: FIRST_VOICE.auto_reply,
+  ai_styles: [FIRST_VOICE.auto_reply],
+  language: "post",
+  read_context: true,
   ai_extra: "",
   allow_links: false,
   match_mode: "all",
@@ -65,10 +78,28 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<RulePreview | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
+  const voices = draft.ai_styles ?? [draft.ai_style];
+  const language = draft.language ?? "vi";
+  const noVoice = draft.compose !== "template" && voices.length === 0;
+  const readContext = draft.read_context ?? true;
   const targets: CommentTarget[] = draft.mode === "auto_reply" ? ["own_posts", "urls"] : ["keyword", "urls", "own_posts"];
 
+  function chooseMode(mode: CommentMode) {
+    if (templates.trim() === FIRST_TEMPLATE[draft.mode]) setTemplates(FIRST_TEMPLATE[mode]);
+    setDraft((current) => {
+      const untouched = voices.length === 1 && voices[0] === FIRST_VOICE[current.mode];
+      return {
+        ...current,
+        mode,
+        target: mode === "auto_reply" ? "own_posts" : "keyword",
+        scope: mode === "auto_reply" ? "top_only" : "all",
+        ai_styles: untouched ? [FIRST_VOICE[mode]] : voices,
+      };
+    });
+  }
+
   function payload() {
-    return { ...draft, templates: lines(templates), keywords: lines(keywords), post_urls: lines(urls), include: lines(include), exclude: lines(exclude) };
+    return { ...draft, ai_styles: voices, language, read_context: readContext, templates: lines(templates), keywords: lines(keywords), post_urls: lines(urls), include: lines(include), exclude: lines(exclude) };
   }
 
   async function save() {
@@ -88,7 +119,7 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
     setError("");
     setPreview(null);
     try {
-      setPreview(await request<RulePreview>("/api/comments/rules/preview", { method: "POST", body: payload(), timeoutMs: 300_000 }));
+      setPreview(await request<RulePreview>("/api/comments/rules/preview", { method: "POST", body: payload(), timeoutMs: 600_000 }));
     } catch (caught) {
       setError(errorText(caught));
     } finally {
@@ -106,11 +137,11 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
       footer={
         <>
           {error && <p className="danger-text cm-editor-error" role="alert">{error}</p>}
-          <button className="secondary-button" disabled={busy !== "" || !draft.profile_id || !draft.platform} onClick={() => void runPreview()}>
+          <button className="secondary-button" disabled={busy !== "" || noVoice || !draft.profile_id || !draft.platform} onClick={() => void runPreview()}>
             <Eye size={14} />
             {busy === "preview" ? l("Đang mở trình duyệt…", "Opening the browser…", "正在打开浏览器…") : l("Xem trước (không gửi)", "Preview (sends nothing)", "预览（不发送）")}
           </button>
-          <button className="primary-button" disabled={busy !== ""} onClick={() => void save()}>
+          <button className="primary-button" disabled={busy !== "" || noVoice} onClick={() => void save()}>
             <Save size={14} />
             {busy === "save" ? l("Đang lưu", "Saving", "保存中") : l("Lưu quy tắc", "Save rule", "保存规则")}
           </button>
@@ -141,7 +172,7 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
                   type="radio"
                   name="cm-mode"
                   checked={draft.mode === mode}
-                  onChange={() => setDraft((current) => ({ ...current, mode, target: mode === "auto_reply" ? "own_posts" : "keyword", scope: mode === "auto_reply" ? "top_only" : "all" }))}
+                  onChange={() => chooseMode(mode)}
                 />
                 {pick(MODE_LABEL[mode])}
               </label>
@@ -221,32 +252,63 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
 
         <div className="pc-card2">
           <h4>{l("Nội dung", "Text", "内容")}</h4>
-          <div className="pc-chips cm-chips">
-            {(["ai_fallback", "ai", "template"] as ComposeMode[]).map((compose) => (
-              <label key={compose} className={`pc-chip ${draft.compose === compose ? "on" : ""}`}>
-                <input type="radio" name="cm-compose" checked={draft.compose === compose} onChange={() => set("compose", compose)} />
-                {pick(COMPOSE_LABEL[compose])}
-              </label>
-            ))}
+          <div className="cm-choice">
+            <span>{l("Ai viết", "Who writes", "由谁撰写")}</span>
+            <div className="pc-chips cm-chips">
+              {(["ai_fallback", "ai", "template"] as ComposeMode[]).map((compose) => (
+                <label key={compose} className={`pc-chip ${draft.compose === compose ? "on" : ""}`}>
+                  <input type="radio" name="cm-compose" checked={draft.compose === compose} onChange={() => set("compose", compose)} />
+                  {pick(COMPOSE_LABEL[compose])}
+                </label>
+              ))}
+            </div>
           </div>
           {draft.compose !== "template" && (
-            <div className="cm-grid">
-              <label className="pc-field">
-                <span>{l("Giọng AI", "AI voice", "AI 风格")}</span>
-                <select value={draft.ai_style} onChange={(event) => set("ai_style", event.target.value)}>
-                  {styles.map((style) => (
-                    <option key={style.id} value={style.id}>
-                      {style.name}
-                    </option>
+            <>
+              <div className="cm-choice">
+                <span>{l("Ngôn ngữ", "Language", "语言")}</span>
+                <div className="pc-chips cm-chips">
+                  {(["post", "vi"] as const).map((value) => (
+                    <label key={value} className={`pc-chip ${language === value ? "on" : ""}`}>
+                      <input type="radio" name="cm-language" checked={language === value} onChange={() => set("language", value)} />
+                      {value === "vi"
+                        ? l("Luôn tiếng Việt", "Always Vietnamese", "始终用越南语")
+                        : draft.mode === "auto_reply"
+                          ? l("Theo người bình luận (họ viết tiếng Anh thì trả lời tiếng Anh)", "The commenter's (English gets an English reply)", "跟随评论者（对方用英语就用英语回复）")
+                          : l("Theo bài (bài tiếng Anh thì viết tiếng Anh)", "The post's (English under an English post)", "跟随作品（英语作品就用英语）")}
+                    </label>
                   ))}
-                </select>
+                </div>
+              </div>
+              <VoicePicker styles={styles} value={voices} onChange={(value) => set("ai_styles", value)} />
+              {voices.some(isBold) && !draft.require_review && (
+                <p className="cm-error strong cm-bold-warning">
+                  {l(
+                    "Các câu này sẽ được gửi thẳng, bạn không xem trước.",
+                    "These will be sent without you seeing them first.",
+                    "这些评论会直接发送，您不会先看到。",
+                  )}
+                  <button type="button" className="small-button" onClick={() => set("require_review", true)}>
+                    {l("Bật duyệt từng câu", "Review each one", "开启逐条审核")}
+                  </button>
+                </p>
+              )}
+              <label className="switch-row">
+                <input type="checkbox" checked={readContext} onChange={(event) => set("read_context", event.target.checked)} />
+                <span>
+                  {draft.mode === "auto_reply"
+                    ? l("Cho AI đọc cả các bình luận khác dưới bài để trả lời hợp mạch", "Let the AI read the post's other comments so the reply fits in", "让 AI 阅读该作品的其他评论，使回复更贴合")
+                    : l("Cho AI đọc bình luận dưới bài trước khi viết (mở từng bài nên lượt chạy lâu hơn)", "Let the AI read the comments under the post first (opens each post, so a run takes longer)", "让 AI 先阅读作品下的评论（需逐个打开作品，运行时间更长）")}
+                </span>
               </label>
-              <NumberField label={l("Dài tối đa (0 = theo giọng)", "Max length (0 = voice default)", "最长（0=默认）")} value={draft.max_chars} min={0} max={500} onChange={(value) => set("max_chars", value)} />
-              <label className="pc-field cm-span-2">
-                <span>{l("Dặn thêm AI (tùy chọn)", "Extra instructions for the AI (optional)", "给 AI 的额外说明（可选）")}</span>
-                <input value={draft.ai_extra} maxLength={400} placeholder={l("Ví dụ: kênh bán đồ handmade, xưng 'shop'", "e.g. a handmade shop, speak as 'the shop'", "例如：手工店铺，自称“小店”")} onChange={(event) => set("ai_extra", event.target.value)} />
-              </label>
-            </div>
+              <div className="cm-grid cm-ai-extra">
+                <NumberField label={l("Dài tối đa (0 = theo kiểu)", "Max length (0 = voice default)", "最长（0=默认）")} value={draft.max_chars} min={0} max={500} onChange={(value) => set("max_chars", value)} />
+                <label className="pc-field">
+                  <span>{l("Dặn thêm AI (tùy chọn)", "Extra instructions for the AI (optional)", "给 AI 的额外说明（可选）")}</span>
+                  <input value={draft.ai_extra} maxLength={400} placeholder={l("Ví dụ: kênh bán đồ handmade, xưng 'shop'", "e.g. a handmade shop, speak as 'the shop'", "例如：手工店铺，自称“小店”")} onChange={(event) => set("ai_extra", event.target.value)} />
+                </label>
+              </div>
+            </>
           )}
           <label className="pc-field">
             <span>
@@ -296,9 +358,19 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
                     )}
                     <p className={`cm-content ${item.content ? "" : "empty"}`}>{item.content || l("(AI không viết được)", "(AI could not write it)", "（AI 未能生成）")}</p>
                     <small className="cm-meta">
-                      {sourceLabel(item.source, l)}
+                      {sourceLabel(item.source, l, item.voice)}
                       {item.ai_error && ` · ${item.ai_error}`}
                     </small>
+                    {item.thread && item.thread.length > 0 && (
+                      <details className="cm-thread">
+                        <summary>{l(`AI đã đọc ${item.thread.length} bình luận dưới bài`, `The AI read ${item.thread.length} comments under the post`, `AI 已阅读 ${item.thread.length} 条评论`)}</summary>
+                        <ul>
+                          {item.thread.map((text) => (
+                            <li key={text}>{text}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </li>
                 ))}
               </ul>

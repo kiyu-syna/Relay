@@ -27,6 +27,9 @@ class RulePayload(BaseModel):
     compose: str = Field(default="ai_fallback", max_length=20)
     templates: list[str] = Field(default_factory=list, max_length=60)
     ai_style: str = Field(default="", max_length=20)
+    ai_styles: list[str] = Field(default_factory=list, max_length=30)
+    language: str = Field(default="", max_length=8)
+    read_context: bool = True
     ai_extra: str = Field(default="", max_length=600)
     allow_links: bool = False
     match_mode: str = Field(default="all", max_length=20)
@@ -84,9 +87,11 @@ class ReadPayload(AccountPayload):
 class SuggestPayload(BaseModel):
     platform: str = Field(default="", max_length=20)
     style: str = Field(default="", max_length=20)
+    language: str = Field(default="", max_length=8)
     post_text: str = Field(default="", max_length=1000)
     comment_text: str = Field(default="", max_length=1000)
     comment_author: str = Field(default="", max_length=80)
+    thread: list[str] = Field(default_factory=list, max_length=60)
     extra: str = Field(default="", max_length=400)
     max_chars: int = 0
 

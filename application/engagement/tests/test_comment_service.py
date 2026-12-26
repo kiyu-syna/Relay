@@ -43,6 +43,7 @@ class FakeAdapter:
         self.submit_before_raise = False
         self.own_calls = 0
         self.reads = 0
+        self.limits = []
 
     async def own_account(self, page):
         self.own_calls += 1
@@ -59,10 +60,15 @@ class FakeAdapter:
 
     async def read_comments(self, page, post_url, limit=30, own_handle=""):
         self.reads += 1
+        self.limits.append(limit)
         return [Comment(**{**c.to_dict(), "mine": c.author_id == own_handle}) for c in self.comments]
 
     async def describe_post(self, page, post_url):
+        self.described = getattr(self, "described", 0) + 1
         return "mô tả"
+
+    async def open_post_text(self, page):
+        return "chữ của bài đang mở"
 
     async def send(self, page, post_url, text, *, reply_to=None, on_submit=None):
         if self.raise_on_send and not self.submit_before_raise:
@@ -252,6 +258,142 @@ def test_preview_saves_nothing(env):
     preview = service.preview_rule({"profile_id": "5", "platform": "tiktok", "mode": "auto_reply", "target": "own_posts", "templates": ["Hi {nick}"]})
     assert preview["items"] and preview["own"]["handle"] == "me"
     assert tasks(service) == [] and service.overview()["rules"] == []
+
+
+# -- comments already under the post, and voices ---------------------------------------------------------------------
+def keyword_rule(service, **extra):
+    return service.save_rule(
+        {"profile_id": "5", "platform": "tiktok", "mode": "auto_comment", "target": "keyword", "keywords": ["mèo"], "compose": "ai", **extra}
+    )
+
+
+def test_auto_comment_reads_the_comments_under_the_post_first(env):
+    service, clock, adapter, browser, ai_calls = env
+    rule = keyword_rule(service, ai_style="npc")
+    assert service.run_rule(rule["id"])["created"] == 1
+    # Of the two posts found, only the one that gets a comment is opened (the other is the account's own).
+    assert adapter.reads == 1 and adapter.limits == [15]
+    [call] = ai_calls
+    assert call["thread"] == ["Giá bao nhiêu vậy?", "ok", "Trả lời: hay"]  # not the account's own comment
+    assert call["style_id"] == "npc"
+    [task] = tasks(service)
+    assert task["voice"] == "npc" and task["context_count"] == 3
+    service.run_rule(rule["id"])
+    assert adapter.reads == 1  # the post is done: not opened again
+
+
+@pytest.mark.parametrize("extra", [{"read_context": False}, {"compose": "template", "templates": ["Hay quá"]}])
+def test_no_post_is_opened_when_the_comments_are_not_wanted(env, extra):
+    service, clock, adapter, browser, ai_calls = env
+    rule = keyword_rule(service, **extra)
+    assert service.run_rule(rule["id"])["created"] == 1
+    assert adapter.reads == 0 and not any(call["thread"] for call in ai_calls)
+    assert tasks(service)[0]["context_count"] == 0
+
+
+def test_post_text_and_comments_come_from_one_page_load(env):
+    service, clock, adapter, browser, ai_calls = env
+    url = "https://www.tiktok.com/@a/video/7100000000000000001"
+    rule = keyword_rule(service, target="urls", post_urls=[url])
+    service.run_rule(rule["id"])
+    assert adapter.reads == 1 and not getattr(adapter, "described", 0)
+    assert ai_calls[0]["post_text"] == "chữ của bài đang mở" and ai_calls[0]["thread"]
+
+
+def test_a_post_whose_comments_will_not_open_is_still_commented(env):
+    service, clock, adapter, browser, ai_calls = env
+
+    async def closed(page, post_url, limit=30, own_handle=""):
+        raise CommentUnavailable("đã tắt bình luận")
+
+    adapter.read_comments = closed
+    url = "https://www.tiktok.com/@a/video/7100000000000000001"
+    rule = keyword_rule(service, target="urls", post_urls=[url])
+    assert service.run_rule(rule["id"])["created"] == 1
+    assert ai_calls[0]["thread"] == [] and ai_calls[0]["post_text"] == "mô tả"
+
+
+def test_captcha_while_reading_the_comments_stops_the_account(env):
+    service, clock, adapter, *_ = env
+
+    async def captcha(page, post_url, limit=30, own_handle=""):
+        raise CommentBlocked("captcha", "CAPTCHA")
+
+    adapter.read_comments = captcha
+    rule = keyword_rule(service)
+    with pytest.raises(CommentBlocked):
+        service.run_rule(rule["id"])
+    assert "5:tiktok" in service.store.read(lambda d: d["blocks"]) and tasks(service) == []
+
+
+def test_reply_gets_the_other_comments_of_its_post_without_opening_more(env):
+    service, clock, adapter, browser, ai_calls = env
+    rule = reply_rule(service, min_length=3, scope="top_only")
+    service.run_rule(rule["id"])
+    assert adapter.reads == 1
+    assert ai_calls[0]["comment_text"] == "Giá bao nhiêu vậy?"
+    assert ai_calls[0]["thread"] == ["ok", "Trả lời: hay"]  # neither the comment being answered nor our own
+
+
+def test_every_voice_of_a_rule_takes_its_turn(env):
+    service, clock, adapter, browser, ai_calls = env
+    adapter.comments = [Comment(id=f"k{i}", post_url=POST, text=f"Hay {i}", author=f"U{i}", author_id=f"u{i}") for i in range(6)]
+    rule = reply_rule(service, ai_styles=["funny", "npc", "toxic", "bịa"], max_per_run=6)
+    assert rule["ai_styles"] == ["funny", "npc", "toxic"] and rule["ai_style"] == "funny"
+    service.run_rule(rule["id"])
+    used = [call["style_id"] for call in ai_calls]
+    assert set(used[:3]) == set(used[3:]) == {"funny", "npc", "toxic"}
+
+
+def test_a_rule_from_an_older_version_still_runs(env):
+    service, clock, adapter, browser, ai_calls = env
+    rule = keyword_rule(service, ai_style="playful")
+
+    def age(data):
+        for key in ("ai_styles", "read_context", "language"):
+            data["rules"][rule["id"]].pop(key)
+
+    service.store.update(age)
+    assert service.run_rule(rule["id"])["created"] == 1
+    assert ai_calls[0]["style_id"] == "playful" and ai_calls[0]["thread"] and ai_calls[0]["language"] == "vi"
+
+
+def test_a_stored_language_voice_becomes_the_rules_language(env):
+    service, clock, adapter, browser, ai_calls = env
+    rule = keyword_rule(service, ai_styles=["toxic"])
+    assert rule["language"] == "vi"
+
+    def age(data):
+        stored = data["rules"][rule["id"]]
+        stored.update(ai_style="global", ai_styles=["global", "toxic"])
+        stored.pop("language")
+
+    service.store.update(age)
+    [shown] = service.overview()["rules"]
+    assert shown["ai_styles"] == ["toxic"] and shown["ai_style"] == "toxic" and shown["language"] == "post"
+    service.run_rule(rule["id"])
+    assert ai_calls[0]["style_id"] == "toxic" and ai_calls[0]["language"] == "post"
+
+
+def test_an_ai_that_copies_a_comment_is_asked_again_then_dropped(env):
+    service, clock, adapter, *_ = env
+    copied = "Con mèo này đúng là chúa tể vùng bếp"
+    adapter.comments = [Comment(id="c1", post_url=POST, text=copied, author="An", author_id="an")]
+    calls = []
+
+    def ai(**kwargs):
+        calls.append(kwargs)
+        return copied if len(calls) == 1 else "Bếp này có chủ mới rồi"
+
+    service._ai = ai
+    service.run_rule(keyword_rule(service)["id"])
+    assert tasks(service)[0]["content"] == "Bếp này có chủ mới rồi"
+    assert calls[1]["recent"][-1] == copied
+
+    service._ai = lambda **kwargs: copied
+    preview = service.preview_rule({**keyword_rule(service), "id": "", "keywords": ["chó"], "target": "urls", "post_urls": ["https://www.tiktok.com/@b/video/7100000000000000009"]})
+    [item] = preview["items"]
+    assert item["content"] == "" and "chép lại" in item["ai_error"] and item["thread"] == [copied]
 
 
 # -- sending ---------------------------------------------------------------------------------------------------------

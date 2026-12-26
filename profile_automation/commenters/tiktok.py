@@ -46,6 +46,7 @@ REPLY_BOX = ('[data-e2e="comment-reply-text"] [contenteditable="true"]', '[data-
 REPLY_POST = ('[data-e2e="comment-reply-post"]',)
 REPLY_BUTTON = '[data-e2e="comment-reply-1"], [data-e2e="comment-reply-2"]'
 REPLY_BUTTON_XPATH = "@data-e2e='comment-reply-1' or @data-e2e='comment-reply-2'"
+VIDEO_TEXT = '[data-e2e="browse-video-desc"], [data-e2e="video-desc"]'
 VIDEO_ID = re.compile(r"/(?:video|photo)/(\d{8,})")
 
 
@@ -313,6 +314,19 @@ class TikTokCommenter(CommentAdapter):
             raise CommentUnavailable("Không thấy nút bình luận của video TikTok này.")
         await icon.click(timeout=6000)
         await pause(1.5, 2.5)
+
+    async def open_post_text(self, page) -> str:
+        """The caption shown with the open video. The share tags are not used: a video opened from its author's page
+        keeps that page's tags, so they would describe the account instead of the video."""
+        try:
+            text = await page.evaluate(
+                "(selector) => { const all = [...document.querySelectorAll(selector)].filter(e => e.getClientRects().length);"
+                " return all.length ? all[0].innerText : ''; }",
+                VIDEO_TEXT,
+            )
+        except Exception:  # noqa: BLE001 - the comments alone still tell what the video is about
+            return ""
+        return re.sub(r"\s+", " ", str(text or "")).strip()[:600]
 
     async def read_comments(self, page, post_url: str, limit: int = 30, own_handle: str = "") -> list[Comment]:
         watch = ResponseWatch(page, ("/api/comment/list",))

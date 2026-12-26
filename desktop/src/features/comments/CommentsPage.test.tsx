@@ -49,6 +49,8 @@ function overview(): CommentsOverview {
         target_comment: { id: "c1", text: "Giá bao nhiêu?", author: "An", author_id: "an", created_at: 0, is_reply: false, parent_id: "" },
         content: "Cảm ơn An nhé",
         source: "ai",
+        voice: "npc",
+        context_count: 4,
         ai_error: "",
         status: "draft",
         scheduled_at: "",
@@ -90,13 +92,27 @@ function overview(): CommentsOverview {
     quiet_now: false,
     activity: "",
     worker_running: true,
-    styles: [{ id: "natural", name: "Tự nhiên" }, { id: "creator", name: "Chủ kênh" }],
+    styles: ["natural", "crowd", "creator", "funny", "npc", "toxic", "brand_new"].map((id) => ({ id, name: `Tên ${id}` })),
     max_length: { tiktok: 150, youtube: 500, facebook: 500, instagram: 300, x: 280 },
   };
 }
 
 const profiles = {
   profiles: [{ id: "5", name: "Jett", enabled: true, available: true, reason: "", platforms: { tiktok: true, youtube: true, facebook: true, instagram: true, x: true } }],
+};
+
+const row = { author: "An", author_id: "an", created_at: 0, is_reply: false, parent_id: "" };
+const thread = [
+  { ...row, id: "c1", text: "Cười xỉu" },
+  { ...row, id: "c2", text: "Của mình", mine: true },
+  { ...row, id: "c3", text: "Mèo nhà ai đấy" },
+];
+const preview = {
+  own: { handle: "me", name: "Me", profile_url: "" },
+  found: 1,
+  skipped: {},
+  summary: "tìm thấy 1; tạo 1",
+  items: [{ post: { url: "https://www.tiktok.com/@a/video/7", id: "7", text: "Mèo nấu ăn", author: "a" }, comment: null, content: "Nội dung bổ ích quá ạ", source: "ai", ai_error: "", voice: "npc", thread: ["Cười xỉu", "Mèo nhà ai đấy"] }],
 };
 
 describe("CommentsPage", () => {
@@ -111,6 +127,9 @@ describe("CommentsPage", () => {
           calls.push(options);
           if (options.path === "/api/comments") return overview();
           if (options.path === "/api/publisher/profiles") return profiles;
+          if (options.path === "/api/comments/rules/preview") return preview;
+          if (options.path === "/api/comments/read") return { post_url: "https://www.tiktok.com/@a/video/7", post_text: "Mèo nấu ăn", comments: thread };
+          if (options.path === "/api/comments/suggest") return { content: "Đầu bếp mới đây rồi" };
           return { count: 1 };
         }),
         openExternal: vi.fn(),
@@ -154,5 +173,92 @@ describe("CommentsPage", () => {
     await user.click(screen.getByRole("button", { name: /Thêm quy tắc/ }));
     expect(screen.getByRole("dialog", { name: "Quy tắc mới" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Xem trước/ })).toBeInTheDocument();
+  });
+
+  it("names the voice an AI comment was written in", async () => {
+    render(<CommentsPage />);
+    const tag = await screen.findByText("AI · NPC");
+    expect(tag).toHaveAttribute("title", expect.stringContaining("4 bình luận"));
+  });
+
+  it("lets a rule mix several voices, warns about the bold ones, and shows what the AI read", async () => {
+    const user = userEvent.setup();
+    render(<CommentsPage />);
+    await user.click(await screen.findByRole("tab", { name: /Quy tắc tự động/ }));
+    await user.click(screen.getByRole("button", { name: /Thêm quy tắc/ }));
+    const dialog = within(screen.getByRole("dialog", { name: "Quy tắc mới" }));
+    expect(dialog.getByRole("checkbox", { name: "Chủ kênh trả lời fan" })).toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: "Tên brand_new" })).toBeInTheDocument(); // a voice this page does not know
+
+    // Commenting on other people's posts starts with the voice that blends in.
+    await user.click(dialog.getByRole("radio", { name: "Tự bình luận" }));
+    const crowd = dialog.getByRole("checkbox", { name: "Hòa theo bình luận dưới bài" });
+    expect(crowd).toBeChecked();
+
+    // It can be swapped by unticking it first, but a rule needs one voice.
+    await user.click(crowd);
+    expect(dialog.getByText("Hãy chọn ít nhất một kiểu.")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: /Lưu quy tắc/ })).toBeDisabled();
+    await user.click(dialog.getByRole("checkbox", { name: "Toxic (cà khịa gắt)" }));
+    await user.click(dialog.getByRole("checkbox", { name: "NPC" }));
+    expect(dialog.queryByText("Hãy chọn ít nhất một kiểu.")).not.toBeInTheDocument();
+
+    // The bold ones only raise the alarm when they would be sent unseen.
+    expect(dialog.queryByText(/bạn không xem trước/)).not.toBeInTheDocument();
+    const review = dialog.getByRole("checkbox", { name: /Duyệt từng bình luận/ });
+    await user.click(review);
+    expect(dialog.getByText(/bạn không xem trước/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Bật duyệt từng câu" }));
+    expect(review).toBeChecked();
+
+    await user.click(dialog.getByRole("button", { name: /Xem trước/ }));
+    expect(await dialog.findByText("AI đã đọc 2 bình luận dưới bài")).toBeInTheDocument();
+    const sent = calls.find((call) => call.path === "/api/comments/rules/preview")!.body as Record<string, unknown>;
+    expect(sent).toMatchObject({ mode: "auto_comment", ai_styles: ["toxic", "npc"], language: "post", read_context: true });
+    expect(String(sent.templates)).not.toContain("Cảm ơn"); // that is for answering one's own viewers
+  });
+
+  it("shows what each voice sounds like, and asks for the language apart from the voice", async () => {
+    const user = userEvent.setup();
+    render(<CommentsPage />);
+    await user.click(await screen.findByRole("tab", { name: /Quy tắc tự động/ }));
+    await user.click(screen.getByRole("button", { name: /Thêm quy tắc/ }));
+    const dialog = within(screen.getByRole("dialog", { name: "Quy tắc mới" }));
+    expect(dialog.getByText(/ví dụ cho bài “Phở bò nhà nấu/)).toBeInTheDocument();
+    expect(dialog.getByRole("checkbox", { name: "NPC" }).closest("label")).toHaveTextContent("Chúc bạn một ngày tốt lành");
+
+    expect(dialog.getByRole("radio", { name: /Theo người bình luận/ })).toBeChecked();
+    await user.click(dialog.getByRole("radio", { name: "Tự bình luận" }));
+    expect(dialog.getByRole("radio", { name: /Theo bài \(/ })).toBeChecked();
+    await user.click(dialog.getByRole("radio", { name: "Luôn tiếng Việt" }));
+    expect(dialog.getByRole("radio", { name: "Luôn tiếng Việt" })).toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: "Hòa theo bình luận dưới bài" })).toBeChecked(); // the voice stays
+  });
+
+  it("keeps the voices already chosen when the kind of rule changes", async () => {
+    const user = userEvent.setup();
+    render(<CommentsPage />);
+    await user.click(await screen.findByRole("tab", { name: /Quy tắc tự động/ }));
+    await user.click(screen.getByRole("button", { name: /Thêm quy tắc/ }));
+    const dialog = within(screen.getByRole("dialog", { name: "Quy tắc mới" }));
+    await user.click(dialog.getByRole("checkbox", { name: "Hài hước" }));
+    await user.click(dialog.getByRole("radio", { name: "Tự bình luận" }));
+    expect(dialog.getByRole("checkbox", { name: "Hài hước" })).toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: "Hòa theo bình luận dưới bài" })).not.toBeChecked();
+  });
+
+  it("gives the AI the post's text and the other people's comments when suggesting by hand", async () => {
+    const user = userEvent.setup();
+    render(<CommentsPage />);
+    await user.click(await screen.findByRole("tab", { name: /Trả lời tay/ }));
+    await user.click(screen.getByRole("button", { name: "Chọn tài khoản" }));
+    await user.click(screen.getByRole("radio", { name: "TikTok" }));
+    await user.type(await screen.findByRole("textbox", { name: "Link bài đăng" }), "https://www.tiktok.com/@a/video/7");
+    await user.click(screen.getByRole("button", { name: /Đọc bình luận/ }));
+    await user.click(within((await screen.findByText("Mèo nhà ai đấy")).closest("li")!).getByRole("button", { name: /Trả lời/ }));
+    await user.click(screen.getByRole("button", { name: /AI gợi ý/ }));
+    expect(await screen.findByDisplayValue("Đầu bếp mới đây rồi")).toBeInTheDocument();
+    const sent = calls.find((call) => call.path === "/api/comments/suggest")!.body;
+    expect(sent).toMatchObject({ language: "post", post_text: "Mèo nấu ăn", comment_text: "Mèo nhà ai đấy", thread: ["Cười xỉu"] });
   });
 });

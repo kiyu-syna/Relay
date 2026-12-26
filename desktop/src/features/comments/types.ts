@@ -2,6 +2,8 @@ import type { PlatformKey } from "../../shared/types";
 
 export type CommentMode = "auto_reply" | "auto_comment";
 export type CommentTarget = "own_posts" | "keyword" | "urls";
+/** What the AI writes in: the language used under the post, or always Vietnamese. */
+export type CommentLanguage = "post" | "vi";
 export type ComposeMode = "template" | "ai" | "ai_fallback";
 export type TaskStatus = "draft" | "pending" | "sending" | "uncertain" | "done" | "failed" | "canceled";
 
@@ -17,6 +19,11 @@ export type CommentRule = {
   compose: ComposeMode;
   templates: string[];
   ai_style: string;
+  /** The voices the comments take turns in; a rule saved by an older version only has ``ai_style``. */
+  ai_styles?: string[];
+  language?: CommentLanguage;
+  /** The AI reads the comments already under the post before writing. */
+  read_context?: boolean;
   ai_extra: string;
   allow_links: boolean;
   match_mode: "all" | "any" | "all_terms" | "regex";
@@ -64,6 +71,9 @@ export type CommentTask = {
   content: string;
   source: string;
   ai_error: string;
+  /** The AI voice it was written in, and how many comments under the post the AI read first. */
+  voice?: string;
+  context_count?: number;
   status: TaskStatus;
   scheduled_at: string;
   attempts: number;
@@ -133,6 +143,9 @@ export type PreviewItem = {
   content: string;
   source: string;
   ai_error: string;
+  voice?: string;
+  /** Comments under the post that the AI read before writing. */
+  thread?: string[];
 };
 
 export type RulePreview = {

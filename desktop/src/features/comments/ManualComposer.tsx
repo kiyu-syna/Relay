@@ -6,9 +6,11 @@ import { useI18n } from "../../shared/i18n";
 import type { PlatformKey, PublisherProfile } from "../../shared/types";
 import { AccountPicker } from "./AccountPicker";
 import { errorText } from "./commentUtils";
-import type { CommentsOverview, OwnPost, TargetComment } from "./types";
+import type { CommentLanguage, CommentsOverview, OwnPost, TargetComment } from "./types";
+import { groupVoices, voiceHint, voiceName } from "./voices";
 
 const BROWSER_TIMEOUT = 300_000;
+const THREAD_SENT = 40; // the backend keeps the best few of these for the AI
 
 type Props = {
   overview: CommentsOverview;
@@ -28,6 +30,7 @@ export function ManualComposer({ overview, profiles, onQueued }: Props) {
   const [replyTo, setReplyTo] = useState<TargetComment | null>(null);
   const [text, setText] = useState("");
   const [style, setStyle] = useState("natural");
+  const [language, setLanguage] = useState<CommentLanguage>("post");
   const [busy, setBusy] = useState<"" | "posts" | "read" | "ai" | "queue">("");
   const [error, setError] = useState("");
   const limit = platform ? overview.max_length[platform] : 300;
@@ -74,7 +77,7 @@ export function ManualComposer({ overview, profiles, onQueued }: Props) {
     if (!url.trim()) return;
     setReplyTo(null);
     const result = await run("read", () =>
-      request<{ post_url: string; comments: TargetComment[] }>("/api/comments/read", {
+      request<{ post_url: string; post_text?: string; comments: TargetComment[] }>("/api/comments/read", {
         method: "POST",
         body: { profile_id: profileId, platform, post_url: url.trim() },
         timeoutMs: BROWSER_TIMEOUT,
@@ -83,14 +86,20 @@ export function ManualComposer({ overview, profiles, onQueued }: Props) {
     if (result) {
       setComments(result.comments);
       setPostUrl(result.post_url);
+      if (result.post_text) setPostText(result.post_text);
     }
   }
 
   async function suggest() {
+    // What the others wrote, so the AI fits in; not our own comments, nor the one it is answering.
+    const thread = (comments || [])
+      .filter((item) => !item.mine && item.id !== replyTo?.id)
+      .slice(0, THREAD_SENT)
+      .map((item) => item.text.slice(0, 300));
     const result = await run("ai", () =>
       request<{ content: string }>("/api/comments/suggest", {
         method: "POST",
-        body: { platform, style, post_text: postText, comment_text: replyTo?.text || "", comment_author: replyTo?.author || "" },
+        body: { platform, style, language, post_text: postText, comment_text: replyTo?.text || "", comment_author: replyTo?.author || "", thread },
       }),
     );
     if (result) setText(result.content);
@@ -149,6 +158,7 @@ export function ManualComposer({ overview, profiles, onQueued }: Props) {
                     placeholder={l(`Dán link bài ${PLATFORM_NAME[platform as PlatformKey]}…`, `Paste a ${PLATFORM_NAME[platform as PlatformKey]} post link…`, `粘贴 ${PLATFORM_NAME[platform as PlatformKey]} 链接…`)}
                     onChange={(event) => {
                       setPostUrl(event.target.value);
+                      setPostText("");
                       setComments(null);
                     }}
                     onKeyDown={(event) => {
@@ -263,12 +273,20 @@ export function ManualComposer({ overview, profiles, onQueued }: Props) {
                   aria-label={l("Nội dung", "Text", "内容")}
                 />
                 <div className="pc-desc-bar">
-                  <select className="cm-style" value={style} onChange={(event) => setStyle(event.target.value)} aria-label={l("Giọng AI", "AI voice", "AI 风格")}>
-                    {overview.styles.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
+                  <select className="cm-style" value={style} onChange={(event) => setStyle(event.target.value)} aria-label={l("Kiểu bình luận", "Comment voice", "评论风格")} title={voiceHint(style, l)}>
+                    {groupVoices(overview.styles).map((group) => (
+                      <optgroup key={group.id} label={l(group.label[0], group.label[1], group.label[2])}>
+                        {group.styles.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {voiceName(item.id, l, item.name)}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
+                  </select>
+                  <select className="cm-style" value={language} onChange={(event) => setLanguage(event.target.value as CommentLanguage)} aria-label={l("Ngôn ngữ", "Language", "语言")}>
+                    <option value="post">{replyTo ? l("Tiếng của người bình luận", "Commenter's language", "评论者的语言") : l("Tiếng của bài", "Post's language", "作品的语言")}</option>
+                    <option value="vi">{l("Tiếng Việt", "Vietnamese", "越南语")}</option>
                   </select>
                   <button type="button" disabled={busy !== ""} onClick={() => void suggest()}>
                     <Sparkles size={13} />

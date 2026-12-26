@@ -374,6 +374,19 @@ class CommentAdapter:
     async def describe_post(self, page, post_url: str) -> str:
         """What the post says, from the page's share tags (og:description, then the title)."""
         await goto(page, normalize_post_url(self.platform, post_url), wait=2)
+        return await self._share_text(page)
+
+    async def post_text(self, page) -> str:
+        """The words of the post open in ``page``, from its own markup; "" when the platform has no known place."""
+        return ""
+
+    async def open_post_text(self, page) -> str:
+        """What the post open in ``page`` says, without loading anything: right after ``read_comments``."""
+        text = await self.post_text(page) or await self._share_text(page)
+        return re.sub(r"\s+", " ", str(text or "")).strip()[:600]
+
+    @staticmethod
+    async def _share_text(page) -> str:
         try:
             text = await page.evaluate(
                 """() => {

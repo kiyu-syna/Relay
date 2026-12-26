@@ -2,8 +2,9 @@
 
 A **rule** finds work: the comments under the account's own posts (auto reply), or posts found by keyword, by link
 or on the account itself (auto comment). For each new find it writes a **task**: one comment, composed from the
-rule's templates or by the AI. With review on (the default) the task waits as a draft until a person approves it.
-A single worker thread then sends pending tasks one at a time, through the profile's browser.
+rule's templates or by the AI, which first reads the comments already under the post to fit in with them. With review
+on (the default) the task waits as a draft until a person approves it. A single worker thread then sends pending tasks
+one at a time, through the profile's browser.
 
 Limits that keep an account safe, all enforced again right before each send:
 * a daily cap per rule, and a daily and hourly cap per account (profile + platform);
@@ -107,6 +108,7 @@ TICK_SECONDS = 15
 BROWSER_TIMEOUT_SECONDS = 300
 MAX_POST_URLS = 50
 MAX_SEARCH_KEYWORDS = 3
+THREAD_READ = comment_ai.THREAD_LINES  # comments read under a post before the AI comments on it: no more than it is shown
 
 # Pacing of reads inside one run, and of browser work across runs.
 READ_GAP_SECONDS = (6.0, 15.0)  # between two posts read in one run
@@ -392,6 +394,12 @@ class CommentService:
         except CommentTextError as exc:
             raise ValueError(str(exc)) from None
 
+        # ``ai_styles`` holds one or more voices (each comment takes one of them); ``ai_style`` is what older versions
+        # stored, kept as the first.
+        voices, language = comment_ai.split_voices(
+            merged.get("ai_styles") or [merged.get("ai_style") or ""], str(merged.get("language") or "")
+        )
+
         now = _iso(self._now())
         rule = {
             "id": str(base.get("id") or uuid.uuid4().hex[:12]),
@@ -405,7 +413,10 @@ class CommentService:
             "post_urls": post_urls,
             "compose": compose,
             "templates": templates,
-            "ai_style": comment_ai.find_style(str(merged.get("ai_style") or "")).id,
+            "ai_style": voices[0],
+            "ai_styles": voices,
+            "language": language,
+            "read_context": bool(merged.get("read_context", True)),
             "ai_extra": clean_inline(merged.get("ai_extra") or "")[:400],
             "allow_links": bool(merged.get("allow_links", False)),
             "match_mode": match_mode,
@@ -579,7 +590,10 @@ class CommentService:
             "post_url": post_url,
         }
 
-    def _new_task(self, *, rule_id, profile_id, platform, post, target, content, source, status, scheduled_at, ai_error="") -> dict:
+    def _new_task(
+        self, *, rule_id, profile_id, platform, post, target, content, source, status, scheduled_at,
+        ai_error="", voice="", context_count=0,
+    ) -> dict:
         now = _iso(self._now())
         return {
             "id": uuid.uuid4().hex[:14],
@@ -594,6 +608,8 @@ class CommentService:
             "content": content,
             "source": source,
             "ai_error": ai_error,
+            "voice": voice,
+            "context_count": context_count,
             "status": status,
             "scheduled_at": _iso(scheduled_at) if status == "pending" else "",
             "attempts": 0,
@@ -843,7 +859,7 @@ class CommentService:
                 }
             )
         return {
-            "rules": sorted(data["rules"].values(), key=lambda rule: rule.get("created_at") or ""),
+            "rules": sorted(map(self._current, data["rules"].values()), key=lambda rule: rule.get("created_at") or ""),
             "tasks": tasks[:limit],
             "total_tasks": len(tasks),
             "counts": counts,
@@ -1030,7 +1046,15 @@ class CommentService:
         rule = self.store.read(lambda data: data["rules"].get(rule_id))
         if rule is None:
             raise LookupError("Không tìm thấy quy tắc.")
-        return rule
+        return self._current(rule)
+
+    @staticmethod
+    def _current(rule: dict) -> dict:
+        """A stored rule with its voices and language as they are kept now (older versions stored them differently)."""
+        voices, language = comment_ai.split_voices(
+            rule.get("ai_styles") or [rule.get("ai_style") or ""], str(rule.get("language") or "")
+        )
+        return {**rule, "ai_style": voices[0], "ai_styles": voices, "language": language}
 
     def _own_account(self, data_accounts: dict, rule: dict) -> dict | None:
         cached = data_accounts.get(_account_key(rule["profile_id"], rule["platform"]))
@@ -1038,21 +1062,42 @@ class CommentService:
             return cached
         return None
 
-    def _discover(self, rule: dict, *, skip_unchanged: bool = True) -> tuple[dict, list[dict], dict[str, Any]]:
+    @staticmethod
+    def _taken(data: dict) -> set[str]:
+        """What this and every other rule already handled (a canceled task may be done again)."""
+        return {dedup_key(task) for task in data["tasks"].values() if task.get("status") != "canceled"}
+
+    def _left_today(self, data: dict, rule: dict, dry_run: bool) -> int:
+        return max(0, rule["daily_cap"] - (0 if dry_run else self._rule_used_today(data, rule["id"])))
+
+    def _discover(self, rule: dict, *, dry_run: bool = False) -> tuple[dict, list[dict], dict[str, Any]]:
         """(own account, raw finds, notes) from the browser: finds are {"post": {...}, "comment": {...} | None}.
+
+        For an AI comment on a post, the find also gets ``thread``: the comments already under it. Only the posts that
+        will be commented on are opened for that, one page load each. A preview (``dry_run``) reads every post, also
+        those whose comment count did not move.
 
         Notes: ``counts`` (post id -> comment count of each post read), ``unchanged`` (posts not opened because their
         count did not move) and ``loads`` (pages opened, for pacing).
         """
         key = _account_key(rule["profile_id"], rule["platform"])
-        cached, seen = self.store.read(lambda data: (self._own_account(data["accounts"], rule), dict(data["seen"].get(key) or {})))
+        cached, seen, taken, left = self.store.read(
+            lambda data: (
+                self._own_account(data["accounts"], rule),
+                dict(data["seen"].get(key) or {}),
+                self._taken(data),
+                self._left_today(data, rule, dry_run),
+            )
+        )
+        room = min(rule["max_per_run"], left)
         compose_ai = rule["compose"] in {"ai", "ai_fallback"}
+        read_context = compose_ai and rule.get("read_context", True)
         notes: dict[str, Any] = {"counts": {}, "unchanged": 0, "loads": 0}
 
         def unchanged(post: Post) -> bool:
             last = seen.get(post.id) if post.id else None
             return bool(
-                skip_unchanged
+                not dry_run
                 and last
                 and post.comments >= 0
                 and int(last.get("comments", -2)) == post.comments
@@ -1111,6 +1156,8 @@ class CommentService:
                         continue
                     if post.id and post.comments >= 0:
                         notes["counts"][post.id] = post.comments
+                    if compose_ai and not post.text:
+                        post.text = await self._open_post_text(adapter, page)
                     for comment in comments:
                         finds.append({"post": post.to_dict(), "comment": comment.to_dict()})
                 if failures and len(failures) == reads:
@@ -1120,23 +1167,75 @@ class CommentService:
                     finds.append({"post": post.to_dict(), "comment": None})
                 if compose_ai:
                     # The AI writes better with the post's own words; read them for the few that will be used.
-                    described = 0
-                    for find in finds[: rule["max_per_run"] * 2]:
+                    fresh = [find for find in finds if dedup_key(self._probe(rule, find)) not in taken]
+                    for find in fresh[: room * 2]:
                         if not find["post"].get("text"):
-                            await self._read_pause(described)
-                            described += 1
-                            notes["loads"] += 1
-                            try:
-                                find["post"]["text"] = await adapter.describe_post(page, find["post"]["url"])
-                            except CommentBlocked:
-                                raise
-                            except Exception:  # noqa: BLE001 - a post without description is still usable
-                                pass
+                            await self._read_post(adapter, page, find, own, notes, comments=read_context)
+                if read_context:
+                    for find in self.select(rule, own, finds, taken, room)[0]:
+                        if "thread" not in find:
+                            await self._read_post(adapter, page, find, own, notes, comments=True)
             return own, finds
 
-        pages = 2 + (max(rule["recent_posts"], len(rule["post_urls"])) if rule["mode"] == "auto_reply" else rule["max_per_run"] * 2)
+        if rule["mode"] == "auto_reply":
+            pages = 2 + max(rule["recent_posts"], len(rule["post_urls"]))
+        else:
+            pages = 2 + rule["max_per_run"] * (3 if read_context else 2)
         own, finds = self._run_browser(rule["profile_id"], rule["platform"], operation, pages=pages)
         return own, finds, notes
+
+    @staticmethod
+    def _probe(rule: dict, find: dict) -> dict:
+        """The task this find would become, as far as ``dedup_key`` is concerned."""
+        post = find["post"]
+        return {
+            "profile_id": rule["profile_id"],
+            "platform": rule["platform"],
+            "post_key": post.get("id") or post.get("url"),
+            "post_url": post.get("url"),
+            "target_comment": find.get("comment"),
+        }
+
+    async def _read_post(self, adapter, page, find: dict, own: dict, notes: dict, *, comments: bool) -> None:
+        """Open one post and keep on ``find`` what the AI needs: its text when unknown, and the comments under it.
+
+        Both come from the same page load. A post that will not show them is still usable, so only a blocked account
+        stops the run.
+        """
+        post = find["post"]
+        if notes["loads"]:
+            await self._read_pause(notes.get("posts_read", 0))
+        notes["posts_read"] = notes.get("posts_read", 0) + 1
+        notes["loads"] += 1
+        opened = False
+        if comments:
+            find["thread"] = []
+            try:
+                rows = await adapter.read_comments(page, post["url"], limit=THREAD_READ, own_handle=own.get("handle", ""))
+                find["thread"] = [row.to_dict() for row in rows]
+                opened = True
+            except CommentBlocked:
+                raise
+            except Exception as exc:  # noqa: BLE001 - comments off, or the page changed
+                logger.info("[Bình luận] Không đọc được bình luận dưới %s: %s", post["url"], exc)
+        if post.get("text"):
+            return
+        if opened:
+            post["text"] = await self._open_post_text(adapter, page)
+            return
+        try:
+            post["text"] = await adapter.describe_post(page, post["url"])
+        except CommentBlocked:
+            raise
+        except Exception:  # noqa: BLE001 - a post without description is still usable
+            pass
+
+    @staticmethod
+    async def _open_post_text(adapter, page) -> str:
+        try:
+            return await adapter.open_post_text(page)
+        except Exception:  # noqa: BLE001 - only context for the AI
+            return ""
 
     async def _read_all_comments(self, adapter, page, own: dict, rule: dict, notes: dict) -> list[dict] | None:
         """Finds from the platform's one-page list of comments (TikTok Studio), or None to read post by post.
@@ -1186,14 +1285,7 @@ class CommentService:
 
         for find in finds:
             post, comment = find["post"], find.get("comment")
-            probe = {
-                "profile_id": rule["profile_id"],
-                "platform": rule["platform"],
-                "post_key": post.get("id") or post.get("url"),
-                "post_url": post.get("url"),
-                "target_comment": comment,
-            }
-            key = dedup_key(probe)
+            key = dedup_key(self._probe(rule, find))
             if key in taken or key in seen:
                 skip("đã làm")
                 continue
@@ -1236,8 +1328,13 @@ class CommentService:
         return chosen, skipped
 
     def compose(self, rule: dict, find: dict, recent: list[str], ai_state: dict) -> tuple[str, str, str]:
-        """(content, source, ai error) for one find. Empty content: a person has to write it."""
+        """(content, source, ai error) for one find. Empty content: a person has to write it.
+
+        The AI also gets the other comments under the post (``find["thread"]``). The voice it wrote in is left in
+        ``find["voice"]``.
+        """
         post, comment = find["post"], find.get("comment") or {}
+        thread = find.get("thread") or []
         context = {
             "nick": comment.get("author") or comment.get("author_id") or "",
             "author": post.get("author") or "",
@@ -1246,21 +1343,29 @@ class CommentService:
         }
         ai_error = ""
         if rule["compose"] in {"ai", "ai_fallback"} and not ai_state.get("broken"):
+            voice = self._next_voice(rule, ai_state)
             try:
-                raw = self._ai(
-                    platform=rule["platform"],
-                    mode=rule["mode"],
-                    style_id=rule["ai_style"],
-                    max_chars=rule["max_chars"] or 0,
-                    post_text=str(post.get("text") or ""),
-                    comment_text=str(comment.get("text") or ""),
-                    comment_author=str(context["nick"]),
-                    extra=rule["ai_extra"],
-                    recent=recent,
-                )
-                text = finalize_comment(raw, rule["platform"], max_chars=rule["max_chars"], allow_links=rule["allow_links"])
-                ai_state["failures"] = 0
-                return text, "ai", ""
+                for _ in range(2):
+                    raw = self._ai(
+                        platform=rule["platform"],
+                        mode=rule["mode"],
+                        style_id=voice,
+                        max_chars=rule["max_chars"] or 0,
+                        post_text=str(post.get("text") or ""),
+                        comment_text=str(comment.get("text") or ""),
+                        comment_author=str(context["nick"]),
+                        extra=rule["ai_extra"],
+                        recent=recent,
+                        thread=thread,
+                        language=rule["language"],
+                    )
+                    text = finalize_comment(raw, rule["platform"], max_chars=rule["max_chars"], allow_links=rule["allow_links"])
+                    ai_state["failures"] = 0
+                    if not comment_ai.is_copy(text, thread):
+                        find["voice"] = voice
+                        return text, "ai", ""
+                    recent = [*recent, text]  # ask once more, naming the sentence to stay away from
+                ai_error = "AI chỉ chép lại bình luận đã có dưới bài."
             except comment_ai.AiCommentError as exc:
                 ai_error = str(exc)
                 ai_state["failures"] = ai_state.get("failures", 0) + 1
@@ -1286,6 +1391,33 @@ class CommentService:
                 return "", "template", str(exc)
         return "", "ai_empty", ai_error or "Không có mẫu câu dự phòng."
 
+    def _next_voice(self, rule: dict, ai_state: dict) -> str:
+        """The voice of the next comment: the rule's voices in random order, all used before one comes back."""
+        left = ai_state.setdefault("voices", [])
+        if not left:
+            left.extend(rule["ai_styles"])
+            self._rng.shuffle(left)
+        return left.pop()
+
+    @staticmethod
+    def _add_threads(rule: dict, chosen: list[dict], finds: list[dict]) -> None:
+        """Turn each chosen find's ``thread`` into the texts the AI reads: other people's comments on the same post.
+
+        A reply rule already read every comment of the post, so nothing more is opened for it.
+        """
+        if rule["compose"] == "template" or not rule.get("read_context", True):
+            return
+        by_post: dict[str, list[dict]] = {}
+        if rule["mode"] == "auto_reply":
+            for find in finds:
+                by_post.setdefault(_post_key(rule["platform"], find["post"]), []).append(find["comment"])
+        for find in chosen:
+            rows = by_post.get(_post_key(rule["platform"], find["post"]), []) if find.get("comment") else find.get("thread") or []
+            target = (find.get("comment") or {}).get("id")
+            find["thread"] = comment_ai.thread_lines(
+                str(row.get("text") or "") for row in rows if not row.get("mine") and row.get("id") != target
+            )
+
     def run_rule(self, rule_id: str, *, dry_run: bool = False, rule_override: dict | None = None) -> dict[str, Any]:
         """Find, filter and compose. ``dry_run`` returns the would-be comments and saves nothing."""
         rule = rule_override or self._rule(rule_id)
@@ -1293,7 +1425,7 @@ class CommentService:
         self._activity = f"Đang chạy quy tắc \"{rule['name']}\""
         try:
             try:
-                own, finds, notes = self._discover(rule, skip_unchanged=not dry_run)
+                own, finds, notes = self._discover(rule, dry_run=dry_run)
             except (ProfileBusy, AccountVerificationRequired) as exc:
                 if not dry_run:
                     self._finish_rule(rule["id"], error=str(exc), next_in=BUSY_RETRY_SECONDS)
@@ -1315,9 +1447,9 @@ class CommentService:
                 self._after_browser(rule["profile_id"], rule["platform"], loads=notes["loads"])
 
             data = self.store.read(lambda data: data)
-            taken = {dedup_key(task) for task in data["tasks"].values() if task.get("status") != "canceled"}
-            remaining = max(0, rule["daily_cap"] - (0 if dry_run else self._rule_used_today(data, rule["id"])))
-            chosen, skipped = self.select(rule, own, finds, taken, min(rule["max_per_run"], remaining))
+            remaining = self._left_today(data, rule, dry_run)
+            chosen, skipped = self.select(rule, own, finds, self._taken(data), min(rule["max_per_run"], remaining))
+            self._add_threads(rule, chosen, finds)
             recent = [
                 task["content"]
                 for task in sorted(data["tasks"].values(), key=lambda task: task.get("created_at") or "")
@@ -1339,7 +1471,15 @@ class CommentService:
                     "skipped": skipped,
                     "summary": summary,
                     "items": [
-                        {"post": find["post"], "comment": find.get("comment"), "content": content, "source": source, "ai_error": ai_error}
+                        {
+                            "post": find["post"],
+                            "comment": find.get("comment"),
+                            "content": content,
+                            "source": source,
+                            "ai_error": ai_error,
+                            "voice": find.get("voice", ""),
+                            "thread": find.get("thread") or [],
+                        }
                         for find, content, source, ai_error in composed
                     ],
                 }
@@ -1361,7 +1501,7 @@ class CommentService:
                 live = store_data["rules"].get(rule["id"])
                 if live is None:
                     return []
-                fresh_taken = {dedup_key(task) for task in store_data["tasks"].values() if task.get("status") != "canceled"}
+                fresh_taken = self._taken(store_data)
                 created = []
                 for find, content, source, ai_error in composed:
                     review = live.get("require_review", True) or not content
@@ -1377,6 +1517,8 @@ class CommentService:
                         status="draft" if review else "pending",
                         scheduled_at=self._now(),
                         ai_error=ai_error,
+                        voice=find.get("voice", ""),
+                        context_count=len(find.get("thread") or []) if source == "ai" else 0,
                     )
                     if dedup_key(task) in fresh_taken:
                         continue
@@ -1824,9 +1966,10 @@ class CommentService:
                 account = await adapter.own_account(page)
                 own = {"profile_url": account.profile_url, "handle": account.handle, "name": account.name, "checked": self._now()}
                 fresh.update(own)
-            return await adapter.read_comments(page, url, limit=50, own_handle=own.get("handle", ""))
+            rows = await adapter.read_comments(page, url, limit=50, own_handle=own.get("handle", ""))
+            return rows, await self._open_post_text(adapter, page)
 
-        comments = self._guarded_browser(profile_id, platform, operation)
+        comments, post_text = self._guarded_browser(profile_id, platform, operation)
         if fresh:
             self.store.update(lambda data: data["accounts"].__setitem__(key, fresh))
         replied = self.store.read(
@@ -1836,7 +1979,7 @@ class CommentService:
                 if task.get("profile_id") == profile_id and task.get("platform") == platform and task.get("status") in RESERVED
             }
         )
-        return {"post_url": url, "comments": [{**comment.to_dict(), "replied": comment.id in replied} for comment in comments]}
+        return {"post_url": url, "post_text": post_text, "comments": [{**comment.to_dict(), "replied": comment.id in replied} for comment in comments]}
 
     def _guarded_browser(self, profile_id: str, platform: str, operation):
         try:
@@ -1854,17 +1997,20 @@ class CommentService:
         if platform not in PLATFORMS:
             raise ValueError("Hãy chọn nền tảng.")
         mode = "auto_reply" if payload.get("comment_text") else "auto_comment"
+        [voice, *_], language = comment_ai.split_voices([payload.get("style") or ""], str(payload.get("language") or ""))
         try:
             raw = self._ai(
                 platform=platform,
                 mode=mode,
-                style_id=str(payload.get("style") or ""),
+                style_id=voice,
                 max_chars=_clamp(payload.get("max_chars"), 0, 0, 500),
                 post_text=str(payload.get("post_text") or "")[:1000],
                 comment_text=str(payload.get("comment_text") or "")[:1000],
                 comment_author=str(payload.get("comment_author") or "")[:80],
                 extra=str(payload.get("extra") or "")[:400],
                 recent=[],
+                thread=[str(text or "")[:500] for text in payload.get("thread") or []],
+                language=language,
             )
             return {"content": finalize_comment(raw, platform, max_chars=_clamp(payload.get("max_chars"), 0, 0, 500))}
         except comment_ai.AiCommentError as exc:

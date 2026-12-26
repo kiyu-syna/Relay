@@ -109,7 +109,16 @@ export function CommentQueue({ overview, profileNames, busy, act }: Props) {
                     <Tag tone={task.kind === "reply" ? "violet" : "teal"}>
                       {task.kind === "reply" ? l("Trả lời bình luận", "Reply", "回复") : l("Bình luận bài", "Comment", "评论")}
                     </Tag>
-                    <Tag tone={task.source.startsWith("ai") ? "blue" : "plain"}>{sourceLabel(task.source, l)}</Tag>
+                    <Tag
+                      tone={task.source.startsWith("ai") ? "blue" : "plain"}
+                      title={
+                        task.context_count
+                          ? l(`AI đã đọc ${task.context_count} bình luận dưới bài trước khi viết`, `The AI read ${task.context_count} comments under the post first`, `AI 先阅读了 ${task.context_count} 条评论`)
+                          : undefined
+                      }
+                    >
+                      {sourceLabel(task.source, l, task.voice)}
+                    </Tag>
                     {task.rule_id && rules[task.rule_id] && <small>{rules[task.rule_id]}</small>}
                   </span>
                   <StatusPill text={statusLabel(task.status, l)} tone={statusTone(task.status)} />

@@ -1,4 +1,5 @@
 import type { TaskStatus } from "./types";
+import { voiceName } from "./voices";
 
 type L = (vi: string, en: string, zh: string) => string;
 
@@ -29,12 +30,14 @@ export function statusTone(status: TaskStatus): "success" | "danger" | "warning"
   return "neutral";
 }
 
-export function sourceLabel(source: string, l: L): string {
+export function sourceLabel(source: string, l: L, voice = ""): string {
   const edited = source.endsWith("+edited");
   const base = source.replace("+edited", "");
   const name =
     base === "ai"
-      ? "AI"
+      ? voice
+        ? `AI · ${voiceName(voice, l)}`
+        : "AI"
       : base === "template"
         ? l("Mẫu câu", "Template", "模板")
         : base === "ai_fallback"

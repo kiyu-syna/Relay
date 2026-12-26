@@ -6,7 +6,8 @@ import { PlatformLogo, PLATFORM_NAME } from "../../shared/components/PlatformLog
 import { useI18n } from "../../shared/i18n";
 import { RunResult, Tag } from "./CommentTags";
 import { COMPOSE_LABEL, MODE_LABEL, TARGET_LABEL } from "./commentUtils";
-import type { CommentRule, CommentSettings, CommentsOverview } from "./types";
+import type { CommentLanguage, CommentRule, CommentSettings, CommentsOverview } from "./types";
+import { voiceName } from "./voices";
 
 type Props = {
   overview: CommentsOverview;
@@ -74,6 +75,7 @@ export function CommentRules({ overview, profileNames, busy, act, onEdit }: Prop
                     <Tag>{PLATFORM_NAME[rule.platform]}</Tag>
                     <Tag tone={rule.mode === "auto_reply" ? "violet" : "teal"}>{pick(MODE_LABEL[rule.mode])}</Tag>
                     <Tag>{pick(TARGET_LABEL[rule.target])}</Tag>
+                    {rule.compose !== "template" && <VoiceTag ids={rule.ai_styles?.length ? rule.ai_styles : [rule.ai_style]} language={rule.language} />}
                   </div>
                   {problem ? (
                     <small className="cm-error strong">{problem}</small>
@@ -170,6 +172,19 @@ export function CommentRules({ overview, profileNames, busy, act, onEdit }: Prop
       {/* Keyed on the stored values: the overview is polled, and a new object must not wipe what is being typed. */}
       <SafetySettings key={JSON.stringify(overview.settings)} settings={overview.settings} busy={busy} act={act} />
     </div>
+  );
+}
+
+/** The rule's voices: the first two by name, the rest counted (all of them in the tooltip). */
+function VoiceTag({ ids, language }: { ids: string[]; language?: CommentLanguage }) {
+  const { l } = useI18n();
+  const names = ids.map((id) => voiceName(id, l));
+  const spoken = language === "post" ? l("viết theo ngôn ngữ của bài", "in the post's language", "跟随作品语言") : l("viết tiếng Việt", "in Vietnamese", "用越南语");
+  return (
+    <Tag tone="blue" title={`${l("Kiểu bình luận", "Comment voice", "评论风格")}: ${names.join(", ")} · ${spoken}`}>
+      {names.slice(0, 2).join(", ")}
+      {names.length > 2 && ` +${names.length - 2}`}
+    </Tag>
   );
 }
 

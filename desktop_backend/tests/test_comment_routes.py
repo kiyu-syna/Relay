@@ -90,3 +90,19 @@ def test_suggest(tmp_path):
     client, service, headers = make_client(tmp_path)
     response = client.post("/api/comments/suggest", headers=headers, json={"platform": "tiktok", "comment_text": "Hay"})
     assert response.json() == {"content": "Hay quá bạn ơi"}
+
+
+def test_suggest_passes_the_comments_already_under_the_post(tmp_path):
+    client, service, headers = make_client(tmp_path)
+    seen = {}
+    service._ai = lambda **kwargs: seen.update(kwargs) or "Ừ đúng"
+    body = {"platform": "tiktok", "style": "crowd", "language": "vi", "post_text": "Mèo", "thread": ["Cười xỉu", "Mèo nhà ai đấy"]}
+    assert client.post("/api/comments/suggest", headers=headers, json=body).json() == {"content": "Ừ đúng"}
+    assert seen["thread"] == ["Cười xỉu", "Mèo nhà ai đấy"] and seen["style_id"] == "crowd" and seen["language"] == "vi"
+
+
+def test_rule_keeps_its_voices_and_context_choice(tmp_path):
+    client, service, headers = make_client(tmp_path)
+    body = {"profile_id": "5", "platform": "youtube", "mode": "auto_reply", "compose": "ai", "ai_styles": ["npc", "funny"], "language": "post", "read_context": False}
+    rule = client.post("/api/comments/rules", headers=headers, json=body).json()
+    assert rule["ai_styles"] == ["npc", "funny"] and rule["language"] == "post" and rule["read_context"] is False
