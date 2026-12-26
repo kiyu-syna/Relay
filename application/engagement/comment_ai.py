@@ -12,10 +12,12 @@ kind sentence when the post is about loss, illness or someone in trouble, and th
 """
 from __future__ import annotations
 
+import random
+import re
 from dataclasses import dataclass
 from typing import Iterable
 
-from application.engagement.comment_text import PLATFORM_LABELS, clean_inline, has_link, normalize_for_compare
+from application.engagement.comment_text import PLATFORM_LABELS, clean_inline, has_link, normalize_for_compare, typed_by_hand
 from services.translation import caption_translation_service as configured_api
 
 
@@ -27,6 +29,48 @@ class AiStyle:
     max_chars: int
     temperature: float
     edgy: bool = False  # provokes on purpose: kept to harmless topics, and dropped on a sad or serious post
+    neat: bool = False  # written with care on purpose: its punctuation is part of the joke
+    off_topic: bool = False  # has nothing to do with the post on purpose
+    # One is drawn for each comment, so that they do not all come out alike: (for Vietnamese, for any other language).
+    turns: tuple[tuple[str, str], ...] = ()
+
+
+# How the bold voices swear: like friends do online, never at who somebody is.
+SWEARING = (
+    "Văng tục nhẹ như bạn bè chửi đùa trên mạng, một câu một từ, nằm tự nhiên trong câu chứ không nhét vào cuối câu cho "
+    "có; từ được chọn không hợp chuyện thì thay bằng từ nhẹ khác. Không chửi cha mẹ ai, không lôi bộ phận cơ thể hay chuyện tình dục."
+)
+# (for Vietnamese, for any other language). Left to choose, the model swears with the same word every time; shown both
+# words, it put the Vietnamese one in English comments.
+SWEAR_TURNS = tuple(
+    (
+        f"từ văng tục là '{vi}'",
+        f"từ văng tục là '{en}' nếu viết tiếng Anh, tiếng khác thì một từ nhẹ tương đương của tiếng đó",
+    )
+    for vi, en in (
+        ("vãi", "tf"), ("vcl", "ass"), ("dm", "bullshit"), ("cc gì", "shit"), ("đéo", "wtf"), ("gà", "trash"),
+        ("ngoo", "bot"), ("mẹ nó", "damn"), ("như cc", "dogwater"),
+    )
+)
+
+# A form and a subject for each off-topic comment: with the examples alone, the model kept repeating them word for word.
+NONSENSE_TURNS = tuple(
+    (f"{form}; chuyện xoay quanh {subject}",) * 2
+    for form in (
+        "tự diễn lại phản ứng của mình, chủ yếu bằng tiếng kêu vô nghĩa, kiểu 'Tôi kiểu: á đù á đù'",
+        "một lời thú nhận bỏ lửng, nói như ai cũng đang chờ nghe, không kể tiếp, kiểu 'Lý do tôi không lấy chồng'",
+        "một quyết định ngớ ngẩn về đời mình, chắc như đinh đóng cột, kiểu 'từ mai tôi làm cái ghế'",
+        "câu thoại NPC trong game đứng giữa làng, kiểu 'lữ khách à, hôm nay lò rèn nghỉ'",
+        "báo tin nhà không ai hỏi như tin nóng, kiểu 'mẹ tôi bán con gà rồi nha mọi người'",
+        "hỏi gấp một câu không ai hiểu, kiểu 'ai cầm chiếc dép trái của tôi đấy'",
+        "khoe một thành tích chẳng để làm gì, kiểu 'tôi nhịn chớp mắt được 40 giây rồi'",
+    )
+    for subject in (
+        "tủ lạnh", "xe máy", "việc đi tắm", "bánh mì", "cái quạt", "hàng xóm", "chuyện yêu đương", "đi học", "cá cảnh",
+        "cái gối", "nước mắm", "thang máy", "tiền lẻ", "đi ngủ", "con vịt", "sếp", "cái áo mưa", "bà ngoại", "cầu thang",
+        "đi cắt tóc", "trứng luộc", "wifi", "đôi tất", "cây xoài",
+    )
+)
 
 
 STYLES: tuple[AiStyle, ...] = (
@@ -113,6 +157,7 @@ STYLES: tuple[AiStyle, ...] = (
         "khuyên về sức khỏe.",
         150,
         0.8,
+        neat=True,
     ),
     AiStyle(
         "deep",
@@ -141,23 +186,38 @@ STYLES: tuple[AiStyle, ...] = (
     AiStyle(
         "ragebait",
         "Rage bait",
-        "Nói chắc nịch một ý kiến ngược đời về một chuyện vô hại trong bài (món ăn, gu nhạc, phim, game, cách làm, thói "
-        "quen) để ai đọc cũng ngứa tay muốn vào cãi, kiểu 'phở mà không cho đường thì vứt'. Ngắn, tỉnh, không giải "
-        "thích, không nhận là đùa. Chỉ gây cãi nhau về sở thích: không đụng chính trị, tôn giáo, vùng miền, giới "
-        "tính, y tế, tiền bạc; không tung tin sai như thể là thật.",
-        90,
+        "Phán một câu ngược đời chắc như đinh đóng cột về một chuyện vô hại trong bài (món ăn, gu nhạc, phim, game, cách "
+        "làm, thói quen) để ai đọc cũng ngứa tay vào cãi, kiểu 'phở đéo cho đường thì vứt mẹ đi', 'chơi Vandal toàn bọn "
+        "gà'. Cộc, tỉnh, coi mình đúng nhất, không giải thích, không nhận là đùa. " + SWEARING + " Chỉ gây cãi nhau về sở "
+        "thích: không đụng chính trị, tôn giáo, vùng miền, giới tính, y tế, tiền bạc; không tung tin sai như thể là thật.",
+        70,
         1.0,
         edgy=True,
+        turns=SWEAR_TURNS,
+    ),
+    AiStyle(
+        "npc_bait",
+        "Rage bait NPC (xàm)",
+        "Bình luận xàm xàm, tỉnh bơ, KHÔNG liên quan gì tới bài, như NPC đọc nhầm thoại của cảnh khác, làm người đọc khựng "
+        "lại 'ủa liên quan gì' rồi phải hỏi. Nói về chính mình, cụt ngủn, không giải thích, không nhận là lạc đề. Câu mẫu "
+        "chỉ để hiểu giọng, đừng dùng lại; nghĩ chuyện khác hẳn. Chuyện vô hại, không dính người thật.",
+        60,
+        1.2,
+        edgy=True,
+        off_topic=True,
+        turns=NONSENSE_TURNS,
     ),
     AiStyle(
         "toxic",
         "Toxic (cà khịa gắt)",
-        "Giọng cay, mỉa mai, khịa thẳng vào nội dung, ý tưởng hoặc tình huống trong bài, sắc và có ý chứ không chửi "
-        "suông. Khịa cái người ta làm hoặc nói, không khịa con người họ. Không chửi tục, không gọi ai là ngu, không "
-        "rủ người khác vào tấn công ai.",
-        100,
+        "Khịa thẳng mặt kiểu dân mạng đang cáu: cộc, gắt, buồn cười, chê đúng cái người ta làm, nói hoặc khoe trong bài, "
+        "kiểu 'bắn gà thế mà cũng đăng', 'dm ninh 12 tiếng rồi ăn 5 phút'. Nói toẹt ra, không mỉa mai vòng vo, không "
+        "ví von văn vẻ, không kiểu 'X mà Y thì Z luôn đi'. " + SWEARING + " Chê pha chơi, trình độ, việc làm, ý kiến; không "
+        "sỉ nhục con người, không rủ ai vào tấn công người khác.",
+        80,
         1.0,
         edgy=True,
+        turns=SWEAR_TURNS,
     ),
 )
 DEFAULT_STYLE = STYLES[0]
@@ -168,8 +228,16 @@ LANGUAGE_RULES = {
     "nói khác.",
     "post": "NGÔN NGỮ: viết bằng đúng ngôn ngữ của {source}, dù phần hướng dẫn này bằng tiếng Việt: họ dùng tiếng Anh "
     "thì viết tiếng Anh, tiếng Thái thì viết tiếng Thái. Giữ tinh thần của phong cách trên nhưng nói như người bản xứ, "
-    "không dịch từng chữ. Không rõ tiếng gì thì viết tiếng Việt. Yêu cầu thêm của chủ tài khoản nói khác thì theo đó.",
+    "không dịch từng chữ; câu mẫu tiếng Việt ở phần phong cách chỉ để hiểu ý, đừng viết theo tiếng của nó. Không rõ "
+    "tiếng gì thì viết tiếng Việt. Yêu cầu thêm của chủ tài khoản nói khác thì theo đó.",
 }
+
+# What gives an AI away in a comment section is less what it says than how neatly it is written.
+TYPED_BY_HAND = (
+    "Gõ như người thật đang lướt điện thoại bình luận vội: khẩu ngữ, một ý, nói thẳng. KHÔNG chấm câu ở cuối, không "
+    "gạch dài, chấm phẩy hay ngoặc kép; dấu phẩy chỉ đặt chỗ thiếu nó thì đọc nhầm. Không văn vẻ, không viết câu nhiều "
+    "vế cân đối, không giải thích ý mình. Chữ thường, viết tắt quen thuộc đều được, miễn đọc một lần là hiểu."
+)
 
 # The same for every voice, and stronger than the owner's extra instructions.
 LIMITS = (
@@ -195,6 +263,15 @@ HOOK_REPLY = (
     "trên, để chính họ đọc là biết bạn đang đáp lời họ. Nội dung bài và các bình luận khác chỉ để hiểu ngữ cảnh, "
     "đừng quay sang nhận xét bài. Đánh vào ý, không đánh vào người viết."
 )
+
+# In English on purpose: said in Vietnamese, it pulls the answer towards Vietnamese once more.
+WRONG_LANGUAGE = (
+    "Your last answer was in Vietnamese, but the post and comments above are not. Write a new comment entirely in THEIR "
+    "language, with slang from that language. Stay in Vietnamese only if they are Vietnamese typed without accents, or if "
+    "the account owner's extra request asks for it. Output the comment only."
+)
+# Letters only Vietnamese has; "é" or "ã" alone could be French or Portuguese.
+_VIETNAMESE = re.compile("[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉĩịọỏốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]", re.IGNORECASE)
 
 THREAD_LINES = 15  # comments of the post shown to the model
 THREAD_LINE_CHARS = 160
@@ -271,9 +348,10 @@ def build_prompt(
     recent: list[str] | None = None,
     thread: list[str] | None = None,
     language: str = "vi",
+    turn: str = "",
 ) -> tuple[str, str]:
     """The (system, user) prompt for one comment. ``thread``: comments already under the post. ``language``: "vi", or
-    "post" to write in the language used there."""
+    "post" to write in the language used there. ``turn``: one of the voice's ``turns``."""
     replying = mode == "auto_reply" and bool(comment_text)
     others = thread_lines(thread or ())
     task = (
@@ -283,17 +361,25 @@ def build_prompt(
     )
     rules = [
         f"Bạn viết bình luận mạng xã hội trên {PLATFORM_LABELS.get(platform, platform)}. {task}",
-        f"Phong cách: {style.guide}",
+        f"Phong cách: {style.guide}" + (f" Lần này: {turn}." if turn else ""),
     ]
-    if others:
+    if style.off_topic:
+        rules.append(
+            "Phần chữ bên dưới chỉ để biết họ dùng tiếng gì và có phải chuyện buồn không. Đừng nhắc tới, đừng nhận xét, "
+            "đừng trả lời nó."
+        )
+    elif others:
         rules.append(
             "Đọc các bình luận đang có dưới bài để biết mọi người đang nói chuyện gì, đùa kiểu gì, dài ngắn ra sao, "
             "rồi viết một câu hòa được vào mạch đó mà vẫn đúng phong cách trên. Phải là ý của riêng bạn: không chép "
             "lại, không diễn đạt lại câu của người khác, không nhắc rằng bạn đã đọc bình luận."
         )
-    if style.edgy and (replying or others):
+    if style.edgy and not style.off_topic and (replying or others):
         rules.append(HOOK_REPLY if replying else HOOK_THREAD)
-    rules.append("Bạn không xem được hình hay video: chỉ nhắc chi tiết có trong phần chữ bên dưới, đừng đoán mò.")
+    if not style.neat:
+        rules.append(TYPED_BY_HAND)
+    if not style.off_topic:
+        rules.append("Bạn không xem được hình hay video: chỉ nhắc chi tiết có trong phần chữ bên dưới, đừng đoán mò.")
     rules.append(LIMITS)
     if style.edgy:
         rules.append(EDGY_LIMIT)
@@ -324,9 +410,18 @@ def build_prompt(
         listed = "\n".join(f"- {clean_inline(item)[:120]}" for item in recent[-5:] if item)
         if listed:
             parts.append(f"Đừng lặp lại hay viết na ná các câu đã dùng gần đây:\n{listed}")
+    if parts and language == "post":
+        # Said again last: the instructions around the post are in Vietnamese and pull the answer that way.
+        parts.append(f"Nhớ: viết bằng đúng ngôn ngữ của {source}, trừ khi yêu cầu thêm nói khác.")
     if not parts:
         parts.append("(Không có nội dung bài; viết một bình luận tích cực, chung chung nhưng tự nhiên.)")
     return system, "\n\n".join(parts)
+
+
+def _is_foreign(texts: Iterable[str]) -> bool:
+    """There is something to read and none of it shows Vietnamese letters."""
+    source = " ".join(str(text or "") for text in texts)
+    return any(char.isalpha() for char in source) and not _VIETNAMESE.search(source)
 
 
 def generate_comment(
@@ -346,6 +441,7 @@ def generate_comment(
     """The model's comment text (still to be passed through ``finalize_comment``)."""
     style = find_style(style_id)
     limit = max(10, min(int(max_chars or style.max_chars), 500))
+    foreign = language == "post" and _is_foreign([comment_text] if comment_text else [post_text, *(thread or ())])
     system, user = build_prompt(
         platform=platform,
         mode=mode,
@@ -358,9 +454,17 @@ def generate_comment(
         recent=recent,
         thread=thread,
         language=language,
+        turn=random.choice(style.turns)[foreign] if style.turns else "",
     )
     try:
-        return configured_api.complete(user, system, max_chars=PROMPT_CHARS, temperature=style.temperature)
+        text = configured_api.complete(user, system, max_chars=PROMPT_CHARS, temperature=style.temperature)
+        for _ in range(2):
+            if not (foreign and _VIETNAMESE.search(text)):
+                break  # what they wrote is not Vietnamese, and neither is the answer
+            text = configured_api.complete(
+                f"{user}\n\n{WRONG_LANGUAGE}", system, max_chars=PROMPT_CHARS, temperature=style.temperature
+            )
+        return typed_by_hand(text)
     except configured_api.NotConfiguredError as exc:
         raise AiCommentError(str(exc), fatal=True) from exc
     except configured_api.TranslationError as exc:

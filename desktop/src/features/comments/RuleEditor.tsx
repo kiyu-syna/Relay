@@ -44,8 +44,12 @@ export const NEW_RULE: Omit<CommentRule, "id" | "profile_id" | "platform"> = {
   recent_posts: 5,
   min_length: 2,
   max_age_hours: 72,
-  max_chars: 0,
 };
+
+/** How far back to look, in hours (0: no limit). */
+const AGES = [0, 24, 72, 168, 720];
+/** Platforms that tell when a post was made in the lists Relay reads; the others only date their comments. */
+const DATED_POSTS = ["tiktok", "x", "threads"];
 
 type Draft = Omit<CommentRule, "id"> & { id?: string };
 type Props = {
@@ -82,6 +86,9 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
   const language = draft.language ?? "vi";
   const noVoice = draft.compose !== "template" && voices.length === 0;
   const readContext = draft.read_context ?? true;
+  const replying = draft.mode === "auto_reply";
+  // Words typed in the box always count: "all" only means there are none.
+  const matchMode = lines(include).length === 0 ? "all" : draft.match_mode === "all" ? "any" : draft.match_mode;
   const targets: CommentTarget[] = draft.mode === "auto_reply" ? ["own_posts", "urls"] : ["keyword", "urls", "own_posts"];
 
   function chooseMode(mode: CommentMode) {
@@ -99,7 +106,7 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
   }
 
   function payload() {
-    return { ...draft, ai_styles: voices, language, read_context: readContext, templates: lines(templates), keywords: lines(keywords), post_urls: lines(urls), include: lines(include), exclude: lines(exclude) };
+    return { ...draft, ai_styles: voices, language, read_context: readContext, templates: lines(templates), keywords: lines(keywords), post_urls: lines(urls), match_mode: matchMode, include: lines(include), exclude: lines(exclude) };
   }
 
   async function save() {
@@ -211,43 +218,110 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
         </div>
 
         <div className="pc-card2">
-          <h4>{l("Lọc", "Filter", "筛选")}</h4>
-          {draft.mode === "auto_reply" && (
-            <div className="pc-chips cm-chips">
-              {(
-                [
-                  ["top_only", l("Chỉ bình luận gốc", "Top-level comments only", "仅一级评论")],
-                  ["all", l("Cả bình luận gốc và phản hồi", "Comments and replies", "评论和回复")],
-                  ["reply_only", l("Chỉ phản hồi", "Replies only", "仅回复")],
-                ] as const
-              ).map(([scope, label]) => (
-                <label key={scope} className={`pc-chip ${draft.scope === scope ? "on" : ""}`}>
-                  <input type="radio" name="cm-scope" checked={draft.scope === scope} onChange={() => set("scope", scope)} />
-                  {label}
-                </label>
-              ))}
+          <h4>{replying ? l("Trả lời bình luận nào", "Which comments to reply to", "回复哪些评论") : l("Bình luận vào bài nào", "Which posts to comment on", "评论哪些作品")}</h4>
+          <p className="cm-voices-intro">
+            {replying
+              ? l("Relay chỉ trả lời bình luận thỏa hết các điều kiện dưới đây. Không cần lọc thì cứ để nguyên.", "Relay only replies to comments that meet every condition below. Leave them as they are if you do not need a filter.", "Relay 只回复满足以下所有条件的评论。不需要筛选时保持原样即可。")
+              : l("Trong các bài tìm được, Relay chỉ bình luận vào bài thỏa hết các điều kiện dưới đây. Không cần lọc thì cứ để nguyên.", "Of the posts it finds, Relay only comments on those that meet every condition below. Leave them as they are if you do not need a filter.", "在找到的作品中，Relay 只评论满足以下所有条件的作品。不需要筛选时保持原样即可。")}
+          </p>
+          {replying && (
+            <div className="cm-choice">
+              <span>{l("Loại", "Kind", "类型")}</span>
+              <div className="pc-chips cm-chips">
+                {(
+                  [
+                    ["top_only", l("Chỉ bình luận gốc", "Top-level comments only", "仅一级评论")],
+                    ["all", l("Cả bình luận gốc và phản hồi", "Comments and replies", "评论和回复")],
+                    ["reply_only", l("Chỉ phản hồi", "Replies only", "仅回复")],
+                  ] as const
+                ).map(([scope, label]) => (
+                  <label key={scope} className={`pc-chip ${draft.scope === scope ? "on" : ""}`}>
+                    <input type="radio" name="cm-scope" checked={draft.scope === scope} onChange={() => set("scope", scope)} />
+                    {label}
+                  </label>
+                ))}
+              </div>
             </div>
           )}
-          <div className="cm-grid">
-            <label className="pc-field">
-              <span>{l("Chỉ khi có từ (mỗi dòng một từ)", "Only when it contains (one per line)", "仅当包含（每行一个）")}</span>
-              <textarea rows={3} value={include} onChange={(event) => setInclude(event.target.value)} />
-              <select value={draft.match_mode} onChange={(event) => set("match_mode", event.target.value as Draft["match_mode"])}>
-                <option value="all">{l("Không lọc theo từ", "No word filter", "不按词筛选")}</option>
-                <option value="any">{l("Có một trong các từ", "Any of the words", "包含任一词")}</option>
-                <option value="all_terms">{l("Có đủ tất cả các từ", "All of the words", "包含所有词")}</option>
-                <option value="regex">{l("Biểu thức chính quy", "Regular expression", "正则表达式")}</option>
-              </select>
-            </label>
-            <label className="pc-field">
-              <span>{l("Bỏ qua khi có từ (mỗi dòng một từ)", "Skip when it contains (one per line)", "包含则跳过（每行一个）")}</span>
-              <textarea rows={3} value={exclude} onChange={(event) => setExclude(event.target.value)} placeholder={l("ví dụ: lừa đảo\nspam", "e.g. scam\nspam", "例如：骗子\n垃圾")} />
-            </label>
+          <div className="cm-choice cm-choice-top">
+            <label htmlFor="cm-include">{l("Phải có từ", "Must contain", "必须包含")}</label>
+            <div className="cm-words">
+              <textarea
+                id="cm-include"
+                rows={2}
+                value={include}
+                onChange={(event) => setInclude(event.target.value)}
+                placeholder={
+                  replying
+                    ? l("Để trống: trả lời mọi bình luận\nMỗi dòng một từ, ví dụ: giá bao nhiêu", "Empty: reply to every comment\nOne per line, e.g. how much", "留空：回复所有评论\n每行一个，例如：多少钱")
+                    : l("Để trống: lấy mọi bài\nMỗi dòng một từ, ví dụ: công thức", "Empty: take every post\nOne per line, e.g. recipe", "留空：所有作品\n每行一个，例如：食谱")
+                }
+              />
+              {matchMode !== "all" && (
+                <div className="pc-chips cm-chips">
+                  {(
+                    [
+                      ["any", l("Có một từ là được", "Any one of them", "包含任一即可")],
+                      ["all_terms", l("Phải có đủ các từ", "All of them", "必须全部包含")],
+                      ["regex", l("Mỗi dòng là một regex (nâng cao)", "Each line is a regex (advanced)", "每行为正则表达式（高级）")],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <label key={mode} className={`pc-chip ${matchMode === mode ? "on" : ""}`}>
+                      <input type="radio" name="cm-match" checked={matchMode === mode} onChange={() => set("match_mode", mode)} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-          <div className="cm-grid cm-grid-4">
-            <NumberField label={l("Dài tối thiểu (ký tự)", "Min length (chars)", "最少字数")} value={draft.min_length} min={0} max={200} onChange={(value) => set("min_length", value)} />
-            <NumberField label={l("Chỉ trong (giờ, 0 = mọi lúc)", "Only within (hours, 0 = any)", "仅限（小时，0=不限）")} value={draft.max_age_hours} min={0} max={720} onChange={(value) => set("max_age_hours", value)} />
+          <div className="cm-choice cm-choice-top">
+            <label htmlFor="cm-exclude">{l("Bỏ qua nếu có", "Skip if it has", "包含则跳过")}</label>
+            <textarea
+              id="cm-exclude"
+              rows={2}
+              value={exclude}
+              onChange={(event) => setExclude(event.target.value)}
+              placeholder={l("Để trống: không bỏ qua gì\nMỗi dòng một từ, ví dụ: lừa đảo", "Empty: skip nothing\nOne per line, e.g. scam", "留空：不跳过\n每行一个，例如：骗子")}
+            />
           </div>
+          {(replying || draft.target !== "urls") && (
+            <div className="cm-choice">
+              <label htmlFor="cm-age">{replying ? l("Viết trong", "Written in", "发表于") : l("Đăng trong", "Posted in", "发布于")}</label>
+              {replying || !draft.platform || DATED_POSTS.includes(draft.platform) ? (
+                <select id="cm-age" className="cm-age" value={draft.max_age_hours} onChange={(event) => set("max_age_hours", Number(event.target.value))}>
+                  {[...new Set([...AGES, draft.max_age_hours])]
+                    .sort((left, right) => (left || Infinity) - (right || Infinity))
+                    .map((hours) => (
+                      <option key={hours} value={hours}>
+                        {hours === 0
+                          ? l("Lúc nào cũng được", "Any time", "不限时间")
+                          : hours % 24 === 0 && hours > 24
+                            ? l(`${hours / 24} ngày qua`, `The last ${hours / 24} days`, `最近 ${hours / 24} 天`)
+                            : l(`${hours} giờ qua`, `The last ${hours} hours`, `最近 ${hours} 小时`)}
+                      </option>
+                    ))}
+                </select>
+              ) : (
+                <p className="cm-voices-intro">{l("Không lọc được: danh sách bài của nền tảng này không ghi ngày đăng.", "Cannot be filtered: this platform's lists do not date the posts.", "无法筛选：该平台的列表不显示发布日期。")}</p>
+              )}
+            </div>
+          )}
+          {(replying || draft.compose !== "template") && (
+            <div className="cm-choice">
+              <label htmlFor="cm-min">{l("Độ dài", "Length", "长度")}</label>
+              <div className="cm-min">
+                {l("Bỏ qua nếu ngắn hơn", "Skip if shorter than", "短于")}
+                <input id="cm-min" type="number" min={0} max={200} value={draft.min_length} onChange={(event) => set("min_length", Number(event.target.value))} />
+                {l("ký tự", "characters", "个字符则跳过")}
+                <small>
+                  {replying
+                    ? l("Để khỏi trả lời những câu như “.” (1 ký tự). 0: không xét.", "So a lone “.” (1 character) gets no reply. 0: any length.", "避免回复“.”（1 个字符）之类的评论。0：不限。")
+                    : l("AI không xem được hình hay video, nên bài cần có chữ. 0: không xét.", "The AI cannot see pictures or videos, so the post needs words. 0: any length.", "AI 看不到图片或视频，作品需要有文字。0：不限。")}
+                </small>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="pc-card2">
@@ -301,13 +375,10 @@ export function RuleEditor({ rule, profiles, styles, onClose, onSaved }: Props) 
                     : l("Cho AI đọc bình luận dưới bài trước khi viết (mở từng bài nên lượt chạy lâu hơn)", "Let the AI read the comments under the post first (opens each post, so a run takes longer)", "让 AI 先阅读作品下的评论（需逐个打开作品，运行时间更长）")}
                 </span>
               </label>
-              <div className="cm-grid cm-ai-extra">
-                <NumberField label={l("Dài tối đa (0 = theo kiểu)", "Max length (0 = voice default)", "最长（0=默认）")} value={draft.max_chars} min={0} max={500} onChange={(value) => set("max_chars", value)} />
-                <label className="pc-field">
-                  <span>{l("Dặn thêm AI (tùy chọn)", "Extra instructions for the AI (optional)", "给 AI 的额外说明（可选）")}</span>
-                  <input value={draft.ai_extra} maxLength={400} placeholder={l("Ví dụ: kênh bán đồ handmade, xưng 'shop'", "e.g. a handmade shop, speak as 'the shop'", "例如：手工店铺，自称“小店”")} onChange={(event) => set("ai_extra", event.target.value)} />
-                </label>
-              </div>
+              <label className="pc-field">
+                <span>{l("Dặn thêm AI (tùy chọn)", "Extra instructions for the AI (optional)", "给 AI 的额外说明（可选）")}</span>
+                <input value={draft.ai_extra} maxLength={400} placeholder={l("Ví dụ: kênh bán đồ handmade, xưng 'shop'", "e.g. a handmade shop, speak as 'the shop'", "例如：手工店铺，自称“小店”")} onChange={(event) => set("ai_extra", event.target.value)} />
+              </label>
             </>
           )}
           <label className="pc-field">

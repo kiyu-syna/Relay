@@ -44,7 +44,6 @@ class RulePayload(BaseModel):
     recent_posts: int = 5
     min_length: int = 0
     max_age_hours: int = 0
-    max_chars: int = 0
 
 
 class IdsPayload(BaseModel):

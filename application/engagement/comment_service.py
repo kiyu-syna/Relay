@@ -99,7 +99,6 @@ RULE_NUMBERS = {
     "recent_posts": (5, 1, 20),
     "min_length": (0, 0, 200),
     "max_age_hours": (0, 0, 720),
-    "max_chars": (0, 0, 500),
 }
 MAX_RULE_FAILURES = 3
 ACCOUNT_CACHE_SECONDS = 24 * 3600
@@ -1165,8 +1164,9 @@ class CommentService:
             else:
                 for post in posts:
                     finds.append({"post": post.to_dict(), "comment": None})
-                if compose_ai:
-                    # The AI writes better with the post's own words; read them for the few that will be used.
+                if compose_ai or rule["include"] or rule["exclude"]:
+                    # The AI writes better with the post's own words, and the word filter needs them; read them for
+                    # the few that will be used.
                     fresh = [find for find in finds if dedup_key(self._probe(rule, find)) not in taken]
                     for find in fresh[: room * 2]:
                         if not find["post"].get("text"):
@@ -1309,7 +1309,9 @@ class CommentService:
                     continue
                 text = str(post.get("text") or "")
                 created = int(post.get("created_at") or 0)
-            if len(text.strip()) < rule["min_length"]:
+            # A template says the same whatever the post is about, and a link or a grid of posts comes without text.
+            needs_text = comment is not None or rule["compose"] != "template"
+            if needs_text and len(text.strip()) < rule["min_length"]:
                 skip("quá ngắn")
                 continue
             if rule["max_age_hours"] and created and now - created > rule["max_age_hours"] * 3600:
@@ -1350,7 +1352,6 @@ class CommentService:
                         platform=rule["platform"],
                         mode=rule["mode"],
                         style_id=voice,
-                        max_chars=rule["max_chars"] or 0,
                         post_text=str(post.get("text") or ""),
                         comment_text=str(comment.get("text") or ""),
                         comment_author=str(context["nick"]),
@@ -1359,7 +1360,7 @@ class CommentService:
                         thread=thread,
                         language=rule["language"],
                     )
-                    text = finalize_comment(raw, rule["platform"], max_chars=rule["max_chars"], allow_links=rule["allow_links"])
+                    text = finalize_comment(raw, rule["platform"], allow_links=rule["allow_links"])
                     ai_state["failures"] = 0
                     if not comment_ai.is_copy(text, thread):
                         find["voice"] = voice
@@ -1383,7 +1384,6 @@ class CommentService:
                 text = finalize_comment(
                     pick_template(rule["templates"], context, self._rng, avoid=recent),
                     rule["platform"],
-                    max_chars=rule["max_chars"],
                     allow_links=rule["allow_links"],
                 )
                 return text, ("template" if rule["compose"] == "template" else "ai_fallback"), ai_error
@@ -1810,7 +1810,6 @@ class CommentService:
             task.update(status="sending", submitted=False, attempts=int(task.get("attempts") or 0) + 1, error="", updated_at=_iso(now))
             rule = data["rules"].get(task.get("rule_id") or "")
             decision["allow_links"] = True if rule is None else bool(rule.get("allow_links"))
-            decision["max_chars"] = 0 if rule is None else int(rule.get("max_chars") or 0)
             return task
 
         task = self.store.update(claim)
@@ -1818,9 +1817,7 @@ class CommentService:
             return task or {}
 
         try:
-            content = finalize_comment(
-                task["content"], task["platform"], max_chars=decision["max_chars"], allow_links=decision["allow_links"], trim=False
-            )
+            content = finalize_comment(task["content"], task["platform"], allow_links=decision["allow_links"], trim=False)
         except CommentTextError as exc:
             return self._finish_task(task_id, "failed", error=str(exc))
 

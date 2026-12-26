@@ -38,7 +38,6 @@ export type CommentRule = {
   recent_posts: number;
   min_length: number;
   max_age_hours: number;
-  max_chars: number;
   last_run_at?: string;
   next_run_at?: string;
   last_result?: string;

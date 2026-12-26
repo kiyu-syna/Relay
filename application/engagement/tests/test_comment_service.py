@@ -291,6 +291,23 @@ def test_no_post_is_opened_when_the_comments_are_not_wanted(env, extra):
     assert tasks(service)[0]["context_count"] == 0
 
 
+def test_a_template_goes_under_a_link_whose_text_is_unknown(env):
+    service, clock, adapter, browser, ai_calls = env
+    url = "https://www.tiktok.com/@a/video/7100000000000000001"
+    rule = keyword_rule(service, target="urls", post_urls=[url], compose="template", templates=["Hay quá"], min_length=2)
+    assert service.run_rule(rule["id"])["created"] == 1
+    assert not getattr(adapter, "described", 0)  # nothing asks for the text, so the post is not opened for it
+
+
+@pytest.mark.parametrize("words, created", [({"include": ["mô tả"]}, 1), ({"include": ["phở"]}, 0), ({"exclude": ["mô tả"]}, 0)])
+def test_the_word_filter_reads_a_text_that_is_unknown(env, words, created):
+    service, clock, adapter, browser, ai_calls = env
+    url = "https://www.tiktok.com/@a/video/7100000000000000001"
+    rule = keyword_rule(service, target="urls", post_urls=[url], compose="template", templates=["Hay quá"], match_mode="any", **words)
+    assert service.run_rule(rule["id"])["created"] == created
+    assert adapter.described == 1
+
+
 def test_post_text_and_comments_come_from_one_page_load(env):
     service, clock, adapter, browser, ai_calls = env
     url = "https://www.tiktok.com/@a/video/7100000000000000001"
@@ -356,6 +373,21 @@ def test_a_rule_from_an_older_version_still_runs(env):
     service.store.update(age)
     assert service.run_rule(rule["id"])["created"] == 1
     assert ai_calls[0]["style_id"] == "playful" and ai_calls[0]["thread"] and ai_calls[0]["language"] == "vi"
+
+
+def test_a_length_limit_stored_by_an_older_version_no_longer_counts(env):
+    service, clock, adapter, browser, ai_calls = env
+    rule = reply_rule(service, min_length=3, scope="top_only")
+    assert "max_chars" not in rule
+    service.store.update(lambda data: data["rules"][rule["id"]].update(max_chars=10))
+    service.run_rule(rule["id"])
+    assert not ai_calls[0].get("max_chars")  # the voice decides
+    [task] = tasks(service)
+    assert len(task["content"]) > 10
+    service.approve([task["id"]])
+    clock.now += 3600
+    assert service.tick() is True
+    assert adapter.sent == [(POST, task["content"], "c1")]
 
 
 def test_a_stored_language_voice_becomes_the_rules_language(env):

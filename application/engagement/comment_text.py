@@ -25,6 +25,10 @@ MAX_TEMPLATES = 50
 MAX_TEMPLATE_LENGTH = 600
 
 _SPINTAX = re.compile(r"\{([^{}|]*(?:\|[^{}|]*)+)\}")
+_LONG_DASH = re.compile(r"\s*—\s*|\s+–\s+")
+_SEMICOLON = re.compile(r"(?<=\w);(?=\s)")  # not the one in ";)"
+_LAST_STOP = re.compile(r"(?<![.。])[.。](?![.。])(?=[\W_]*$)")
+_CURLY_QUOTES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'"})
 _PLACEHOLDER = re.compile(r"\{(nick|author|kw|post)\}")
 _THINK = re.compile(r"<think>.*?(?:</think>|$)", re.DOTALL | re.IGNORECASE)
 _FENCE = re.compile(r"^```[A-Za-z0-9_-]*\s*|\s*```$")
@@ -113,6 +117,14 @@ def clean_comment(text: str) -> str:
         value = stripped
     lines = [_SPACES.sub(" ", line).strip() for line in value.split("\n")]
     return _BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
+
+
+def typed_by_hand(text: str) -> str:
+    """AI text with the punctuation nobody types in a comment taken out: the full stop at the very end (also before a
+    closing emoji), long dashes, semicolons and curly quotes. "..." stays, and so do stops between two sentences."""
+    value = _LONG_DASH.sub(", ", str(text or "").strip()).strip(" ,").replace("–", "-")
+    value = _SEMICOLON.sub(",", value).translate(_CURLY_QUOTES)
+    return _LAST_STOP.sub("", value).strip()
 
 
 def x_weighted_length(text: str) -> int:

@@ -33,7 +33,6 @@ function overview(): CommentsOverview {
         recent_posts: 5,
         min_length: 2,
         max_age_hours: 72,
-        max_chars: 0,
         last_result: "tìm thấy 3; tạo 1; bỏ qua: đã làm 3, của chính mình 2",
       },
     ],
@@ -233,6 +232,51 @@ describe("CommentsPage", () => {
     await user.click(dialog.getByRole("radio", { name: "Luôn tiếng Việt" }));
     expect(dialog.getByRole("radio", { name: "Luôn tiếng Việt" })).toBeChecked();
     expect(dialog.getByRole("checkbox", { name: "Hòa theo bình luận dưới bài" })).toBeChecked(); // the voice stays
+  });
+
+  it("always uses the words typed in the filter", async () => {
+    const user = userEvent.setup();
+    render(<CommentsPage />);
+    await user.click(await screen.findByRole("tab", { name: /Quy tắc tự động/ }));
+    await user.click(screen.getByRole("button", { name: "Sửa" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Sửa quy tắc" }));
+    const saved = () => calls.filter((call) => call.path === "/api/comments/rules/preview").pop()!.body as Record<string, unknown>;
+
+    expect(dialog.queryByRole("radio", { name: "Có một từ là được" })).not.toBeInTheDocument(); // nothing to match yet
+    await user.type(dialog.getByRole("textbox", { name: "Phải có từ" }), "giá\nmua ở đâu");
+    expect(dialog.getByRole("radio", { name: "Có một từ là được" })).toBeChecked();
+    await user.click(dialog.getByRole("button", { name: /Xem trước/ }));
+    await dialog.findByText("AI đã đọc 2 bình luận dưới bài");
+    expect(saved()).toMatchObject({ match_mode: "any", include: ["giá", "mua ở đâu"], max_age_hours: 72 });
+
+    await user.click(dialog.getByRole("radio", { name: "Phải có đủ các từ" }));
+    await user.selectOptions(dialog.getByRole("combobox", { name: "Viết trong" }), "7 ngày qua");
+    await user.click(dialog.getByRole("button", { name: /Xem trước/ }));
+    await dialog.findByText("AI đã đọc 2 bình luận dưới bài");
+    expect(saved()).toMatchObject({ match_mode: "all_terms", max_age_hours: 168 });
+
+    await user.clear(dialog.getByRole("textbox", { name: "Phải có từ" }));
+    await user.click(dialog.getByRole("button", { name: /Xem trước/ }));
+    await dialog.findByText("AI đã đọc 2 bình luận dưới bài");
+    expect(saved()).toMatchObject({ match_mode: "all", include: [] });
+  });
+
+  it("only offers the conditions that can work for the rule", async () => {
+    const user = userEvent.setup();
+    render(<CommentsPage />);
+    await user.click(await screen.findByRole("tab", { name: /Quy tắc tự động/ }));
+    await user.click(screen.getByRole("button", { name: "Sửa" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Sửa quy tắc" }));
+    expect(dialog.getByText("Trả lời bình luận nào")).toBeInTheDocument();
+    await user.click(dialog.getByRole("radio", { name: "Tự bình luận" }));
+    expect(dialog.getByText("Bình luận vào bài nào")).toBeInTheDocument();
+    expect(dialog.getByRole("combobox", { name: "Đăng trong" })).toBeInTheDocument();
+    expect(dialog.getByRole("spinbutton", { name: "Độ dài" })).toBeInTheDocument();
+    // A pasted link has no date, and a template does not care what the post says.
+    await user.click(dialog.getByRole("radio", { name: "Các link bài đã chọn" }));
+    expect(dialog.queryByRole("combobox", { name: "Đăng trong" })).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("radio", { name: "Chỉ mẫu câu" }));
+    expect(dialog.queryByRole("spinbutton", { name: "Độ dài" })).not.toBeInTheDocument();
   });
 
   it("keeps the voices already chosen when the kind of rule changes", async () => {

@@ -61,13 +61,13 @@ const VOICES: Record<string, Voice> = {
     group: "fun",
     label: ["NPC", "NPC", "NPC"],
     hint: ["thoại cụt lủn như nhân vật trong game: “Nội dung bổ ích quá ạ”", "flat stock lines, like a game character", "像游戏角色一样的平淡台词"],
-    sample: ["Ninh xương 12 tiếng là hợp lý. Chúc bạn một ngày tốt lành.", "Simmering bones for 12 hours is reasonable. Have a nice day.", "熬骨12小时很合理。祝您有美好的一天。"],
+    sample: ["Ninh xương 12 tiếng là hợp lý. Chúc bạn một ngày tốt lành", "Simmering bones for 12 hours is reasonable. Have a nice day", "熬骨12小时很合理。祝您有美好的一天"],
   },
   scientist: {
     group: "fun",
     label: ["Nhà khoa học", "Scientist", "科学家"],
     hint: ["phân tích chuyện đời thường nghiêm túc quá mức, không bịa số liệu", "over-serious analysis, no made-up figures", "过度严肃地分析日常，不编造数据"],
-    sample: ["Giả thuyết: ninh lâu thì collagen thành gelatin. Kết luận: nước dùng sánh hơn.", "Hypothesis: collagen turns to gelatin. Conclusion: a thicker broth.", "假设：久熬使胶原蛋白变成明胶。结论：汤更浓稠。"],
+    sample: ["Giả thuyết: ninh lâu thì collagen thành gelatin. Kết luận: nước dùng sánh hơn", "Hypothesis: collagen turns to gelatin. Conclusion: a thicker broth", "假设：久熬使胶原蛋白变成明胶。结论：汤更浓稠"],
   },
   genz: {
     group: "fun",
@@ -85,7 +85,7 @@ const VOICES: Record<string, Voice> = {
     group: "fun",
     label: ["Triết lý, hơi suy", "Deep, a bit blue", "深夜哲理"],
     hint: ["chiêm nghiệm lúc 2 giờ sáng", "2 a.m. thoughts", "凌晨两点的感悟"],
-    sample: ["12 tiếng ninh xương mới trong, có những chuyện lòng cũng phải để lâu mới lắng", "Broth takes 12 hours to clear. Some feelings take longer.", "汤要熬12小时才清，有些心事也要很久才沉淀"],
+    sample: ["12 tiếng ninh xương mới trong, có những chuyện lòng cũng phải để lâu mới lắng", "Broth takes 12 hours to clear. Some feelings take longer", "汤要熬12小时才清，有些心事也要很久才沉淀"],
   },
   auntie: {
     group: "fun",
@@ -96,14 +96,20 @@ const VOICES: Record<string, Voice> = {
   ragebait: {
     group: "bold",
     label: ["Rage bait", "Rage bait", "引战"],
-    hint: ["ý kiến ngược đời về chuyện vô hại: “phở mà không cho đường thì vứt”", "an absurd take on something harmless", "对无伤大雅的事发表离谱观点"],
-    sample: ["Nước phở trong veo là dở, phải đục mới đúng vị", "Clear pho broth is bad broth. It has to be cloudy.", "清汤粉不好喝，浑的才正宗"],
+    hint: ["ý kiến ngược đời về chuyện vô hại, văng tục nhẹ: “phở đéo cho đường thì vứt”", "an absurd take on something harmless, with mild swearing", "对无伤大雅的事发表离谱观点，带点粗口"],
+    sample: ["phở mà nước trong là dở vcl chứ ngon gì", "12h broth is bot behaviour, 4h is plenty", "牛骨熬12小时就是他妈的浪费时间，没味精这汤根本没法喝"],
+  },
+  npc_bait: {
+    group: "bold",
+    label: ["Rage bait NPC (xàm)", "NPC rage bait (random)", "NPC 引战（无厘头）"],
+    hint: ["nói xàm chẳng liên quan gì tới bài: “Lý do tôi không lấy chồng”", "random lines that have nothing to do with the post", "与作品毫无关系的无厘头发言"],
+    sample: ["từ mai tôi gọi con mèo là anh Sáu, chốt", "gonna sleep on the stairs til friday", "我昨天对着鱼露瓶背完了九九乘法表"],
   },
   toxic: {
     group: "bold",
     label: ["Toxic (cà khịa gắt)", "Toxic (sharp sarcasm)", "毒舌"],
-    hint: ["khịa thẳng nội dung bài, không chửi tục, không công kích người", "roasts the content, never the person", "吐槽内容，不攻击个人"],
-    sample: ["Ninh 12 tiếng để tiết kiệm 50k, quy ra hơn 4k/giờ, đúng chuẩn làm vì đam mê", "12 hours to save two dollars. Truly a labour of love.", "熬12小时省十几块，时薪一块多，果然是为爱发电"],
+    hint: ["khịa thẳng nội dung bài, văng tục nhẹ, không công kích người", "roasts the content with mild swearing, never the person", "吐槽内容，带点粗口，不攻击个人"],
+    sample: ["ninh xương 12 tiếng vcl mà húp 5 phút hết sạch thì nấu làm gì", "wtf 12 hours simmering bones for pho, that's not dedication that's wasting gas", "熬12小时的骨头汤，我5分钟吃完，白熬半天，蠢"],
   },
 };
 

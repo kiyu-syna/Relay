@@ -70,7 +70,7 @@ def test_voices_are_distinct_and_known():
 def test_every_voice_keeps_the_limits_and_edgy_ones_step_aside_for_sad_posts(style):
     system, _ = comment_ai.build_prompt(platform="tiktok", mode="auto_comment", style=style, max_chars=80, post_text="Bài")
     assert style.guide in system and comment_ai.LIMITS in system
-    assert (comment_ai.EDGY_LIMIT in system) is (style.id in {"ragebait", "toxic"})
+    assert (comment_ai.EDGY_LIMIT in system) is (style.id in {"ragebait", "npc_bait", "toxic"})
     assert comment_ai.LANGUAGE_RULES["vi"] in system
 
 
@@ -125,10 +125,11 @@ def test_only_the_bold_voices_must_pick_up_a_point_somebody_made(style):
     under_a_post = system(mode="auto_comment", thread=["Ra quán cho lẹ"])
     reply = system(mode="auto_reply", comment_text="Ra quán cho lẹ", thread=["Nước trong ghê"])
     lone_reply = system(mode="auto_reply", comment_text="Ra quán cho lẹ")
-    assert (comment_ai.HOOK_THREAD in under_a_post) is style.edgy and comment_ai.HOOK_REPLY not in under_a_post
+    hooks = style.edgy and not style.off_topic
+    assert (comment_ai.HOOK_THREAD in under_a_post) is hooks and comment_ai.HOOK_REPLY not in under_a_post
     for prompt in (reply, lone_reply):  # a reply answers its comment, whatever else is under the post
-        assert (comment_ai.HOOK_REPLY in prompt) is style.edgy and comment_ai.HOOK_THREAD not in prompt
-    if style.edgy:  # the kind sentence for a sad post has the last word
+        assert (comment_ai.HOOK_REPLY in prompt) is hooks and comment_ai.HOOK_THREAD not in prompt
+    if hooks:  # the kind sentence for a sad post has the last word
         assert under_a_post.index(comment_ai.HOOK_THREAD) < under_a_post.index(comment_ai.EDGY_LIMIT)
         assert reply.index(comment_ai.HOOK_REPLY) < reply.index(comment_ai.EDGY_LIMIT)
     # Nothing under the post, or only an ad: there is no point to pick up.
@@ -157,3 +158,61 @@ def test_only_a_long_enough_repeat_is_a_copy():
     assert comment_ai.is_copy("con mèo này ĐÚNG là chúa tể vùng bếp!!!", thread)
     assert not comment_ai.is_copy("Hay quá", thread)  # everybody writes that
     assert not comment_ai.is_copy("Con mèo này là chúa tể phòng khách", thread)
+
+
+def test_the_off_topic_voice_is_told_to_leave_the_post_alone():
+    style = comment_ai.find_style("npc_bait")
+    system, user = comment_ai.build_prompt(
+        platform="tiktok", mode="auto_comment", style=style, max_chars=60, post_text="Phở", thread=["Ngon quá"], turn=style.turns[0][0]
+    )
+    assert "Đừng nhắc tới, đừng nhận xét" in system and "Đọc các bình luận đang có" not in system
+    assert "chỉ nhắc chi tiết có trong" not in system and style.turns[0][0] in system
+    assert "Phở" in user and "Ngon quá" in user  # still read: for the language, and to be kind under a sad post
+    assert comment_ai.EDGY_LIMIT in system
+
+
+def test_only_carefully_written_voices_may_look_neat():
+    def system(style_id):
+        style = comment_ai.find_style(style_id)
+        return comment_ai.build_prompt(platform="tiktok", mode="auto_comment", style=style, max_chars=80, post_text="Phở")[0]
+
+    assert comment_ai.TYPED_BY_HAND in system("toxic") and comment_ai.TYPED_BY_HAND not in system("scientist")
+
+
+def answers(monkeypatch, *texts):
+    """The API gives ``texts`` one after the other; returns the (user, system) prompts it got."""
+    from services.translation import caption_translation_service as api
+
+    asked, left = [], list(texts)
+    monkeypatch.setattr(api, "complete", lambda user, system, **_: asked.append((user, system)) or left.pop(0))
+    return asked
+
+
+def test_an_answer_in_vietnamese_under_an_english_post_is_asked_for_again(monkeypatch):
+    post = {"platform": "tiktok", "mode": "auto_comment", "style_id": "npc", "post_text": "Using gun in 2027"}
+    asked = answers(monkeypatch, "Vẫn dùng súng, hợp lý", "still using gun, noted.")
+    assert comment_ai.generate_comment(**post, language="post") == "still using gun, noted"
+    assert len(asked) == 2 and asked[1][0].endswith(comment_ai.WRONG_LANGUAGE)
+
+    asked = answers(monkeypatch, *["Ngon quá nhỉ"] * 3)  # never more than twice: it may be Vietnamese without accents
+    assert comment_ai.generate_comment(**{**post, "post_text": "pho ngon qua"}, language="post") == "Ngon quá nhỉ"
+    assert len(asked) == 3
+
+    for context in ({"language": "vi"}, {"language": "post", "post_text": "Súng năm 2027"}, {"language": "post", "post_text": ""}):
+        asked = answers(monkeypatch, "Vẫn dùng súng")
+        assert comment_ai.generate_comment(**{**post, **context}) == "Vẫn dùng súng" and len(asked) == 1
+    # A reply follows the comment it answers, not the post.
+    asked = answers(monkeypatch, "Hay thật đấy", "so good")
+    reply = {**post, "mode": "auto_reply", "post_text": "Súng năm 2027", "comment_text": "nice shot"}
+    assert comment_ai.generate_comment(**reply, language="post") == "so good" and len(asked) == 2
+
+
+def test_the_swear_word_is_one_of_the_language_written(monkeypatch):
+    post = {"platform": "tiktok", "mode": "auto_comment", "style_id": "toxic"}
+    monkeypatch.setattr(comment_ai.random, "choice", lambda turns: turns[2])  # ("dm", "bullshit")
+    asked = answers(monkeypatch, "a", "b", "c")
+    comment_ai.generate_comment(**post, post_text="Using gun in 2027", language="post")
+    comment_ai.generate_comment(**post, post_text="Súng năm 2027", language="post")
+    comment_ai.generate_comment(**post, post_text="Using gun in 2027", language="vi")
+    for (_, system), vietnamese in zip(asked, (False, True, True)):
+        assert ("là 'dm'" in system) is vietnamese and ("là 'bullshit'" in system) is not vietnamese

@@ -13,6 +13,7 @@ from application.engagement.comment_text import (
     pick_template,
     render_template,
     trim_to_limit,
+    typed_by_hand,
     validate_keywords,
     x_weighted_length,
 )
@@ -93,3 +94,26 @@ def test_validate_keywords_rejects_bad_regex_and_mode():
 def test_parse_keywords_and_compare():
     assert parse_keywords("giá, ship\nGiá;  ship ") == ["giá", "ship", "Giá"]
     assert normalize_for_compare("Hay QUÁ!!") == normalize_for_compare("hay qua")
+
+
+@pytest.mark.parametrize(
+    "written, typed",
+    [
+        ("Súng vẫn là vua, kỹ năng chỉ để trang trí thôi.", "Súng vẫn là vua, kỹ năng chỉ để trang trí thôi"),
+        ("Hay quá. 😭🙏", "Hay quá 😭🙏"),
+        ('"Hay quá."', '"Hay quá"'),
+        ("真好喝。", "真好喝"),
+        ("Knives are bad. Guns are fine.", "Knives are bad. Guns are fine"),
+        ("khó nói lắm...", "khó nói lắm..."),
+        ("sao vậy?", "sao vậy?"),
+        ("bold plan — until they hear it", "bold plan, until they hear it"),
+        ("— hay", "hay"),
+        ("2020–2027 vẫn thế; chán", "2020-2027 vẫn thế, chán"),
+        ("hay đó ;) nha ;)", "hay đó ;) nha ;)"),
+        ("crosshair’s on the “floor”", "crosshair's on the \"floor\""),
+        ("top 0.01% luôn", "top 0.01% luôn"),
+        ("", ""),
+    ],
+)
+def test_ai_text_loses_the_punctuation_nobody_types(written, typed):
+    assert typed_by_hand(written) == typed
